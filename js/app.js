@@ -385,8 +385,8 @@
     let n = 0;
     try {
       await Drive.signIn(true);
-      const root = await Drive.findFolder(CONFIG.rootFolder, 'root');
-      if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ in Meine Ablage nicht gefunden.`);
+      const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
+      if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
       const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
       if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
 
