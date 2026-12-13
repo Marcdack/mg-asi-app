@@ -60,6 +60,22 @@ const Desktop = (() => {
     for (const f of files) {
       try { const j = await Drive.readJson(f.id); liste.push({ ...j, fileId: f.id, geaendert: f.modifiedTime }); } catch (_) {}
     }
+    // Ergebnisse legt Claude als eigene Dateien an (die Drive-Verknüpfung kann App-Dateien nicht ändern):
+    // myASI/_app/ergebnisse/<auftrag-id>.json  {auftragId, status, ergebnis:{text, link, titel}, bearbeitet}
+    // Der Ordner wird von Claude angelegt; die App liest nur. Bei mehreren Dateien gilt die neueste.
+    const erg = await Drive.findFolder('ergebnisse', o.app);
+    if (erg) {
+      const ef = await Drive.list(`'${erg}' in parents and trashed=false`, 'files(id,name,modifiedTime)');
+      ef.sort((a, b) => a.modifiedTime.localeCompare(b.modifiedTime));
+      for (const f of ef) {
+        try {
+          const r = await Drive.readJson(f.id);
+          const id = r.auftragId || f.name.replace(/\.json$/, '');
+          const a = liste.find(x => x.id === id);
+          if (a) Object.assign(a, { status: r.status || a.status, ergebnis: r.ergebnis || a.ergebnis, bearbeitet: r.bearbeitet || f.modifiedTime });
+        } catch (_) {}
+      }
+    }
     liste.sort((a, b) => b.erstellt.localeCompare(a.erstellt));
     const out = { geladen: new Date().toISOString(), liste };
     await DB.setting('driveAuftraege', out);
