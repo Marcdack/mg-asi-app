@@ -38,7 +38,7 @@
       const kunden = await DB.all('kunden');
       return `
         <h2>Start</h2>
-        ${!(await DB.setting('clientId')) ? `<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>` : ''}
+        ${!((await DB.setting('clientId')) || CONFIG.clientId) ? `<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>` : ''}
         <div class="tiles">
           <a class="btn tile ye" href="#kunden">Neue Begehung<small>Kunde wählen</small></a>
           <a class="btn tile" href="#neuer-individual">Individual-Kunde<small>neu anlegen</small></a>
@@ -172,7 +172,7 @@
     },
 
     async einstellungen() {
-      const cid = (await DB.setting('clientId')) || '';
+      const cid = (await DB.setting('clientId')) || CONFIG.clientId || '';
       return `
         <h2>Einstellungen</h2>
         <form class="card" id="setForm">

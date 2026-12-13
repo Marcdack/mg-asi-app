@@ -23,7 +23,7 @@ const Drive = (() => {
 
   async function signIn(interactive = true) {
     if (token && Date.now() < tokenExp - 60000) return token;
-    const clientId = await DB.setting('clientId');
+    const clientId = (await DB.setting('clientId')) || CONFIG.clientId;
     if (!clientId) throw new Error('Keine Client-ID eingetragen (Einstellungen).');
     await loadGis();
     return new Promise((res, rej) => {
