@@ -64,8 +64,8 @@
         ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a></p>` : ''}
         ${!alle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
-          ${alle.map(k => `<a href="#kunde/${e(k.id)}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '')).toLowerCase())}">
-            <span class="grow">${e(k.name)}<br><span class="mut">${e(k.nr || '')} ${e(k.ort || '')}</span></span>
+          ${alle.map(k => `<a href="#kunde/${e(k.id)}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}">
+            <span class="grow">${e(k.name)}<br><span class="mut">${e(k.nr || '')} ${e(k.bereiche || k.ort || '')}</span></span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}
             <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual' : 'ASD'}</span></a>`).join('')}
         </div>`;
     },
@@ -90,7 +90,8 @@
       return `
         <h2>${e(k.name)}</h2>
         <div class="card">
-          <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</span></div>
+          <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
+          ${k.bereiche ? `<p class="mut">Betreuungsbereiche: ${e(k.bereiche)}</p>` : ''}
           <p class="mut">${e(k.anschrift || '')} ${e(k.ort || '')}<br>${e(k.ansprech || '')}</p>
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
         </div>
@@ -397,7 +398,7 @@
         for (const x of (liste.kunden || liste)) {
           const id = 'asd-' + x.nr;
           const alt = await DB.get('kunden', id);
-          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name, ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '' });
+          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name, ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt });
         }
       }
 
