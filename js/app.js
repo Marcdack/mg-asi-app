@@ -1,0 +1,459 @@
+// MG-ASI App, mobile Erfassung. Stand 0.1.0 (Grundgerüst).
+(() => {
+  const $view = document.getElementById('view');
+  const $sync = document.getElementById('syncBtn');
+  const $toast = document.getElementById('toast');
+  const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const heute = () => new Date().toISOString().slice(0, 10);
+  const uhr = d => d ? new Date(d).toTimeString().slice(0, 5) : '';
+  const datumDE = iso => iso ? iso.split('-').reverse().join('.') : '';
+  const sauber = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
+  const STATUS = { erfassung: 'in Erfassung', abgeschlossen: 'abgeschlossen, wartet auf Abgleich', synchronisiert: 'in Drive' };
+  let toastT;
+  function toast(msg, ms = 3500) {
+    $toast.textContent = msg; $toast.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { $toast.hidden = true; }, ms);
+  }
+
+  // ---------- Fotos verkleinern ----------
+  async function verkleinern(file, maxKante, q) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const f = Math.min(1, maxKante / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close && bmp.close();
+    return new Promise(r => c.toBlob(r, 'image/jpeg', q));
+  }
+  const urls = [];
+  const objUrl = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+  function urlsFreigeben() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
+
+  // ---------- Ansichten ----------
+  const views = {
+    async start() {
+      const besuche = await DB.all('besuche');
+      const offen = besuche.filter(b => b.status === 'erfassung');
+      const warten = besuche.filter(b => b.status === 'abgeschlossen');
+      const kunden = await DB.all('kunden');
+      return `
+        <h2>Start</h2>
+        ${!(await DB.setting('clientId')) ? `<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>` : ''}
+        <div class="tiles">
+          <a class="btn tile ye" href="#kunden">Neue Begehung<small>Kunde wählen</small></a>
+          <a class="btn tile" href="#neuer-individual">Individual-Kunde<small>neu anlegen</small></a>
+          <a class="btn tile" href="#besuche">Offen: ${offen.length}<small>in Erfassung</small></a>
+          <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>warten auf Drive</small></button>
+        </div>
+        <div class="card" style="margin-top:12px">
+          <div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual-Kunden im Gerät</div>
+          <div class="mut" id="speicher"></div>
+        </div>`;
+    },
+
+    async kunden(arg) {
+      const typ = arg || (await DB.setting('kundenTyp')) || 'asd';
+      const alle = (await DB.all('kunden')).filter(k => k.typ === typ).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      return `
+        <h2>Kunden</h2>
+        <div class="seg" role="group" aria-label="Kundenart">
+          <button data-act="ktyp" data-v="asd" aria-pressed="${typ === 'asd'}">ASD (myASI)</button>
+          <button data-act="ktyp" data-v="ind" aria-pressed="${typ === 'ind'}">Individual</button>
+        </div>
+        <p><input type="search" id="ksuche" placeholder="Suchen: Name, Nummer, Ort" autocomplete="off"></p>
+        ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a></p>` : ''}
+        ${!alle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
+        <div class="list card" id="kliste">
+          ${alle.map(k => `<a href="#kunde/${e(k.id)}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '')).toLowerCase())}">
+            <span class="grow">${e(k.name)}<br><span class="mut">${e(k.nr || '')} ${e(k.ort || '')}</span></span>
+            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual' : 'ASD'}</span></a>`).join('')}
+        </div>`;
+    },
+
+    async 'neuer-individual'() {
+      return `
+        <h2>Individual-Kunde anlegen</h2>
+        <div class="hint">Individual-Kunden werden von MG betreut, haben keinen Bezug zu ASD oder myASI und werden nur unter myASI/Individual_Kunden abgelegt.</div>
+        <form class="card" id="indForm">
+          <label class="f"><span>Firmenname (wird Ordnername)</span><input type="text" name="name" required></label>
+          <label class="f"><span>Anschrift</span><input type="text" name="anschrift"></label>
+          <label class="f"><span>Ort</span><input type="text" name="ort"></label>
+          <label class="f"><span>Ansprechpartner</span><input type="text" name="ansprech"></label>
+          <button class="btn pri" type="submit">Speichern</button>
+        </form>`;
+    },
+
+    async kunde(id) {
+      const k = await DB.get('kunden', id);
+      if (!k) return `<p>Kunde nicht gefunden.</p>`;
+      const bs = (await DB.byIndex('besuche', 'kunde', id)).sort((a, b) => b.datum.localeCompare(a.datum));
+      return `
+        <h2>${e(k.name)}</h2>
+        <div class="card">
+          <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</span></div>
+          <p class="mut">${e(k.anschrift || '')} ${e(k.ort || '')}<br>${e(k.ansprech || '')}</p>
+          <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
+        </div>
+        <h3>Begehungen</h3>
+        <div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
+    },
+
+    async besuche() {
+      const bs = (await DB.all('besuche')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
+      const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
+      return `<h2>Besuche</h2><div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}">
+        <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)}</span></span>
+        <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
+    },
+
+    async besuch(id) {
+      const b = await DB.get('besuche', id);
+      if (!b) return '<p>Besuch nicht gefunden.</p>';
+      const k = await DB.get('kunden', b.kundeId);
+      const dateien = await DB.byIndex('dateien', 'besuch', id);
+      const fotos = dateien.filter(d => d.art === 'foto').sort((a, c) => a.nr - c.nr);
+      const sdb = dateien.filter(d => d.art === 'sdb');
+      const zu = b.status !== 'erfassung';
+      const bereiche = b.bereiche || [];
+      const ck = CHECKLISTE.abschnitte.map(a => {
+        const n = a.punkte.filter(p => { const v = (b.checkliste || {})[p.id]; return v && (v.w !== undefined && v.w !== ''); }).length;
+        return `<details class="sec"><summary>${e(a.titel)} <span class="mut">(${n}/${a.punkte.length})</span></summary><div class="body">
+          ${a.punkte.map(p => feld(p, (b.checkliste || {})[p.id] || {}, zu)).join('')}</div></details>`;
+      }).join('');
+      return `
+        <h2>${e(k ? k.name : '?')}</h2>
+        <div class="card">
+          <div class="row"><span class="badge">${STATUS[b.status]}</span>${b.syncAm ? `<span class="mut">Drive: ${new Date(b.syncAm).toLocaleString('de-DE')}</span>` : ''}</div>
+          <div class="row" style="margin-top:10px">
+            <label class="f grow"><span>Datum</span><input type="date" data-feld="datum" value="${e(b.datum)}" ${zu ? 'disabled' : ''}></label>
+          </div>
+          <div class="row">
+            <label class="f grow"><span>Beginn</span><input type="time" data-feld="beginn" value="${uhr(b.beginn)}" ${zu ? 'disabled' : ''}></label>
+            <label class="f grow"><span>Ende</span><input type="time" data-feld="ende" value="${uhr(b.ende)}" ${zu ? 'disabled' : ''}></label>
+          </div>
+          ${zu ? '' : `<div class="row"><button class="btn" data-act="jetzt" data-v="beginn">Beginn jetzt</button><button class="btn" data-act="jetzt" data-v="ende">Ende jetzt</button></div>`}
+          <label class="f" style="margin-top:10px"><span>Anlass</span>
+            <select data-feld="anlass" ${zu ? 'disabled' : ''}>${['', 'Erstbegehung', 'Wiederholungsbegehung', 'Nachbegehung', 'Sonstiges'].map(o => `<option ${b.anlass === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+          <label class="f"><span>Teilnehmer</span><input type="text" data-feld="teilnehmer" value="${e(b.teilnehmer || '')}" ${zu ? 'disabled' : ''}></label>
+        </div>
+
+        <h3>Gesprächs-Checkliste</h3>
+        ${ck}
+
+        <h3>Fotos (${fotos.length}, ausgewählt ${fotos.filter(f => f.auswahl).length})</h3>
+        <div class="card">
+          ${zu ? '' : `
+          <div class="row">
+            <select id="bereich" class="grow" aria-label="Bereich">${bereiche.map(x => `<option ${b.aktBereich === x ? 'selected' : ''}>${e(x)}</option>`).join('')}<option value="__neu">+ neuer Bereich</option></select>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <label class="btn ye grow">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-act="foto"></label>
+            <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto"></label>
+          </div>`}
+          <p class="mut">Gelb umrandet = wird nach Drive übertragen. Antippen schaltet um.</p>
+          <div class="photos">${fotos.map(f => `<button type="button" class="ph ${f.auswahl ? 'sel' : ''}" data-act="fotoWahl" data-id="${e(f.id)}" ${f.driveId ? 'disabled' : ''}>
+              <img alt="${e(f.bereich)} ${f.nr}" src="${objUrl(f.thumb || f.blob)}"><span class="chk">${f.driveId ? '☁' : f.auswahl ? '✓' : ''}</span><span class="cap">${e(f.bereich)} ${f.nr}</span></button>`).join('')}</div>
+        </div>
+
+        <h3>Sicherheitsdatenblätter (${sdb.length})</h3>
+        <div class="card">
+          ${zu ? '' : `<div class="row">
+            <label class="btn grow">SDB fotografieren<input type="file" accept="image/*" capture="environment" hidden data-act="sdb"></label>
+            <label class="btn grow">SDB-Datei wählen<input type="file" accept="application/pdf,image/*" hidden data-act="sdb"></label></div>`}
+          <div class="list">${sdb.map(s => `<div class="row ck"><span class="grow">${e(s.produkt || s.dateiname)}</span><span class="badge ${s.driveId ? 'ok' : ''}">${s.driveId ? 'in Drive' : 'lokal'}</span></div>`).join('')}</div>
+        </div>
+
+        <div class="card">
+          ${b.status === 'erfassung' ? `<button class="btn pri" data-act="abschliessen">Erfassung abschließen</button>
+            <p class="mut">Danach werden die ausgewählten Fotos, SDB und die Checkliste beim nächsten Abgleich nach Drive übertragen.</p>` : ''}
+          ${b.status === 'abgeschlossen' ? `<button class="btn ye" data-act="sync">Jetzt abgleichen</button> <button class="btn" data-act="oeffnen">wieder öffnen</button>` : ''}
+          ${b.status === 'synchronisiert' ? `<p class="mut">Weiterbearbeitung am Desktop.</p>` : ''}
+        </div>`;
+    },
+
+    async einstellungen() {
+      const cid = (await DB.setting('clientId')) || '';
+      return `
+        <h2>Einstellungen</h2>
+        <form class="card" id="setForm">
+          <label class="f"><span>Google OAuth-Client-ID</span><input type="text" name="clientId" value="${e(cid)}" placeholder="….apps.googleusercontent.com" autocomplete="off"></label>
+          <button class="btn pri" type="submit">Speichern</button>
+          <button class="btn" type="button" data-act="anmelden">Google-Anmeldung testen</button>
+        </form>
+        <div class="card">
+          <h3>Speicher im Gerät</h3>
+          <p class="mut" id="speicher"></p>
+          <button class="btn" data-act="persist">Dauerhaften Speicher anfordern</button>
+          <p class="mut">Verhindert, dass der Browser die Daten bei Speichermangel löscht.</p>
+        </div>
+        <div class="card"><h3>App installieren</h3>
+          <p class="mut">Chrome-Menü (⋮), „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.</p>
+          <button class="btn" data-act="install" id="installBtn" hidden>Jetzt installieren</button>
+        </div>
+        <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}</p>`;
+    }
+  };
+
+  function feld(p, v, zu) {
+    const dis = zu ? 'disabled' : '';
+    const name = `data-ck="${e(p.id)}"`;
+    let input;
+    if (p.t === 'jnn') {
+      input = `<div class="seg" role="group" aria-label="${e(p.q)}">${['ja', 'nein', 'NV'].map(o => `<button type="button" ${name} data-v="${o}" aria-pressed="${v.w === o}" ${dis}>${o}</button>`).join('')}</div>`;
+    } else {
+      const typ = p.t === 'zahl' ? 'number' : p.t === 'datum' ? 'date' : 'text';
+      input = `<input type="${typ}" ${p.t === 'zahl' ? 'inputmode="numeric" min="0"' : ''} ${name} value="${e(v.w || '')}" ${dis}>`;
+    }
+    return `<div class="ck"><div class="q">${e(p.q)}</div>${input}
+      <input type="text" class="mut" style="margin-top:6px" placeholder="Notiz" data-cknotiz="${e(p.id)}" value="${e(v.n || '')}" ${dis}></div>`;
+  }
+
+  // ---------- Router ----------
+  let aktuell = { name: 'start', arg: '' };
+  async function render() {
+    const [name, arg] = (location.hash.slice(1) || 'start').split('/');
+    const offen = [...document.querySelectorAll('details.sec')].map(d => d.open);
+    const gleich = aktuell.name === name && aktuell.arg === (arg ? decodeURIComponent(arg) : '');
+    urlsFreigeben();
+    const y = window.scrollY;
+    aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
+    $view.innerHTML = await views[aktuell.name](aktuell.arg);
+    if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
+    document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
+    const nav = document.querySelector(`[data-nav="${aktuell.name}"]`);
+    if (nav) nav.setAttribute('aria-current', 'page');
+    nachRender(y);
+  }
+  async function nachRender(y) {
+    const sp = document.getElementById('speicher');
+    if (sp && navigator.storage && navigator.storage.estimate) {
+      const s = await navigator.storage.estimate();
+      const pers = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+      sp.textContent = `Belegt ${(s.usage / 1e6).toFixed(1)} MB von ${(s.quota / 1e9).toFixed(1)} GB, dauerhaft: ${pers ? 'ja' : 'nein'}`;
+    }
+    const ib = document.getElementById('installBtn');
+    if (ib && installEvt) ib.hidden = false;
+    if (y) window.scrollTo(0, y);
+  }
+  window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+
+  // ---------- Aktionen ----------
+  async function besuchAendern(fn) {
+    const b = await DB.get('besuche', aktuell.arg);
+    fn(b); b.geaendert = new Date().toISOString();
+    await DB.put('besuche', b);
+    return b;
+  }
+  function zeitAus(datum, hhmm) { return hhmm ? new Date(`${datum}T${hhmm}`).toISOString() : null; }
+
+  document.addEventListener('click', async ev => {
+    const t = ev.target.closest('[data-act],[data-ck]');
+    if (!t || t.disabled) return;
+    try {
+      if (t.dataset.ck) {               // ja / nein / NV
+        const b = await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.ck] || {}; v.w = v.w === t.dataset.v ? '' : t.dataset.v; b.checkliste[t.dataset.ck] = v; });
+        t.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(b.checkliste[t.dataset.ck].w === x.dataset.v)));
+        return;
+      }
+      switch (t.dataset.act) {
+        case 'ktyp': await DB.setting('kundenTyp', t.dataset.v); return render();
+        case 'neuerBesuch': {
+          const b = { id: DB.id('b'), kundeId: t.dataset.id, datum: heute(), beginn: new Date().toISOString(), ende: null,
+            status: 'erfassung', checkliste: {}, bereiche: ['Allgemein'], aktBereich: 'Allgemein', fotoNr: 0, erstellt: new Date().toISOString() };
+          await DB.put('besuche', b); location.hash = 'besuch/' + b.id; return;
+        }
+        case 'jetzt': await besuchAendern(b => { b[t.dataset.v] = new Date().toISOString(); }); return render();
+        case 'fotoWahl': {
+          const f = await DB.get('dateien', t.dataset.id); f.auswahl = !f.auswahl; await DB.put('dateien', f);
+          t.classList.toggle('sel', f.auswahl); t.querySelector('.chk').textContent = f.auswahl ? '✓' : ''; return;
+        }
+        case 'abschliessen': {
+          const b = await DB.get('besuche', aktuell.arg);
+          if (!b.ende && !confirm('Es ist kein Ende eingetragen. Trotzdem abschließen?')) return;
+          await besuchAendern(x => { x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
+          toast('Abgeschlossen. Wird beim nächsten Abgleich übertragen.');
+          if (navigator.onLine && Drive.angemeldet) sync();
+          return render();
+        }
+        case 'oeffnen': await besuchAendern(b => { b.status = 'erfassung'; }); return render();
+        case 'sync': return sync();
+        case 'anmelden': await Drive.signIn(true); toast('Google-Anmeldung erfolgreich.'); updSync(); return;
+        case 'persist': {
+          const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
+          toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
+        }
+        case 'install': if (installEvt) { installEvt.prompt(); installEvt = null; } return;
+      }
+    } catch (err) { console.error(err); toast(err.message || String(err), 6000); }
+  });
+
+  document.addEventListener('change', async ev => {
+    const t = ev.target;
+    try {
+      if (t.dataset.feld) {
+        await besuchAendern(b => {
+          if (t.dataset.feld === 'beginn' || t.dataset.feld === 'ende') b[t.dataset.feld] = zeitAus(b.datum, t.value);
+          else if (t.dataset.feld === 'datum') {
+            const bz = uhr(b.beginn), ez = uhr(b.ende); b.datum = t.value; b.beginn = zeitAus(t.value, bz); b.ende = zeitAus(t.value, ez);
+          } else b[t.dataset.feld] = t.value;
+        });
+      } else if (t.dataset.ck !== undefined && t.tagName === 'INPUT') {
+        await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.ck] || {}; v.w = t.value; b.checkliste[t.dataset.ck] = v; });
+      } else if (t.dataset.cknotiz) {
+        await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.cknotiz] || {}; v.n = t.value; b.checkliste[t.dataset.cknotiz] = v; });
+      } else if (t.id === 'bereich') {
+        let neu = t.value;
+        if (neu === '__neu') { neu = (prompt('Name des Bereichs, z. B. Werkstatt, Lager, Büro') || '').trim(); if (!neu) return render(); }
+        await besuchAendern(b => { if (!b.bereiche.includes(neu)) b.bereiche.push(neu); b.aktBereich = neu; });
+        return render();
+      } else if (t.dataset.act === 'foto' && t.files.length) {
+        const files = [...t.files]; t.value = '';
+        toast(`${files.length} Foto(s) werden gespeichert …`);
+        for (const file of files) {
+          const blob = await verkleinern(file, CONFIG.foto.maxKante, CONFIG.foto.qualitaet);
+          const thumb = await verkleinern(blob, 320, 0.7);
+          const b = await besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; });
+          await DB.put('dateien', { id: DB.id('f'), besuchId: b.id, art: 'foto', nr: b.fotoNr, bereich: b.aktBereich || 'Allgemein',
+            aufgenommen: new Date(file.lastModified || Date.now()).toISOString(), blob, thumb, mime: 'image/jpeg', auswahl: true, driveId: null });
+        }
+        toast('Gespeichert.'); return render();
+      } else if (t.dataset.act === 'sdb' && t.files.length) {
+        const file = t.files[0]; t.value = '';
+        const produkt = (prompt('Produktname (und Hersteller), soweit lesbar', '') || '').trim();
+        let blob = file, mime = file.type || 'application/octet-stream';
+        if (mime.startsWith('image/')) { blob = await verkleinern(file, 2400, 0.9); mime = 'image/jpeg'; }
+        await DB.put('dateien', { id: DB.id('s'), besuchId: aktuell.arg, art: 'sdb', produkt, dateiname: file.name, blob, mime,
+          erfasst: new Date().toISOString(), auswahl: true, driveId: null });
+        toast('SDB gespeichert.'); return render();
+      }
+    } catch (err) { console.error(err); toast(err.message || String(err), 6000); }
+  });
+
+  document.addEventListener('input', ev => {
+    if (ev.target.id !== 'ksuche') return;
+    const q = ev.target.value.toLowerCase().trim();
+    document.querySelectorAll('#kliste a').forEach(a => { a.hidden = q && !a.dataset.such.includes(q); });
+  });
+
+  document.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const fd = Object.fromEntries(new FormData(ev.target));
+    if (ev.target.id === 'indForm') {
+      const name = sauber(fd.name);
+      if (!name) return;
+      const k = { id: DB.id('ind'), typ: 'ind', name, anschrift: fd.anschrift, ort: fd.ort, ansprech: fd.ansprech, erstellt: new Date().toISOString(), driveFolderId: null };
+      await DB.put('kunden', k);
+      location.hash = 'kunde/' + k.id;
+    } else if (ev.target.id === 'setForm') {
+      await DB.setting('clientId', (fd.clientId || '').trim());
+      toast('Gespeichert.'); render();
+    }
+  });
+
+  // ---------- Abgleich mit Drive ----------
+  let syncLaeuft = false;
+  function updSync(txt) {
+    $sync.textContent = txt || (!navigator.onLine ? 'offline' : Drive.angemeldet ? 'verbunden' : 'abgleichen');
+  }
+  $sync.addEventListener('click', () => sync());
+  window.addEventListener('online', () => { updSync(); if (Drive.angemeldet) sync(); });
+  window.addEventListener('offline', () => updSync());
+
+  async function kundenOrdner(k, ids) {
+    if (k.driveFolderId) return k.driveFolderId;
+    let id = null;
+    if (k.typ === 'asd') {
+      const nr = sauber(k.nr);
+      const treffer = await Drive.list(`name contains '${Drive.esc(nr)}' and '${ids.asd}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const f = treffer.find(x => x.name.startsWith(nr + '_'));
+      id = f ? f.id : null;
+      if (!id) id = await Drive.createFolder(`${nr}_${sauber(k.name)}`, ids.asd);
+    } else {
+      id = await Drive.findFolder(sauber(k.name), ids.ind);
+      if (!id) id = await Drive.createFolder(sauber(k.name), ids.ind);
+    }
+    for (const u of CONFIG.unterordner) await Drive.ensureFolder(u, id);
+    k.driveFolderId = id; await DB.put('kunden', k);
+    return id;
+  }
+
+  async function sync() {
+    if (syncLaeuft) return;
+    if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
+    syncLaeuft = true; updSync('Abgleich …');
+    let n = 0;
+    try {
+      await Drive.signIn(true);
+      const root = await Drive.findFolder(CONFIG.rootFolder, 'root');
+      if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ in Meine Ablage nicht gefunden.`);
+      const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
+      if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
+
+      // 1. ASD-Kundenliste aus Drive (nur lesen)
+      const appDir = await Drive.findFolder(CONFIG.appDataFolder, root);
+      const kf = appDir && await Drive.findFile(CONFIG.asdKundenDatei, appDir);
+      if (kf) {
+        const liste = await Drive.readJson(kf.id);
+        for (const x of (liste.kunden || liste)) {
+          const id = 'asd-' + x.nr;
+          const alt = await DB.get('kunden', id);
+          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name, ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '' });
+        }
+      }
+
+      // 2. Abgeschlossene Besuche übertragen
+      const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen');
+      for (const b of besuche) {
+        const k = await DB.get('kunden', b.kundeId);
+        const kid = await kundenOrdner(k, ids);
+        const begDir = await Drive.ensureFolder(b.datum, await Drive.findFolder('040_Begehungen', kid));
+        const dateien = await DB.byIndex('dateien', 'besuch', b.id);
+        const fotos = dateien.filter(d => d.art === 'foto' && d.auswahl);
+        if (fotos.length) {
+          const bildDir = await Drive.ensureFolder(`${b.datum}_Begehung`, await Drive.findFolder('150_Bilder', kid));
+          for (const f of fotos) {
+            if (f.driveId) continue;
+            f.dateiname = `${b.datum}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
+            f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir);
+            await DB.put('dateien', f); n++;
+          }
+        }
+        const sdbs = dateien.filter(d => d.art === 'sdb');
+        if (sdbs.length) {
+          const gDir = await Drive.findFolder('100_Gefahrstoffe', kid);
+          for (const s of sdbs) {
+            if (s.driveId) continue;
+            const ext = s.mime === 'application/pdf' ? 'pdf' : 'jpg';
+            s.driveName = `SDB_${sauber(s.produkt || 'unbenannt')}_${b.datum}.${ext}`;
+            s.driveId = await Drive.upload(s.driveName, s.mime, s.blob, gDir);
+            await DB.put('dateien', s); n++;
+          }
+        }
+        // Begehungsdatei (JSON) für Desktop und Claude
+        const daten = {
+          format: 'mg-asi-begehung/1', app: CONFIG.appVersion, checklisteVersion: CHECKLISTE.version,
+          kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
+          datum: b.datum, beginn: b.beginn, ende: b.ende, anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
+          bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
+          fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId })),
+          sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
+          status: 'erfasst', uebertragen: new Date().toISOString()
+        };
+        const name = `Begehung_${b.datum}_${uhr(b.beginn).replace(':', '') || 'ohneZeit'}.json`;
+        b.jsonId = await Drive.upload(name, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), begDir, b.jsonId || undefined);
+        b.status = 'synchronisiert'; b.syncAm = new Date().toISOString();
+        await DB.put('besuche', b); n++;
+      }
+      toast(n ? `Abgleich fertig, ${n} Datei(en) übertragen.` : 'Abgleich fertig, nichts zu übertragen.');
+    } catch (err) { console.error(err); toast(err.message || String(err), 7000); }
+    finally { syncLaeuft = false; updSync(); render(); }
+  }
+
+  // ---------- Installation, Service Worker ----------
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; const ib = document.getElementById('installBtn'); if (ib) ib.hidden = false; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
+
+  updSync();
+  render();
+})();

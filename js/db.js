@@ -1,0 +1,45 @@
+// Lokaler Speicher (IndexedDB). Alles wird zuerst im Gerät gespeichert.
+const DB = (() => {
+  const NAME = 'mg-asi', VERSION = 1;
+  let dbp;
+  function open() {
+    if (dbp) return dbp;
+    dbp = new Promise((res, rej) => {
+      const r = indexedDB.open(NAME, VERSION);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        d.createObjectStore('settings');
+        d.createObjectStore('kunden', { keyPath: 'id' });     // ASD (aus Drive) und Individual (lokal angelegt)
+        const b = d.createObjectStore('besuche', { keyPath: 'id' });
+        b.createIndex('kunde', 'kundeId');
+        const f = d.createObjectStore('dateien', { keyPath: 'id' }); // Fotos und SDB, Blob im Datensatz
+        f.createIndex('besuch', 'besuchId');
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return dbp;
+  }
+  async function tx(store, mode, fn) {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode);
+      const s = t.objectStore(store);
+      let out;
+      Promise.resolve(fn(s)).then(v => { out = v; });
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
+    });
+  }
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return {
+    get: (s, k) => tx(s, 'readonly', st => req(st.get(k))),
+    all: (s) => tx(s, 'readonly', st => req(st.getAll())),
+    byIndex: (s, i, v) => tx(s, 'readonly', st => req(st.index(i).getAll(v))),
+    put: (s, v, k) => tx(s, 'readwrite', st => req(k === undefined ? st.put(v) : st.put(v, k))),
+    del: (s, k) => tx(s, 'readwrite', st => req(st.delete(k))),
+    async setting(k, v) { if (v === undefined) return this.get('settings', k); return this.put('settings', v, k); },
+    id: (p) => p + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
+  };
+})();

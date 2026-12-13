@@ -1,0 +1,112 @@
+// Google-Anmeldung (Google Identity Services, Token-Client) und Google-Drive-Zugriff (REST v3).
+// Es gibt kein Client-Secret und keinen Refresh-Token. Das Zugriffstoken gilt etwa eine Stunde
+// und liegt nur im Arbeitsspeicher.
+const Drive = (() => {
+  const API = 'https://www.googleapis.com/drive/v3';
+  const UP = 'https://www.googleapis.com/upload/drive/v3';
+  const FOLDER = 'application/vnd.google-apps.folder';
+  let token = null, tokenExp = 0, client = null, gisLoaded = null;
+  const cache = new Map(); // parentId/name -> folderId
+
+  function loadGis() {
+    if (gisLoaded) return gisLoaded;
+    gisLoaded = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = res;
+      s.onerror = () => { gisLoaded = null; rej(new Error('Google-Anmeldung nicht erreichbar (kein Netz?)')); };
+      document.head.appendChild(s);
+    });
+    return gisLoaded;
+  }
+
+  async function signIn(interactive = true) {
+    if (token && Date.now() < tokenExp - 60000) return token;
+    const clientId = await DB.setting('clientId');
+    if (!clientId) throw new Error('Keine Client-ID eingetragen (Einstellungen).');
+    await loadGis();
+    return new Promise((res, rej) => {
+      client = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: CONFIG.scope,
+        callback: (r) => {
+          if (r.error) { rej(new Error('Anmeldung abgelehnt: ' + r.error)); return; }
+          token = r.access_token;
+          tokenExp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
+          res(token);
+        },
+        error_callback: (e) => rej(new Error('Anmeldung abgebrochen: ' + (e && e.type || 'unbekannt')))
+      });
+      client.requestAccessToken({ prompt: interactive ? '' : 'none' });
+    });
+  }
+
+  async function call(url, opts = {}, retry = true) {
+    const t = await signIn(true);
+    const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t } });
+    if (r.status === 401 && retry) { token = null; return call(url, opts, false); }
+    if (!r.ok) {
+      let msg = r.status + ' ' + r.statusText;
+      try { const j = await r.json(); msg += ': ' + (j.error && j.error.message || ''); } catch (_) {}
+      throw new Error('Drive: ' + msg);
+    }
+    return r;
+  }
+
+  const esc = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+  async function list(q, fields = 'files(id,name,mimeType,modifiedTime)') {
+    const u = API + '/files?' + new URLSearchParams({ q, fields, pageSize: '100', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+    return (await (await call(u)).json()).files || [];
+  }
+
+  async function findFolder(name, parentId) {
+    const key = parentId + '/' + name;
+    if (cache.has(key)) return cache.get(key);
+    const f = await list(`name='${esc(name)}' and '${esc(parentId)}' in parents and mimeType='${FOLDER}' and trashed=false`);
+    if (f.length > 1) console.warn('Mehrere Ordner gleichen Namens', name, f);
+    const id = f[0] ? f[0].id : null;
+    if (id) cache.set(key, id);
+    return id;
+  }
+
+  async function createFolder(name, parentId) {
+    const r = await call(API + '/files?supportsAllDrives=true', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, mimeType: FOLDER, parents: [parentId] })
+    });
+    const id = (await r.json()).id;
+    cache.set(parentId + '/' + name, id);
+    return id;
+  }
+
+  async function ensureFolder(name, parentId) {
+    return (await findFolder(name, parentId)) || createFolder(name, parentId);
+  }
+
+  async function findFile(name, parentId) {
+    const f = await list(`name='${esc(name)}' and '${esc(parentId)}' in parents and trashed=false`);
+    return f[0] || null;
+  }
+
+  // Legt eine Datei an oder ersetzt den Inhalt einer vorhandenen (fileId).
+  async function upload(name, mime, blob, parentId, fileId) {
+    const meta = fileId ? { name } : { name, parents: [parentId] };
+    const body = new FormData();
+    body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+    body.append('file', blob, name);
+    const url = fileId
+      ? `${UP}/files/${fileId}?uploadType=multipart&supportsAllDrives=true`
+      : `${UP}/files?uploadType=multipart&supportsAllDrives=true`;
+    const r = await call(url, { method: fileId ? 'PATCH' : 'POST', body });
+    return (await r.json()).id;
+  }
+
+  async function readJson(fileId) {
+    return (await call(`${API}/files/${fileId}?alt=media&supportsAllDrives=true`)).json();
+  }
+
+  return { signIn, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, esc,
+    get angemeldet() { return !!token && Date.now() < tokenExp; } };
+})();
