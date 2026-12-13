@@ -81,3 +81,4 @@ table.kv td:first-child{color:var(--mut);width:45%}
 .dphotos{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 #lightbox{position:fixed;inset:0;background:#000d;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px}
 #lightbox[hidden]{display:none}#lightbox img{max-width:95vw;max-height:85vh;object-fit:contain}
+.tile.ye small{color:#4a3d00}

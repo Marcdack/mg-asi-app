@@ -451,6 +451,15 @@
         }
       }
 
+      // 1b. Individual-Kunden aus Drive übernehmen (Ordner unter Individual_Kunden), damit jedes Gerät sie kennt
+      const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
+      for (const f of indOrdner) {
+        const k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name);
+        if (k) { if (!k.driveFolderId) { k.driveFolderId = f.id; await DB.put('kunden', k); } continue; }
+        await DB.put('kunden', { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', driveFolderId: f.id, ausDrive: true });
+      }
+
       // 2. Abgeschlossene Besuche übertragen
       const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen');
       for (const b of besuche) {
@@ -503,7 +512,19 @@
   let installEvt = null;
   window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; });
   window.addEventListener('appinstalled', () => { installEvt = null; toast('App installiert.'); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
+  // Aktualisierung: neue Version wird beim Start geholt; sobald sie aktiv ist, lädt die Seite einmal neu.
+  if ('serviceWorker' in navigator) {
+    const hatteSW = !!navigator.serviceWorker.controller;
+    let neuGeladen = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hatteSW || neuGeladen) return;
+      neuGeladen = true; toast('Neue Version wird geladen …'); setTimeout(() => location.reload(), 600);
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(err => console.warn('SW', err));
+  }
 
   updSync();
   render();
