@@ -242,8 +242,9 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views);
+  Object.assign(views, Desktop.views, BA.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
+  BA.init({ e, toast, datumDE, uhr, render: () => render() });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -327,6 +328,7 @@
         }
         default:
           if (await Desktop.aktion(t)) return;
+          if (await BA.aktion(t)) return;
           return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }

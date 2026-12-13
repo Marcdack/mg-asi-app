@@ -82,3 +82,7 @@ table.kv td:first-child{color:var(--mut);width:45%}
 #lightbox{position:fixed;inset:0;background:#000d;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px}
 #lightbox[hidden]{display:none}#lightbox img{max-width:95vw;max-height:85vh;object-fit:contain}
 .tile.ye small{color:#4a3d00}
+.farbpunkt{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.pkrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.pk{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:13px;cursor:pointer}
+.pkrow select{width:auto;max-width:280px}

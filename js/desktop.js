@@ -12,12 +12,13 @@ const Desktop = (() => {
     { id: 'beg-as', name: 'Begehung Arbeitssicherheit', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
     { id: 'beg-bau', name: 'Begehung Baustelle', kurz: 'Baustellenfotos, Bericht aus den Fotos.', c: '#b86e00', plan: true },
     { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Aus einer Begehung anstoßen.', c: '#c62f22', href: '#dbeg' },
-    { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', plan: true },
+    { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },
     { id: 'lei', name: 'Leistung', kurz: 'Gegen den Leistungskatalog prüfen.', c: '#1d7f45', plan: true },
     { id: 'unt', name: 'Unterweisung / PSA-Matrix', kurz: 'Unterlagen und PSA-Matrix.', c: '#566a6c', plan: true },
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', plan: true },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfprotokolle.', c: '#566a6c', plan: true }
   ];
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig' };
 
   let api;                 // Hilfsfunktionen aus app.js
@@ -113,7 +114,7 @@ const Desktop = (() => {
         <div class="row"><h2 class="grow">Aufträge an Claude</h2><button class="btn" data-act="aufLaden">Neu laden</button></div>
         <div class="hint">Claude bearbeitet die Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst, und trägt hier Status und Ergebnis ein.</div>
         ${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th></tr></thead><tbody>
-          ${c.liste.map(x => `<tr><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e((AUFTRAGSTYPEN[x.typ] || {}).name || x.typ)}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
+          ${c.liste.map(x => `<tr><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e((AUFTRAGSTYPEN[x.typ] || WEITERE_TYPEN[x.typ] || {}).name || x.typ)}${x.typ === 'ba-erstellen' && x.vorlage ? ` <span class="mut">${e(x.vorlage.farbe + ' ' + x.vorlage.name)}</span>` : ''}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
             <td>${e(x.kunde.name)}</td><td><span class="badge ${x.status === 'erledigt' ? 'ok' : x.status === 'klaerung' ? 'warn' : ''}">${e(STATUS_TXT[x.status] || x.status)}</span></td>
             <td>${x.ergebnis && x.ergebnis.link && /^https:\/\//.test(x.ergebnis.link) ? `<a href="${e(x.ergebnis.link)}" target="_blank" rel="noopener">${e(x.ergebnis.titel || 'öffnen')}</a>` : e((x.ergebnis && x.ergebnis.text) || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">keine</td></tr>'}
         </tbody></table>` : '<p class="mut">Noch nicht geladen.</p>'}`;
