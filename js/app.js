@@ -188,8 +188,9 @@
           <p class="mut">Verhindert, dass der Browser die Daten bei Speichermangel löscht.</p>
         </div>
         <div class="card"><h3>App installieren</h3>
-          <p class="mut">Chrome-Menü (⋮), „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.</p>
-          <button class="btn" data-act="install" id="installBtn" hidden>Jetzt installieren</button>
+          ${istInstalliert() ? '<p>Die App läuft bereits als installierte App.</p>' : `
+          <button class="btn pri" data-act="install">Jetzt installieren</button>
+          <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}
         </div>
         <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}</p>`;
     }
@@ -208,6 +209,8 @@
     return `<div class="ck"><div class="q">${e(p.q)}</div>${input}
       <input type="text" class="mut" style="margin-top:6px" placeholder="Notiz" data-cknotiz="${e(p.id)}" value="${e(v.n || '')}" ${dis}></div>`;
   }
+
+  const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -232,8 +235,6 @@
       const pers = navigator.storage.persisted ? await navigator.storage.persisted() : false;
       sp.textContent = `Belegt ${(s.usage / 1e6).toFixed(1)} MB von ${(s.quota / 1e9).toFixed(1)} GB, dauerhaft: ${pers ? 'ja' : 'nein'}`;
     }
-    const ib = document.getElementById('installBtn');
-    if (ib && installEvt) ib.hidden = false;
     if (y) window.scrollTo(0, y);
   }
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
@@ -283,7 +284,10 @@
           const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
           toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
         }
-        case 'install': if (installEvt) { installEvt.prompt(); installEvt = null; } return;
+        case 'install':
+          if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
+          else toast('Chrome bietet die Installation hier nicht direkt an. Bitte über das Chrome-Menü (⋮) „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.', 9000);
+          return;
       }
     } catch (err) { console.error(err); toast(err.message || String(err), 6000); }
   });
@@ -452,7 +456,8 @@
 
   // ---------- Installation, Service Worker ----------
   let installEvt = null;
-  window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; const ib = document.getElementById('installBtn'); if (ib) ib.hidden = false; });
+  window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); installEvt = ev; });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('App installiert.'); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
 
   updSync();
