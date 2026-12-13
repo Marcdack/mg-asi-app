@@ -145,7 +145,7 @@ const BA = (() => {
   }
   async function speichern() {
     const b = cur; b.geaendert = new Date().toISOString();
-    const { _vorhanden, ...daten } = b;
+    const { _vorhanden, _open, ...daten } = b;
     const dir = await baOrdner();
     b.fileId = await Drive.upload(`BA_${b.id}.json`, 'application/json', new Blob([JSON.stringify({ ...daten, fileId: undefined }, null, 2)], { type: 'application/json' }), dir, b.fileId || undefined);
     const c = (await DB.setting('driveBA')) || { geladen: new Date().toISOString(), liste: [] };
@@ -233,8 +233,11 @@ const BA = (() => {
             <optgroup label="ASD-Kunden (myASI)">${kunden.filter(k => k.typ === 'asd').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})${k.gesperrt ? ' gesperrt' : ''}</option>`).join('')}</optgroup>
             <optgroup label="Individual-Kunden">${kunden.filter(k => k.typ === 'ind').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)}</option>`).join('')}</optgroup>
           </select></label>
-          ${KF.map(([k, l]) => `<label class="f"><span>${e(l)}</span><input type="text" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
+          ${KF.slice(0, 1).map(([k, l]) => `<label class="f"><span>${e(l)}</span><input type="text" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
           <label class="f"><span>Aufgabe / Beschreibung (daraus werden Farbe und Piktogramme abgeleitet)</span><textarea rows="4" data-baf="kopf.notiz">${e(b.kopf.notiz || '')}</textarea></label>
+          <details data-baopen="kopf" ${b._open && b._open.kopf ? 'open' : ''}><summary class="mut">Weitere Angaben (optional)${KF.slice(1).some(([k]) => b.kopf[k]) ? ', ausgefüllt' : ''}</summary>
+          ${KF.slice(1).map(([k, l]) => `<label class="f"><span>${e(l)}</span><input type="text" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
+          </details>
           <label class="f"><span>Status</span><select data-baf="status">${STATUS.map(s => `<option ${s === b.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
         </div>
         <div>
@@ -254,19 +257,21 @@ const BA = (() => {
           </div>
         </div>
       </div>
-      ${t ? `<h3>Abschnitte der Vorlage</h3>
-        <div class="hint">Optional: Vorgaben oder Stichpunkte je Abschnitt. Leere Abschnitte entwirft Claude nach dem Masterregelwerk V3, nichts erfunden, Unklares als „KLÄRUNG ERFORDERLICH“.</div>
+      ${t ? `<details class="card" data-baopen="abschn" ${b._open && b._open.abschn ? 'open' : ''}><summary><b>Abschnitte: Stichpunkte und Piktogramme (optional)</b> <span class="mut">${b.s.filter(x => (x || '').trim()).length} mit Text, ${b.pk.flat().length} Piktogramme: ${e(b.pk.flat().join(', ') || 'keine')}</span></summary>
+        <div class="hint">Leere Abschnitte entwirft Claude nach dem Masterregelwerk V3, nichts erfunden, Unklares als „KLÄRUNG ERFORDERLICH“.</div>
         ${t.s.map((h, i) => `<div class="card" style="border-left:6px solid ${farbe}">
           <label class="f"><span><b>${i + 1}. ${e(h)}</b></span><textarea rows="3" data-baf="s.${i}">${e(b.s[i] || '')}</textarea></label>
           <div class="pkrow">${(b.pk[i] || []).map(c => `<button type="button" class="pk" data-act="baPkWeg" data-i="${i}" data-c="${c}" title="entfernen${b.pkGrund && b.pkGrund[c] ? ', Stichwort: ' + e(b.pkGrund[c]) : ''}">${e(c)} ${e(PKM[c] ? PKM[c][1] : '')} ×</button>`).join('')}
             <select data-baf="pkAdd.${i}"><option value="">+ Piktogramm</option>${PIKTO.filter(p => !(b.pk[i] || []).includes(p[0])).map(p => `<option value="${p[0]}">${p[0]} ${e(p[1])}</option>`).join('')}</select></div>
         </div>`).join('')}
-        <p class="mut">Piktogramme aus der Bibliothek in Drive. GHS-Piktogramme nur bei verifizierter CLP-Kennzeichnung aus dem SDB. Vorschläge kommen aus Stichwörtern und sind zu prüfen.</p>` : ''}
-      <label class="f"><span>Offene Punkte / KLÄRUNG ERFORDERLICH</span><textarea rows="3" data-baf="offen">${e(b.offen || '')}</textarea></label>
+        <p class="mut">Piktogramme aus der Bibliothek in Drive. GHS-Piktogramme nur bei verifizierter CLP-Kennzeichnung aus dem SDB. Vorschläge kommen aus Stichwörtern und sind zu prüfen.</p></details>` : ''}
+      <details data-baopen="offen" ${(b._open && b._open.offen) || (b.offen || '').trim() ? 'open' : ''}><summary class="mut">Offene Punkte / KLÄRUNG ERFORDERLICH (optional)</summary>
+      <label class="f"><textarea rows="3" data-baf="offen">${e(b.offen || '')}</textarea></label></details>
       <div class="row" style="margin-top:12px">
         <button class="btn pri" data-act="baSpeichern">Speichern</button>
-        <button class="btn ye" data-act="baWord" ${t && b.kundeId ? '' : 'disabled'}>Word aus Originalvorlage bei Claude anfordern</button>
-      </div>`;
+        <button class="btn ye" data-act="baWord" ${t && b.kundeId && (b.kopf.gegenstand || '').trim() ? '' : 'disabled'}>BA erstellen lassen</button>
+      </div>
+      <p class="mut">„BA erstellen lassen“ speichert den Entwurf und gibt ihn an Claude. Erstellt wird die Word-Datei aus der Originalvorlage, sobald du im Chat „Aufträge abarbeiten“ schreibst. Sie landet im Kundenordner unter 060_Betriebsanweisungen.${b.status === 'Word angefordert' ? ' <b>Für diese BA ist die Erstellung bereits angefordert.</b>' : ''}</p>`;
   }
 
   // Eingaben direkt in cur übernehmen (Render ersetzt das HTML)
@@ -325,7 +330,7 @@ const BA = (() => {
       case 'baPkWeg': { const i = +t.dataset.i; cur.pk[i] = (cur.pk[i] || []).filter(c => c !== t.dataset.c); cur.pkManuell = true; api.render(); return true; }
       case 'baVorhanden': return run(async () => { const k = await DB.get('kunden', cur.kundeId); cur._vorhanden = await vorhandeneBA(k); });
       case 'baSpeichern': return run(speichern, 'In Drive gespeichert (myASI/_app/ba).');
-      case 'baWord': return run(wordAnfordern, 'Auftrag an Claude angelegt. Im Chat „Aufträge abarbeiten“ schreiben.');
+      case 'baWord': return run(wordAnfordern, 'An Claude übergeben. Im Chat „Aufträge abarbeiten“ schreiben.');
     }
     return false;
   }
@@ -334,6 +339,7 @@ const BA = (() => {
     api = a;
     document.addEventListener('input', ev => { const el = ev.target.closest('[data-baf]'); if (el && el.tagName !== 'SELECT') eingabe(el, false); });
     document.addEventListener('change', ev => { const el = ev.target.closest('[data-baf]'); if (el) eingabe(el, true); });
+    document.addEventListener('toggle', ev => { const d = ev.target; if (cur && d.dataset && d.dataset.baopen) cur._open = { ...(cur._open || {}), [d.dataset.baopen]: d.open }; }, true);
   }
 
   return { views, aktion, init, farbe, piktoVorschlag, BAVM };
