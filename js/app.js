@@ -242,16 +242,20 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+  Object.assign(views, Desktop.views);
+  Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
+
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
   async function render() {
-    const [name, arg] = (location.hash.slice(1) || 'start').split('/');
+    const [name, arg] = (location.hash.slice(1) || (Desktop.istDesk() ? 'desk' : 'start')).split('/');
     const offen = [...document.querySelectorAll('details.sec')].map(d => d.open);
     const gleich = aktuell.name === name && aktuell.arg === (arg ? decodeURIComponent(arg) : '');
     urlsFreigeben();
     const y = window.scrollY;
     aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
-    $view.innerHTML = await views[aktuell.name](aktuell.arg);
+    try { $view.innerHTML = await views[aktuell.name](aktuell.arg); }
+    catch (err) { console.error(err); $view.innerHTML = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
     if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
     document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
     const nav = document.querySelector(`[data-nav="${aktuell.name}"]`);
@@ -266,6 +270,7 @@
       sp.textContent = `Belegt ${(s.usage / 1e6).toFixed(1)} MB von ${(s.quota / 1e9).toFixed(1)} GB, dauerhaft: ${pers ? 'ja' : 'nein'}`;
     }
     if (y) window.scrollTo(0, y);
+    Desktop.nachRender();
   }
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
 
@@ -320,6 +325,9 @@
           const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
           toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
         }
+        default:
+          if (await Desktop.aktion(t)) return;
+          return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
           else toast('Chrome bietet die Installation hier nicht direkt an. Bitte über das Chrome-Menü (⋮) „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.', 9000);

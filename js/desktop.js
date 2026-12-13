@@ -1,0 +1,223 @@
+// Desktop-Ansicht: Begehungen aus Drive öffnen, ansehen, Aufträge an Claude anlegen.
+// Die App ruft keine KI auf. Aufträge liegen als JSON in myASI/_app/auftraege und werden von Claude
+// im Chat abgearbeitet („Aufträge abarbeiten“). Claude setzt dort Status und Ergebnis.
+const Desktop = (() => {
+  const AUFTRAGSTYPEN = {
+    'bericht': { name: 'Begehungsbericht', kurz: 'Fotos und Checkliste fachlich auswerten, abgabereifer Bericht nach Vorlage V4.0', nurAsd: false },
+    'gfb-entwurf': { name: 'Gefährdungsbeurteilung', kurz: 'Entwurf nach myASI-Matrix aus allen Erkenntnissen, abgabereif zur Leseprüfung', nurAsd: false },
+    'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus der Fotoanalyse, Farbe nach Masterregelwerk V3', nurAsd: false },
+    'gefahrstoffverzeichnis': { name: 'Gefahrstoffverzeichnis', kurz: 'Aus den erfassten Sicherheitsdatenblättern', nurAsd: false }
+  };
+  const MODS = [
+    { id: 'beg-as', name: 'Begehung Arbeitssicherheit', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
+    { id: 'beg-bau', name: 'Begehung Baustelle', kurz: 'Baustellenfotos, Bericht aus den Fotos.', c: '#b86e00', plan: true },
+    { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Aus einer Begehung anstoßen.', c: '#c62f22', href: '#dbeg' },
+    { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', plan: true },
+    { id: 'lei', name: 'Leistung', kurz: 'Gegen den Leistungskatalog prüfen.', c: '#1d7f45', plan: true },
+    { id: 'unt', name: 'Unterweisung / PSA-Matrix', kurz: 'Unterlagen und PSA-Matrix.', c: '#566a6c', plan: true },
+    { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', plan: true },
+    { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfprotokolle.', c: '#566a6c', plan: true }
+  ];
+  const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig' };
+
+  let api;                 // Hilfsfunktionen aus app.js
+  const blobCache = new Map();
+
+  async function ordner() {
+    const root = CONFIG.rootFolderId;
+    const app = await Drive.ensureFolder(CONFIG.appDataFolder, root);
+    const auf = await Drive.ensureFolder('auftraege', app);
+    return { root, app, auf };
+  }
+
+  async function begehungenLaden(neu) {
+    const c = await DB.setting('driveBegehungen');
+    if (c && !neu) return c;
+    const files = await Drive.list("name contains 'Begehung_' and mimeType='application/json' and trashed=false",
+      'files(id,name,modifiedTime,parents)');
+    const liste = [];
+    for (const f of files) {
+      try {
+        const j = await Drive.readJson(f.id);
+        if (j.format !== 'mg-asi-begehung/1') continue;
+        liste.push({ id: f.id, name: f.name, geaendert: f.modifiedTime, kunde: j.kunde, datum: j.datum, beginn: j.beginn, ende: j.ende,
+          anlass: j.anlass, fotos: (j.fotos || []).length, sdb: (j.sdb || []).length });
+      } catch (err) { console.warn('Begehung nicht lesbar', f.name, err); }
+    }
+    liste.sort((a, b) => (b.datum + b.beginn).localeCompare(a.datum + a.beginn));
+    const out = { geladen: new Date().toISOString(), liste };
+    await DB.setting('driveBegehungen', out);
+    return out;
+  }
+
+  async function auftraegeLaden(neu) {
+    const c = await DB.setting('driveAuftraege');
+    if (c && !neu) return c;
+    const o = await ordner();
+    const files = await Drive.list(`'${o.auf}' in parents and trashed=false`, 'files(id,name,modifiedTime)');
+    const liste = [];
+    for (const f of files) {
+      try { const j = await Drive.readJson(f.id); liste.push({ ...j, fileId: f.id, geaendert: f.modifiedTime }); } catch (_) {}
+    }
+    liste.sort((a, b) => b.erstellt.localeCompare(a.erstellt));
+    const out = { geladen: new Date().toISOString(), liste };
+    await DB.setting('driveAuftraege', out);
+    return out;
+  }
+
+  const dauer = (a, b) => {
+    if (!a || !b) return '';
+    const min = Math.round((new Date(b) - new Date(a)) / 60000);
+    return min > 0 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} Std` : '';
+  };
+
+  const views = {
+    async desk() {
+      const { e } = api;
+      const b = await DB.setting('driveBegehungen');
+      const a = await DB.setting('driveAuftraege');
+      const offen = a ? a.liste.filter(x => x.status !== 'erledigt').length : '?';
+      return `
+        <h2>Schreibtisch</h2>
+        <div class="tiles dtiles">
+          ${MODS.map(m => m.plan
+            ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
+            : `<a class="dtile" style="--c:${m.c}" href="${m.href}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="go">öffnen</span></a>`).join('')}
+        </div>
+        <div class="kpis">
+          <a class="kpi" href="#dbeg"><b>${b ? b.liste.length : '?'}</b><span>Begehungen in Drive</span></a>
+          <a class="kpi" href="#auftraege"><b>${offen}</b><span>offene Aufträge an Claude</span></a>
+        </div>
+        <div class="hint">Aufträge arbeitet Claude im Chat ab. Dort schreiben: „Aufträge abarbeiten“.</div>`;
+    },
+
+    async dbeg(id) {
+      if (id) return detail(id);
+      const { e, datumDE, uhr } = api;
+      const c = await DB.setting('driveBegehungen');
+      return `
+        <div class="row"><h2 class="grow">Begehungen aus Drive</h2><button class="btn" data-act="dbegLaden">Neu laden</button></div>
+        ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}</p>` : '<div class="hint">Noch nicht geladen. „Neu laden“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
+        ${c ? `<table class="tab"><thead><tr><th>Datum</th><th>Kunde</th><th>Anlass</th><th>Zeit</th><th>Fotos</th><th>SDB</th></tr></thead><tbody>
+          ${c.liste.map(x => `<tr data-href="#dbeg/${e(x.id)}" tabindex="0">
+            <td>${datumDE(x.datum)}</td>
+            <td>${e(x.kunde.name)} <span class="badge ${x.kunde.typ === 'ind' ? 'ind' : ''}">${x.kunde.typ === 'ind' ? 'Individual' : e(x.kunde.nr || 'ASD')}</span></td>
+            <td>${e(x.anlass || '')}</td><td>${uhr(x.beginn)}–${uhr(x.ende) || '?'}</td><td>${x.fotos}</td><td>${x.sdb}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
+        </tbody></table>` : ''}`;
+    },
+
+    async auftraege() {
+      const { e, datumDE } = api;
+      const c = await DB.setting('driveAuftraege');
+      return `
+        <div class="row"><h2 class="grow">Aufträge an Claude</h2><button class="btn" data-act="aufLaden">Neu laden</button></div>
+        <div class="hint">Claude bearbeitet die Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst, und trägt hier Status und Ergebnis ein.</div>
+        ${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th></tr></thead><tbody>
+          ${c.liste.map(x => `<tr><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e((AUFTRAGSTYPEN[x.typ] || {}).name || x.typ)}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
+            <td>${e(x.kunde.name)}</td><td><span class="badge ${x.status === 'erledigt' ? 'ok' : x.status === 'klaerung' ? 'warn' : ''}">${e(STATUS_TXT[x.status] || x.status)}</span></td>
+            <td>${x.ergebnis && x.ergebnis.link && /^https:\/\//.test(x.ergebnis.link) ? `<a href="${e(x.ergebnis.link)}" target="_blank" rel="noopener">${e(x.ergebnis.titel || 'öffnen')}</a>` : e((x.ergebnis && x.ergebnis.text) || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">keine</td></tr>'}
+        </tbody></table>` : '<p class="mut">Noch nicht geladen.</p>'}`;
+    }
+  };
+
+  async function detail(id) {
+    const { e, datumDE, uhr } = api;
+    const j = await Drive.readJson(id);
+    const a = await DB.setting('driveAuftraege');
+    const zuDiesem = a ? a.liste.filter(x => x.begehung && x.begehung.fileId === id) : [];
+    const beantwortet = j.checkliste.map(s => ({ ...s, punkte: s.punkte.filter(p => p.antwort || p.notiz) }));
+    const offenePunkte = j.checkliste.reduce((n, s) => n + s.punkte.filter(p => !p.antwort && !p.notiz).length, 0);
+    return `
+      <p><a href="#dbeg">← Begehungen</a></p>
+      <div class="row"><h2 class="grow">${e(j.kunde.name)}</h2>
+        <span class="badge ${j.kunde.typ === 'ind' ? 'ind' : ''}">${j.kunde.typ === 'ind' ? 'Individual-Kunde' : 'ASD ' + e(j.kunde.nr || '')}</span></div>
+      <div class="dgrid">
+        <div class="card"><h3>Begehung</h3>
+          <table class="kv"><tbody>
+            <tr><td>Datum</td><td>${datumDE(j.datum)}</td></tr>
+            <tr><td>Zeit</td><td>${uhr(j.beginn)} bis ${uhr(j.ende) || '<span class="badge warn">Ende fehlt</span>'} ${dauer(j.beginn, j.ende)}</td></tr>
+            <tr><td>Anlass</td><td>${e(j.anlass || '')}</td></tr>
+            <tr><td>Teilnehmer</td><td>${e(j.teilnehmer || '')}</td></tr>
+            <tr><td>Bereiche</td><td>${e((j.bereiche || []).join(', '))}</td></tr>
+            <tr><td>Übertragen</td><td>${new Date(j.uebertragen).toLocaleString('de-DE')}</td></tr>
+          </tbody></table>
+        </div>
+        <div class="card"><h3>Aufträge an Claude</h3>
+          ${Object.entries(AUFTRAGSTYPEN).map(([k, t]) => {
+            const da = zuDiesem.find(x => x.typ === k);
+            return `<div class="auf"><div class="grow"><b>${e(t.name)}</b><div class="mut">${e(t.kurz)}</div></div>
+              ${da ? `<span class="badge ${da.status === 'erledigt' ? 'ok' : ''}">${e(STATUS_TXT[da.status] || da.status)}</span>`
+                   : `<button class="btn" data-act="auftrag" data-typ="${k}" data-id="${e(id)}">anlegen</button>`}</div>`;
+          }).join('')}
+          <label class="f" style="margin-top:8px"><span>Hinweis an Claude zum nächsten Auftrag (optional)</span><input type="text" id="aufHinweis"></label>
+        </div>
+      </div>
+      <h3>Fotos (${(j.fotos || []).length})</h3>
+      <div class="photos dphotos">${(j.fotos || []).map(f => `<button type="button" class="ph" data-act="fotoGross" data-id="${e(f.driveId)}">
+        <img alt="${e(f.bereich)} ${f.nr}" data-drive="${e(f.driveId)}"><span class="cap">${e(f.bereich)} ${f.nr} · ${new Date(f.aufgenommen).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')}</div>
+      <h3 style="margin-top:14px">Checkliste <span class="mut">(${offenePunkte} Punkte ohne Angabe ausgeblendet)</span></h3>
+      ${beantwortet.filter(s => s.punkte.length).map(s => `<div class="card"><h3>${e(s.abschnitt)}</h3><table class="kv"><tbody>
+        ${s.punkte.map(p => `<tr><td>${e(p.frage)}</td><td>${p.typ === 'datum' && p.antwort ? datumDE(p.antwort) : e(p.antwort)}${p.notiz ? `<div class="mut">${e(p.notiz)}</div>` : ''}</td></tr>`).join('')}
+      </tbody></table></div>`).join('') || '<p class="mut">Keine Angaben.</p>'}
+      ${(j.sdb || []).length ? `<h3>Sicherheitsdatenblätter</h3><div class="card">${j.sdb.map(s => `<div>${e(s.produkt || s.datei)}</div>`).join('')}</div>` : ''}
+      <div id="lightbox" hidden><button type="button" class="btn" data-act="lbZu">Schließen</button><img alt=""></div>`;
+  }
+
+  async function bilderLaden() {
+    const imgs = [...document.querySelectorAll('img[data-drive]')];
+    for (const img of imgs) {
+      const id = img.dataset.drive;
+      try {
+        if (!blobCache.has(id)) blobCache.set(id, URL.createObjectURL(await Drive.blob(id)));
+        if (img.isConnected) img.src = blobCache.get(id);
+      } catch (err) { console.warn(err); }
+    }
+  }
+
+  async function auftragAnlegen(typ, begId) {
+    const j = await Drive.readJson(begId);
+    const t = AUFTRAGSTYPEN[typ];
+    if (t.nurAsd && j.kunde.typ !== 'asd') throw new Error('Nur für ASD-Kunden.');
+    const hinweis = (document.getElementById('aufHinweis') || {}).value || '';
+    const jetzt = new Date().toISOString();
+    const auftrag = {
+      format: 'mg-asi-auftrag/1', id: DB.id('a'), typ, erstellt: jetzt, status: 'offen',
+      kunde: j.kunde, begehung: { fileId: begId, datum: j.datum },
+      hinweis: hinweis.trim(),
+      regeln: j.kunde.typ === 'ind'
+        ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.'
+        : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.',
+      ergebnis: null
+    };
+    const o = await ordner();
+    const name = `Auftrag_${jetzt.slice(0, 10)}_${typ}_${(j.kunde.nr || j.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}.json`;
+    await Drive.upload(name, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), o.auf);
+    await auftraegeLaden(true);
+    api.toast(`Auftrag „${t.name}“ angelegt.`);
+  }
+
+  async function aktion(t) {
+    switch (t.dataset.act) {
+      case 'dbegLaden': api.toast('Lade Begehungen aus Drive …'); await begehungenLaden(true); await auftraegeLaden(true); return api.render();
+      case 'aufLaden': await auftraegeLaden(true); return api.render();
+      case 'auftrag': t.disabled = true; await auftragAnlegen(t.dataset.typ, t.dataset.id); return api.render();
+      case 'fotoGross': {
+        const lb = document.getElementById('lightbox'); const id = t.dataset.id;
+        lb.querySelector('img').src = blobCache.get(id) || ''; lb.hidden = false; return true;
+      }
+      case 'lbZu': document.getElementById('lightbox').hidden = true; return true;
+    }
+    return false;
+  }
+
+  function init(a) {
+    api = a;
+    const desk = () => document.documentElement.classList.toggle('desk', window.innerWidth >= 900);
+    desk(); window.addEventListener('resize', desk);
+    document.addEventListener('click', ev => {
+      const tr = ev.target.closest('tr[data-href]'); if (tr) location.hash = tr.getAttribute('data-href').slice(1);
+    });
+  }
+
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900 };
+})();

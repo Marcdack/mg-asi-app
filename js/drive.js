@@ -107,6 +107,10 @@ const Drive = (() => {
     return (await call(`${API}/files/${fileId}?alt=media&supportsAllDrives=true`)).json();
   }
 
-  return { signIn, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, esc,
+  async function blob(fileId) {
+    return (await call(`${API}/files/${fileId}?alt=media&supportsAllDrives=true`)).blob();
+  }
+
+  return { signIn, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();
