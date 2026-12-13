@@ -25,6 +25,36 @@
     bmp.close && bmp.close();
     return new Promise(r => c.toBlob(r, 'image/jpeg', q));
   }
+  // Aufnahmezeit aus EXIF (DateTimeOriginal), sonst Dateidatum. Ergebnis als ISO-Zeit.
+  async function aufnahmezeit(file) {
+    try {
+      const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+      if (v.getUint16(0) !== 0xFFD8) throw 0;
+      let o = 2;
+      while (o + 4 < v.byteLength) {
+        const m = v.getUint16(o), len = v.getUint16(o + 2);
+        if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
+          const t = o + 10, le = v.getUint16(t) === 0x4949;
+          const u16 = x => v.getUint16(x, le), u32 = x => v.getUint32(x, le);
+          const ifd = (start, tag) => { const n = u16(start); for (let i = 0; i < n; i++) { const e = start + 2 + i * 12; if (u16(e) === tag) return e; } return null; };
+          const ex = ifd(t + u32(t + 4), 0x8769);
+          if (ex) {
+            const d = ifd(t + u32(ex + 8), 0x9003) || ifd(t + u32(ex + 8), 0x9004);
+            if (d) {
+              let txt = ''; const off = t + u32(d + 8);
+              for (let i = 0; i < 19; i++) txt += String.fromCharCode(v.getUint8(off + i));
+              const m2 = txt.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+              if (m2) return new Date(+m2[1], m2[2] - 1, +m2[3], +m2[4], +m2[5], +m2[6]).toISOString();
+            }
+          }
+          break;
+        }
+        if ((m & 0xFF00) !== 0xFF00) break;
+        o += 2 + len;
+      }
+    } catch (_) {}
+    return new Date(file.lastModified || Date.now()).toISOString();
+  }
   const urls = [];
   const objUrl = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   function urlsFreigeben() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
@@ -271,8 +301,14 @@
         }
         case 'abschliessen': {
           const b = await DB.get('besuche', aktuell.arg);
-          if (!b.ende && !confirm('Es ist kein Ende eingetragen. Trotzdem abschließen?')) return;
-          await besuchAendern(x => { x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
+          let ende = b.ende;
+          if (!ende) {
+            const jetzt = new Date();
+            if (!confirm(`Es ist kein Ende eingetragen. Ende auf jetzt (${uhr(jetzt)} Uhr) setzen und abschließen?\n\nAbbrechen: Ende selbst eintragen.`)) { document.querySelector('[data-feld=ende]').focus(); return; }
+            ende = jetzt.toISOString();
+          }
+          if (b.beginn && new Date(ende) <= new Date(b.beginn)) { toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return; }
+          await besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
           toast('Abgeschlossen. Wird beim nächsten Abgleich übertragen.');
           if (navigator.onLine && Drive.angemeldet) sync();
           return render();
@@ -315,11 +351,12 @@
         const files = [...t.files]; t.value = '';
         toast(`${files.length} Foto(s) werden gespeichert …`);
         for (const file of files) {
+          const zeit = await aufnahmezeit(file);
           const blob = await verkleinern(file, CONFIG.foto.maxKante, CONFIG.foto.qualitaet);
           const thumb = await verkleinern(blob, 320, 0.7);
           const b = await besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; });
           await DB.put('dateien', { id: DB.id('f'), besuchId: b.id, art: 'foto', nr: b.fotoNr, bereich: b.aktBereich || 'Allgemein',
-            aufgenommen: new Date(file.lastModified || Date.now()).toISOString(), blob, thumb, mime: 'image/jpeg', auswahl: true, driveId: null });
+            aufgenommen: zeit, blob, thumb, mime: 'image/jpeg', auswahl: true, driveId: null });
         }
         toast('Gespeichert.'); return render();
       } else if (t.dataset.act === 'sdb' && t.files.length) {
