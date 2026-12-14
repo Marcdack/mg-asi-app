@@ -279,12 +279,17 @@
     if (sp && navigator.storage && navigator.storage.estimate) {
       const s = await navigator.storage.estimate();
       const pers = navigator.storage.persisted ? await navigator.storage.persisted() : false;
-      sp.textContent = `Belegt ${(s.usage / 1e6).toFixed(1)} MB von ${(s.quota / 1e9).toFixed(1)} GB, dauerhaft: ${pers ? 'ja' : 'nein'}`;
+      sp.innerHTML = `Belegt ${(s.usage / 1e6).toFixed(1)} MB von ${(s.quota / 1e9).toFixed(1)} GB.<br>` + (pers
+        ? 'Daten im Gerät geschützt: ja. Das System löscht sie nicht von selbst.'
+        : 'Daten im Gerät geschützt: <b>nein</b>. Bei Speichermangel könnte das System sie löschen. Daher Begehungen bald abgleichen. Die App fragt den Schutz automatisch an, nach Installation wird er meist gewährt.');
     }
     if (y) window.scrollTo(0, y);
     Desktop.nachRender();
   }
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+  // Dauerhaften Speicher still anfragen (Chrome/Android entscheidet selbst, bei installierter App meist ja).
+  const schutz = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); };
+  schutz();
 
   // ---------- Aktionen ----------
   async function besuchAendern(fn) {
@@ -309,7 +314,7 @@
         case 'neuerBesuch': {
           const b = { id: DB.id('b'), kundeId: t.dataset.id, datum: heute(), beginn: new Date().toISOString(), ende: null,
             status: 'erfassung', checkliste: {}, bereiche: ['Allgemein'], aktBereich: 'Allgemein', fotoNr: 0, erstellt: new Date().toISOString() };
-          await DB.put('besuche', b); location.hash = 'besuch/' + b.id; return;
+          await DB.put('besuche', b); schutz(); location.hash = 'besuch/' + b.id; return;
         }
         case 'besuchLoeschen': {
           const b = await DB.get('besuche', t.dataset.id); if (!b) return;
