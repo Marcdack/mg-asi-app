@@ -87,3 +87,6 @@ table.kv td:first-child{color:var(--mut);width:45%}
 .pk{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:13px;cursor:pointer}
 .pkrow select{width:auto;max-width:280px}
 .neg{color:#e5484d;font-weight:600}
+.lrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.lrow a{flex:1;border-bottom:0!important}
+.btn.del{color:#e5484d;border-color:#e5484d55;background:none}

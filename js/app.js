@@ -140,9 +140,11 @@
     async besuche() {
       const bs = (await DB.all('besuche')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
       const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
-      return `<h2>Besuche</h2><div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}">
+      return `<h2>Besuche</h2><div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}">
         <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)}</span></span>
-        <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
+        <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>
+        <button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}" aria-label="Besuch löschen">Löschen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
+        <p class="mut">Löschen entfernt den Besuch mit Fotos und SDB nur aus diesem Gerät. Bereits nach Drive übertragene Dateien bleiben in Drive.</p>`;
     },
 
     async besuch(id) {
@@ -207,7 +209,8 @@
             <p class="mut">Danach werden die ausgewählten Fotos, SDB und die Checkliste beim nächsten Abgleich nach Drive übertragen.</p>` : ''}
           ${b.status === 'abgeschlossen' ? `<button class="btn ye" data-act="sync">Jetzt abgleichen</button> <button class="btn" data-act="oeffnen">wieder öffnen</button>` : ''}
           ${b.status === 'synchronisiert' ? `<p class="mut">Weiterbearbeitung am Desktop.</p>` : ''}
-        </div>`;
+        </div>
+        <p><button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}">Besuch löschen</button></p>`;
     },
 
     async einstellungen() {
@@ -307,6 +310,20 @@
           const b = { id: DB.id('b'), kundeId: t.dataset.id, datum: heute(), beginn: new Date().toISOString(), ende: null,
             status: 'erfassung', checkliste: {}, bereiche: ['Allgemein'], aktBereich: 'Allgemein', fotoNr: 0, erstellt: new Date().toISOString() };
           await DB.put('besuche', b); location.hash = 'besuch/' + b.id; return;
+        }
+        case 'besuchLoeschen': {
+          const b = await DB.get('besuche', t.dataset.id); if (!b) return;
+          const k = await DB.get('kunden', b.kundeId);
+          const dateien = await DB.byIndex('dateien', 'besuch', b.id);
+          const imDrive = b.status === 'synchronisiert' || dateien.some(d => d.driveId);
+          const frage = `Besuch ${k ? k.name : ''} vom ${datumDE(b.datum)} mit ${dateien.length} Foto(s)/SDB aus diesem Gerät löschen?` +
+            (imDrive ? '\n\nBereits nach Drive übertragene Dateien bleiben in Drive und müssen dort bei Bedarf gelöscht werden.' : '\n\nDer Besuch wurde noch nicht nach Drive übertragen und ist danach endgültig weg.');
+          if (!confirm(frage)) return;
+          for (const d of dateien) await DB.del('dateien', d.id);
+          await DB.del('besuche', b.id);
+          toast('Besuch gelöscht.');
+          if (location.hash.startsWith('#besuch/')) { location.hash = 'besuche'; return; }
+          updSync(); return render();
         }
         case 'jetzt': await besuchAendern(b => { b[t.dataset.v] = new Date().toISOString(); }); return render();
         case 'fotoWahl': {
