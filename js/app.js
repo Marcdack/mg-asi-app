@@ -121,7 +121,15 @@
         <h2>${e(k.name)}</h2>
         <div class="card">
           <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
+          ${k.nichtInListe ? '<p><span class="badge warn">nicht mehr in der myASI-Kundenliste</span></p>' : ''}
           ${k.bereiche ? `<p class="mut">Betreuungsbereiche: ${e(k.bereiche)}</p>` : ''}
+          ${k.kontingent || k.gfb ? `<table class="kv"><tbody>
+            ${k.branche ? `<tr><td>Branche</td><td>${e(k.branche)}</td></tr>` : ''}
+            ${k.kontingent ? `<tr><td>Std. AS / JEZ</td><td class="${+k.kontingent.stdAS < 0 ? 'neg' : ''}">${e(k.kontingent.stdAS ?? 'k. A.')} / ${e(k.kontingent.jez ?? 'k. A.')}${k.kontingent.sperre ? ' <span class="badge warn">Sperre</span>' : ''}${k.kontingent.ueberziehungsantrag ? ' <span class="badge">Überziehungsantrag</span>' : ''}</td></tr>` : ''}
+            ${k.gfb ? `<tr><td>GfB</td><td>${e(k.gfb.anzahl ?? 0)} in myASI, letzte Bewertung ${k.gfb.letzteBewertung ? datumDE(String(k.gfb.letzteBewertung).slice(0, 10)) : 'k. A.'}</td></tr>` : ''}
+            ${k.telefon || k.email ? `<tr><td>Kontakt</td><td>${e(k.telefon || '')} ${e(k.email || '')}</td></tr>` : ''}
+            ${k.stand ? `<tr><td>Datenstand myASI</td><td>${e(/^\d{4}-\d{2}-\d{2}/.test(k.stand) ? datumDE(k.stand.slice(0, 10)) : k.stand)}</td></tr>` : ''}
+          </tbody></table>` : ''}
           <p class="mut">${e(k.anschrift || '')} ${e(k.ort || '')}<br>${e(k.ansprech || '')}</p>
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
         </div>
@@ -446,10 +454,18 @@
       const kf = appDir && await Drive.findFile(CONFIG.asdKundenDatei, appDir);
       if (kf) {
         const liste = await Drive.readJson(kf.id);
-        for (const x of (liste.kunden || liste)) {
+        const neu = liste.kunden || liste;
+        const stand = liste.datenstand || liste.abgerufen || '';
+        for (const x of neu) {
           const id = 'asd-' + x.nr;
           const alt = await DB.get('kunden', id);
-          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name, ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt });
+          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name, ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt,
+            telefon: x.telefon || '', email: x.email || '', branche: x.branche || '', gfb: x.gfb || null, kontingent: x.kontingent || null, stand, nichtInListe: false });
+        }
+        // Kunden, die nicht mehr in der Liste stehen, nicht löschen (Begehungen könnten daran hängen), nur kennzeichnen.
+        const nrs = new Set(neu.map(x => 'asd-' + x.nr));
+        for (const k of (await DB.all('kunden')).filter(k => k.typ === 'asd' && !nrs.has(k.id) && !k.nichtInListe)) {
+          k.nichtInListe = true; await DB.put('kunden', k);
         }
       }
 
