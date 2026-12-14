@@ -82,6 +82,25 @@ const Desktop = (() => {
     return out;
   }
 
+  // Ausblenden: reine Ansichtssache, Drive-Dateien und Stammdaten bleiben unverändert.
+  // Gespeichert geräteübergreifend in myASI/_app/ansicht.json {ausgeblendet:{begehungen:[fileId]}}.
+  async function ansichtLaden() {
+    const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
+    const f = await Drive.findFile('ansicht.json', app);
+    const j = f ? await Drive.readJson(f.id) : { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } };
+    j.fileId = f ? f.id : null; j.app = app;
+    await DB.setting('ansicht', j); return j;
+  }
+  async function ausblenden(id, an) {
+    const j = await ansichtLaden();
+    const set = new Set(j.ausgeblendet.begehungen || []);
+    an ? set.add(id) : set.delete(id);
+    j.ausgeblendet.begehungen = [...set];
+    const { fileId, app, ...daten } = j;
+    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
+    await DB.setting('ansicht', j);
+  }
+
   const dauer = (a, b) => {
     if (!a || !b) return '';
     const min = Math.round((new Date(b) - new Date(a)) / 60000);
@@ -112,17 +131,23 @@ const Desktop = (() => {
       if (id) return detail(id);
       const { e, datumDE, uhr } = api;
       const c = await DB.setting('driveBegehungen');
+      const ans = await DB.setting('ansicht');
+      const aus = new Set(ans ? ans.ausgeblendet.begehungen || [] : []);
+      const zeige = !!(await DB.setting('zeigeAusgeblendet'));
+      const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [];
+      const nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       return `
         <div class="row"><h2 class="grow">Begehungen aus Drive</h2><button class="btn" data-act="dbegLaden">Neu laden</button></div>
-        ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}</p>` : '<div class="hint">Noch nicht geladen. „Neu laden“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
-        ${c ? `<table class="tab"><thead><tr><th>Datum</th><th>Kunde</th><th>Anlass</th><th>Zeit</th><th>Fotos</th><th>SDB</th></tr></thead><tbody>
-          ${c.liste.map(x => `<tr data-href="#dbeg/${e(x.id)}" tabindex="0">
+        ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${nAus ? ` · ${nAus} ausgeblendet <button class="btn" data-act="zeigeAus">${zeige ? 'ausgeblendete verbergen' : 'ausgeblendete anzeigen'}</button>` : ''}</p>` : '<div class="hint">Noch nicht geladen. „Neu laden“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
+        ${c ? `<table class="tab"><thead><tr><th>Datum</th><th>Kunde</th><th>Anlass</th><th>Zeit</th><th>Fotos</th><th>SDB</th><th></th></tr></thead><tbody>
+          ${liste.map(x => `<tr data-href="#dbeg/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
             <td>${datumDE(x.datum)}</td>
             <td>${e(x.kunde.name)} <span class="badge ${x.kunde.typ === 'ind' ? 'ind' : ''}">${x.kunde.typ === 'ind' ? 'Individual' : e(x.kunde.nr || 'ASD')}</span></td>
-            <td>${e(x.anlass || '')}</td><td>${uhr(x.beginn)}–${uhr(x.ende) || '?'}</td><td>${x.fotos}</td><td>${x.sdb}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
-        </tbody></table>` : ''}`;
+            <td>${e(x.anlass || '')}</td><td>${uhr(x.beginn)}–${uhr(x.ende) || '?'}</td><td>${x.fotos}</td><td>${x.sdb}</td>
+            <td><button class="btn" data-act="begAus" data-id="${e(x.id)}" data-an="${aus.has(x.id) ? '0' : '1'}">${aus.has(x.id) ? 'Einblenden' : 'Ausblenden'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">keine</td></tr>'}
+        </tbody></table>
+        <p class="mut">Ausblenden ändert nur diese Liste. Dateien in Drive und Stammdaten bleiben unverändert, die Einstellung gilt auf allen Geräten.</p>` : ''}`;
     },
-
     async auftraege() {
       const { e, datumDE } = api;
       const c = await DB.setting('driveAuftraege');
@@ -215,7 +240,9 @@ const Desktop = (() => {
 
   async function aktion(t) {
     switch (t.dataset.act) {
-      case 'dbegLaden': api.toast('Lade Begehungen aus Drive …'); await begehungenLaden(true); await auftraegeLaden(true); return api.render();
+      case 'dbegLaden': api.toast('Lade Begehungen aus Drive …'); await begehungenLaden(true); await auftraegeLaden(true); await ansichtLaden(); return api.render();
+      case 'begAus': t.disabled = true; await ausblenden(t.dataset.id, t.dataset.an === '1'); api.toast(t.dataset.an === '1' ? 'Ausgeblendet. Über „ausgeblendete anzeigen“ wieder sichtbar.' : 'Wieder eingeblendet.'); return api.render();
+      case 'zeigeAus': await DB.setting('zeigeAusgeblendet', !(await DB.setting('zeigeAusgeblendet'))); return api.render();
       case 'aufLaden': await auftraegeLaden(true); return api.render();
       case 'auftrag': t.disabled = true; await auftragAnlegen(t.dataset.typ, t.dataset.id); return api.render();
       case 'fotoGross': {
@@ -232,6 +259,7 @@ const Desktop = (() => {
     const desk = () => document.documentElement.classList.toggle('desk', window.innerWidth >= 900);
     desk(); window.addEventListener('resize', desk);
     document.addEventListener('click', ev => {
+      if (ev.target.closest('button,a')) return;
       const tr = ev.target.closest('tr[data-href]'); if (tr) location.hash = tr.getAttribute('data-href').slice(1);
     });
   }
