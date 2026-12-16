@@ -123,7 +123,7 @@
           <button data-act="ktyp" data-v="ind" aria-pressed="${typ === 'ind'}">Individual</button>
         </div>
         <p><input type="search" id="ksuche" placeholder="Suchen: Name, Nummer, Ort" autocomplete="off"></p>
-        ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a></p>` : ''}
+        ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
         ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
           ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
@@ -315,9 +315,10 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
+  MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -484,6 +485,7 @@
         default:
           if (await Desktop.aktion(t)) return;
           if (await BA.aktion(t)) return;
+          if (await MyASI.aktion(t.dataset.act, t)) return;
           return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
