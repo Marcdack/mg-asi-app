@@ -21,19 +21,32 @@ const Drive = (() => {
     return gisLoaded;
   }
 
+  // Das Token wird bis zum Ablauf (ca. 1 Std.) im Gerät gehalten, damit nicht jeder Abgleich eine Anmeldung auslöst.
+  // Das Google-Konto merkt sich die App (login_hint), damit Google die Kontoauswahl überspringen kann.
   async function signIn(interactive = true) {
     if (token && Date.now() < tokenExp - 60000) return token;
+    const gespeichert = await DB.setting('googleToken');
+    if (gespeichert && Date.now() < gespeichert.exp - 60000) { token = gespeichert.token; tokenExp = gespeichert.exp; return token; }
     const clientId = (await DB.setting('clientId')) || CONFIG.clientId;
     if (!clientId) throw new Error('Keine Client-ID eingetragen (Einstellungen).');
+    const konto = await DB.setting('googleKonto');
     await loadGis();
     return new Promise((res, rej) => {
       client = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
         scope: CONFIG.scope,
-        callback: (r) => {
+        ...(konto ? { login_hint: konto, hint: konto } : {}),
+        callback: async (r) => {
           if (r.error) { rej(new Error('Anmeldung abgelehnt: ' + r.error)); return; }
           token = r.access_token;
           tokenExp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
+          await DB.setting('googleToken', { token, exp: tokenExp });
+          if (!konto) {
+            try {
+              const a = await (await fetch(`${API}/about?fields=user(emailAddress)`, { headers: { Authorization: 'Bearer ' + token } })).json();
+              if (a.user && a.user.emailAddress) await DB.setting('googleKonto', a.user.emailAddress);
+            } catch (_) {}
+          }
           res(token);
         },
         error_callback: (e) => rej(new Error('Anmeldung abgebrochen: ' + (e && e.type || 'unbekannt')))
@@ -45,7 +58,7 @@ const Drive = (() => {
   async function call(url, opts = {}, retry = true) {
     const t = await signIn(true);
     const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t } });
-    if (r.status === 401 && retry) { token = null; return call(url, opts, false); }
+    if (r.status === 401 && retry) { token = null; tokenExp = 0; await DB.setting('googleToken', null); return call(url, opts, false); }
     if (!r.ok) {
       let msg = r.status + ' ' + r.statusText;
       try { const j = await r.json(); msg += ': ' + (j.error && j.error.message || ''); } catch (_) {}
