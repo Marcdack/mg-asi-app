@@ -59,6 +59,9 @@
   const objUrl = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   function urlsFreigeben() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
 
+  // Schlüssel eines Kunden, der auf allen Geräten gleich ist (Individual-Kunden über ihren Drive-Ordner)
+  const kSchl = k => k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id;
+
   function ablageHtml(a) {
     if (!a) return '';
     const ord = id => id ? ` <a href="https://drive.google.com/drive/folders/${e(id)}" target="_blank" rel="noopener">öffnen ↗</a>` : '';
@@ -96,7 +99,12 @@
 
     async kunden(arg) {
       const typ = arg || (await DB.setting('kundenTyp')) || 'asd';
-      const alle = (await DB.all('kunden')).filter(k => k.typ === typ).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      const ans = await DB.setting('ansicht');
+      const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
+      const zeige = !!(await DB.setting('zeigeAusKunden'));
+      const typAlle = (await DB.all('kunden')).filter(k => k.typ === typ);
+      const nAus = typAlle.filter(k => aus.has(kSchl(k))).length;
+      const alle = typAlle.filter(k => zeige || !aus.has(kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       return `
         <h2>Kunden</h2>
         <div class="seg" role="group" aria-label="Kundenart">
@@ -105,12 +113,15 @@
         </div>
         <p><input type="search" id="ksuche" placeholder="Suchen: Name, Nummer, Ort" autocomplete="off"></p>
         ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a></p>` : ''}
-        ${!alle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
+        ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
-          ${alle.map(k => `<a href="#kunde/${e(k.id)}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}">
+          ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
             <span class="grow">${e(k.name)}<br><span class="mut">${e(k.nr || '')} ${e(k.bereiche || k.ort || '')}</span></span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}
-            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual' : 'ASD'}</span></a>`).join('')}
-        </div>`;
+            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual' : 'ASD'}</span></a>
+            <button type="button" class="btn ${weg ? '' : 'del'}" data-act="kundeAus" data-id="${e(k.id)}" data-an="${weg ? '0' : '1'}">${weg ? 'Zurückholen' : 'Entfernen'}</button></div>`; }).join('')}
+        </div>
+        ${nAus ? `<p class="mut">${nAus} Kunde(n) entfernt. <button class="btn" data-act="zeigeAusKunden">${zeige ? 'entfernte verbergen' : 'entfernte anzeigen'}</button></p>` : ''}
+        <p class="mut">„Entfernen“ blendet den Kunden in allen Apps aus. Kundenordner und Begehungen in Drive bleiben unverändert.</p>`;
     },
 
     async 'neuer-individual'() {
@@ -145,6 +156,7 @@
           </tbody></table>` : ''}
           <p class="mut">${e(k.anschrift || '')} ${e(k.ort || '')}<br>${e(k.ansprech || '')}</p>
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
+          <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
         <h3>Begehungen</h3>
         <div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
@@ -373,6 +385,25 @@
           if (location.hash.startsWith('#besuch/')) { location.hash = 'besuche'; return; }
           updSync(); return render();
         }
+        case 'zeigeAusKunden': await DB.setting('zeigeAusKunden', !(await DB.setting('zeigeAusKunden'))); return render();
+        case 'kundeAus': {
+          const k = await DB.get('kunden', t.dataset.id); if (!k) return;
+          if (t.dataset.an === '0') {
+            await Desktop.ausblenden(kSchl(k), false, 'kunden'); toast('Kunde wieder sichtbar.'); return render();
+          }
+          const bs = await DB.byIndex('besuche', 'kunde', k.id);
+          if (k.typ === 'ind' && !k.driveFolderId) {   // nur in diesem Gerät angelegt, noch nicht in Drive
+            if (bs.length) { toast('Zu diesem Kunden gibt es noch Besuche im Gerät. Erst diese löschen.', 5000); return; }
+            if (!confirm(`Individual-Kunde „${k.name}“ entfernen?\n\nEr ist noch nicht in Drive angelegt und nur in diesem Gerät vorhanden.`)) return;
+            await DB.del('kunden', k.id); toast('Kunde entfernt.');
+          } else {
+            if (!navigator.onLine) { toast('Entfernen gilt für alle Geräte und braucht deshalb Netz.', 5000); return; }
+            if (!confirm(`Kunde „${k.name}“ aus der App entfernen?\n\nEr wird auf allen Geräten ausgeblendet. Kundenordner, Begehungen und Dateien in Drive bleiben unverändert.${bs.length ? `\nIm Gerät liegen noch ${bs.length} Besuch(e) zu diesem Kunden, sie bleiben erhalten.` : ''}\n\nZurückholen: Kunden > „entfernte anzeigen“.`)) return;
+            await Desktop.ausblenden(kSchl(k), true, 'kunden'); toast('Kunde entfernt.');
+          }
+          if (location.hash.startsWith('#kunde/')) { location.hash = 'kunden'; return; }
+          return render();
+        }
         case 'jetzt': await besuchAendern(b => { b[t.dataset.v] = new Date().toISOString(); }); return render();
         case 'fotoWahl': {
           const f = await DB.get('dateien', t.dataset.id); f.auswahl = !f.auswahl; await DB.put('dateien', f);
@@ -463,7 +494,7 @@
   document.addEventListener('input', ev => {
     if (ev.target.id !== 'ksuche') return;
     const q = ev.target.value.toLowerCase().trim();
-    document.querySelectorAll('#kliste a').forEach(a => { a.hidden = q && !a.dataset.such.includes(q); });
+    document.querySelectorAll('#kliste [data-such]').forEach(a => { a.hidden = q && !a.dataset.such.includes(q); });
   });
 
   document.addEventListener('submit', async ev => {

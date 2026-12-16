@@ -218,7 +218,8 @@ const BA = (() => {
       else if (id === 'neu') neu(); else return '<p>Betriebsanweisung nicht gefunden. <a href="#ba">Zur Liste</a></p>';
     }
     const b = cur;
-    const kunden = (await DB.all('kunden')).sort((x, y) => x.name.localeCompare(y.name, 'de'));
+    const ans = await DB.setting('ansicht'); const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
+    const kunden = (await DB.all('kunden')).filter(k => k.id === b.kundeId || !aus.has(k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id)).sort((x, y) => x.name.localeCompare(y.name, 'de'));
     const t = BAVM[b.vorlage];
     const vw = b.vw || {};
     const KF = [['gegenstand', 'Gegenstand (Bezeichnung unter der Farbleiste)'], ['arbeitsplatz', 'Arbeitsplatz / Bereich'], ['taetigkeit', 'Tätigkeit'], ['hersteller', 'Hersteller / Typ'], ['unterlagen', 'Vorliegende Unterlagen (Betriebsanleitung, SDB)']];

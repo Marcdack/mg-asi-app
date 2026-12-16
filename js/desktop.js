@@ -95,11 +95,11 @@ const Desktop = (() => {
     j.fileId = f ? f.id : null; j.app = app;
     await DB.setting('ansicht', j); return j;
   }
-  async function ausblenden(id, an) {
+  async function ausblenden(id, an, art = 'begehungen') {
     const j = await ansichtLaden();
-    const set = new Set(j.ausgeblendet.begehungen || []);
+    const set = new Set(j.ausgeblendet[art] || []);
     an ? set.add(id) : set.delete(id);
-    j.ausgeblendet.begehungen = [...set];
+    j.ausgeblendet[art] = [...set];
     const { fileId, app, ...daten } = j;
     j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
     await DB.setting('ansicht', j);
@@ -297,5 +297,5 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden };
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden };
 })();

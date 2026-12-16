@@ -91,3 +91,5 @@ table.kv td:first-child{color:var(--mut);width:45%}
 .lrow a{flex:1;border-bottom:0!important}
 .btn.del{color:#e5484d;border-color:#e5484d55;background:none}
 tr.ausgebl td{opacity:.5}
+.lrow.ausgebl a{opacity:.5}
+.lrow[hidden]{display:none}
