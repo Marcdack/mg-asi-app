@@ -127,6 +127,14 @@ const Drive = (() => {
   async function parents(fileId) {
     return ((await (await call(`${API}/files/${fileId}?fields=parents&supportsAllDrives=true`)).json()).parents || [])[0] || null;
   }
-  return { signIn, parents, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
+  // true, wenn die Datei/der Ordner existiert und nicht im Papierkorb liegt
+  async function aktiv(fileId) {
+    try {
+      const r = await (await call(`${API}/files/${fileId}?fields=trashed&supportsAllDrives=true`)).json();
+      return !r.trashed;
+    } catch (e) { if (/404/.test(e.message)) return false; throw e; }
+  }
+  function cacheLeeren() { cache.clear(); }
+  return { signIn, parents, aktiv, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();

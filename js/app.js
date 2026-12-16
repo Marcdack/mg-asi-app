@@ -548,7 +548,10 @@
   window.addEventListener('online', () => { updSync(); if (Drive.angemeldet) sync(); });
   window.addEventListener('offline', () => updSync());
 
-  async function kundenOrdner(k, ids) {
+  async function kundenOrdner(k, ids, pruefen) {
+    if (k.driveFolderId && pruefen && !(await Drive.aktiv(k.driveFolderId))) {
+      k.driveFolderId = null; k.stammDriveId = null; if (k.typ === 'ind') k.stammGeaendert = true;
+    }
     if (k.driveFolderId) return k.driveFolderId;
     let id = null;
     if (k.typ === 'asd') {
@@ -572,7 +575,7 @@
     syncLaeuft = true; updSync('Abgleich …');
     let n = 0;
     try {
-      await Drive.signIn(true);
+      await Drive.signIn(true); Drive.cacheLeeren();
       const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
       if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
       const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
@@ -615,6 +618,15 @@
         }
         await DB.put('kunden', k);
       }
+      // Individual-Kunden, deren Drive-Ordner nicht mehr da ist (Papierkorb/gelöscht): sichtbare Kunden neu anlegen,
+      // in der App entfernte Kunden bleiben unverändert (kein Wiederanlegen).
+      const aktiveIds = new Set(indOrdner.map(f => f.id));
+      const ausKunden = new Set(((await Desktop.ansichtLaden()).ausgeblendet || {}).kunden || []);
+      for (const k of (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId && !aktiveIds.has(k.driveFolderId))) {
+        if (ausKunden.has(kSchl(k))) continue;
+        k.driveFolderId = null; k.stammDriveId = null; k.stammGeaendert = true;
+        await DB.put('kunden', k);
+      }
       // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner mit 000–200 und kunde.json
       lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId));
       for (const k of lokal) {
@@ -634,7 +646,7 @@
       const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen' || (b.status === 'synchronisiert' && b.ckGeaendert));
       for (const b of besuche) {
         const k = await DB.get('kunden', b.kundeId);
-        const kid = await kundenOrdner(k, ids);
+        const kid = await kundenOrdner(k, ids, true);
         const begDir = await Drive.ensureFolder(b.datum, await Drive.findFolder('040_Begehungen', kid));
         const dateien = await DB.byIndex('dateien', 'besuch', b.id);
         const fotos = dateien.filter(d => d.art === 'foto' && d.auswahl);
