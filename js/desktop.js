@@ -117,6 +117,14 @@ const Desktop = (() => {
     await DB.setting('ansicht', j);
   }
 
+  async function geloeschtVerbergen(key) {
+    const j = await ansichtLaden();
+    j.ausgeblendet.geloescht = (j.ausgeblendet.geloescht || []).map(x => x.key === key ? { ...x, verborgen: true } : x);
+    const { fileId, app, ...daten } = j;
+    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
+    await DB.setting('ansicht', j);
+  }
+
   const dauer = (a, b) => {
     if (!a || !b) return '';
     const min = Math.round((new Date(b) - new Date(a)) / 60000);
@@ -309,5 +317,5 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden, geloescht };
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen };
 })();

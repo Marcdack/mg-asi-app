@@ -66,10 +66,10 @@
     const f = await DB.setting('letzterFehler');
     const ind = (await DB.all('kunden')).filter(k => k.typ === 'ind').sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const ans = await DB.setting('ansicht'); const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
-    return `<div class="card"><h3>Diagnose Abgleich</h3>
+    return `<details class="card sec"><summary><b>Diagnose Abgleich</b>${f ? ' <span class="badge warn">Fehler</span>' : ''}</summary>
       ${f ? `<p><span class="badge warn">Letzter Abgleich fehlgeschlagen</span> ${new Date(f.zeit).toLocaleString('de-DE')}: ${e(f.text)}</p>` : ''}
       <table class="kv"><tbody>${ind.map(k => `<tr><td>${e(k.name)}</td><td>${k.driveFolderId ? 'in Drive' : '<b>nur im Gerät</b>'}${aus.has(kSchl(k)) ? ' · entfernt' : ''}${k.stammGeaendert ? ' · Änderung offen' : ''}</td></tr>`).join('') || '<tr><td colspan="2" class="mut">keine Individual-Kunden im Gerät</td></tr>'}</tbody></table>
-      <p class="mut">Für Rückfragen einen Screenshot dieses Bereichs schicken.</p></div>`;
+      <p class="mut">Für Rückfragen einen Screenshot dieses Bereichs schicken.</p></details>`;
   }
 
   function ablageHtml(a) {
@@ -312,10 +312,11 @@
           <button class="btn pri" data-act="install">Jetzt installieren</button>
           <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}
         </div>
-        ${await (async () => { const g = (((await DB.setting('ansicht')) || {}).ausgeblendet || {}).geloescht || []; return g.length ? `<div class="card"><h3>Endgültig gelöschte Kunden</h3>
+        ${await (async () => { const g = ((((await DB.setting('ansicht')) || {}).ausgeblendet || {}).geloescht || []).filter(x => !x.verborgen); return g.length ? `<details class="card sec"><summary><b>Endgültig gelöschte Kunden (${g.length})</b></summary>
           <div class="list">${g.map(x => `<div class="lrow"><span class="grow">${e(x.name)}<br><span class="mut">${x.key.startsWith('asd-') ? 'ASD ' + e(x.key.slice(4)) : 'Individual'} · gelöscht ${new Date(x.am).toLocaleDateString('de-DE')}</span></span>
-          <button type="button" class="btn" data-act="kundeWieder" data-key="${e(x.key)}">Wiederherstellen</button></div>`).join('')}</div>
-          <p class="mut">Wiederhergestellte Kunden erscheinen nach dem nächsten Abgleich unter Kunden > „entfernte anzeigen“.</p></div>` : ''; })()}
+          <button type="button" class="btn" data-act="kundeWieder" data-key="${e(x.key)}">Wiederherstellen</button>
+          <button type="button" class="btn del" data-act="kundeVerbergen" data-key="${e(x.key)}" data-name="${e(x.name)}">Aus Liste entfernen</button></div>`).join('')}</div>
+          <p class="mut">Wiederhergestellte Kunden erscheinen nach dem nächsten Abgleich unter Kunden > „entfernte anzeigen“. „Aus Liste entfernen“ nimmt den Eintrag aus dieser Liste, der Kunde bleibt aber gelöscht und kommt beim Abgleich nicht wieder.</p></details>` : ''; })()}
         <p><button class="btn" data-act="updateSuchen">Nach Update suchen</button></p>
         ${await diagnose()}
         <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}. Letzter Abgleich: ${(await DB.setting('letzterAbgleich')) ? new Date(await DB.setting('letzterAbgleich')).toLocaleString('de-DE') : 'noch keiner'}</p>`;
@@ -471,6 +472,12 @@
           toast('Kunde endgültig gelöscht.');
           if (location.hash.startsWith('#kunde/')) { location.hash = 'kunden'; return; }
           return render();
+        }
+        case 'kundeVerbergen': {
+          if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
+          if (!confirm(`„${t.dataset.name}“ aus der Liste der gelöschten Kunden entfernen?\n\nDanach ist kein Wiederherstellen in der App mehr möglich. Der Kunde bleibt gelöscht und kommt beim Abgleich nicht wieder. Drive bleibt unverändert.`)) return;
+          await Desktop.geloeschtVerbergen(t.dataset.key);
+          toast('Aus der Liste entfernt.'); return render();
         }
         case 'kundeWieder': {
           if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
