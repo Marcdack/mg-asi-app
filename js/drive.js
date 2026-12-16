@@ -92,10 +92,10 @@ const Drive = (() => {
 
   // Legt eine Datei an oder ersetzt den Inhalt einer vorhandenen (fileId).
   async function upload(name, mime, blob, parentId, fileId) {
-    const meta = fileId ? { name } : { name, parents: [parentId] };
+    const meta = fileId ? (name ? { name } : {}) : { name, parents: [parentId] };
     const body = new FormData();
     body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
-    body.append('file', blob, name);
+    body.append('file', blob, name || 'datei');
     const url = fileId
       ? `${UP}/files/${fileId}?uploadType=multipart&supportsAllDrives=true`
       : `${UP}/files?uploadType=multipart&supportsAllDrives=true`;
@@ -111,6 +111,9 @@ const Drive = (() => {
     return (await call(`${API}/files/${fileId}?alt=media&supportsAllDrives=true`)).blob();
   }
 
-  return { signIn, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
+  async function parents(fileId) {
+    return ((await (await call(`${API}/files/${fileId}?fields=parents&supportsAllDrives=true`)).json()).parents || [])[0] || null;
+  }
+  return { signIn, parents, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();

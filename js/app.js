@@ -59,12 +59,25 @@
   const objUrl = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
   function urlsFreigeben() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
 
+  function ablageHtml(a) {
+    if (!a) return '';
+    const ord = id => id ? ` <a href="https://drive.google.com/drive/folders/${e(id)}" target="_blank" rel="noopener">öffnen ↗</a>` : '';
+    return `<div class="card"><h3>Ablage in Drive</h3><table class="kv"><tbody>
+      <tr><td>Begehung und Checkliste</td><td>${e(a.begehung.pfad)}${ord(a.begehung.ordnerId)}</td></tr>
+      ${a.checklisteDocx ? `<tr><td>Checkliste (Word)</td><td><a href="https://drive.google.com/file/d/${e(a.checklisteDocx)}/view" target="_blank" rel="noopener">öffnen ↗</a></td></tr>` : ''}
+      ${a.fotos ? `<tr><td>Fotos</td><td>${e(a.fotos.pfad)}${ord(a.fotos.ordnerId)}</td></tr>` : ''}
+      ${a.sdb ? `<tr><td>Sicherheitsdatenblätter</td><td>${e(a.sdb.pfad)}</td></tr>` : ''}
+      ${a.kundenordnerId ? `<tr><td>Kundenordner</td><td>${ord(a.kundenordnerId).trim()}</td></tr>` : ''}
+    </tbody></table></div>`;
+  }
+  window.ablageHtml = ablageHtml;
+
   // ---------- Ansichten ----------
   const views = {
     async start() {
       const besuche = await DB.all('besuche');
       const offen = besuche.filter(b => b.status === 'erfassung');
-      const warten = besuche.filter(b => b.status === 'abgeschlossen');
+      const warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert);
       const kunden = await DB.all('kunden');
       return `
         <h2>Start</h2>
@@ -172,7 +185,7 @@
       const ck = CHECKLISTE.abschnitte.map(a => {
         const n = a.punkte.filter(p => { const v = (b.checkliste || {})[p.id]; return v && (v.w !== undefined && v.w !== ''); }).length;
         return `<details class="sec"><summary>${e(a.titel)} <span class="mut">(${n}/${a.punkte.length})</span></summary><div class="body">
-          ${a.punkte.map(p => feld(p, (b.checkliste || {})[p.id] || {}, zu)).join('')}</div></details>`;
+          ${a.punkte.map(p => feld(p, (b.checkliste || {})[p.id] || {}, false)).join('')}</div></details>`;
       }).join('');
       return `
         <h2>${e(k ? k.name : '?')}</h2>
@@ -192,7 +205,9 @@
         </div>
 
         <h3>Gesprächs-Checkliste</h3>
+        ${b.status === 'synchronisiert' ? `<p class="mut">${b.ckGeaendert ? '<span class="badge warn">geändert</span> Wird beim nächsten Abgleich in Drive und in der Word-Datei aktualisiert.' : 'Nachträglich änderbar. Änderungen gehen beim nächsten Abgleich nach Drive, die Word-Datei wird neu erzeugt.'}</p>` : ''}
         ${ck}
+        ${ablageHtml(b.ablage)}
 
         <h3>Fotos (${fotos.length}, ausgewählt ${fotos.filter(f => f.auswahl).length})</h3>
         <div class="card">
@@ -319,9 +334,10 @@
   }
 
   // ---------- Aktionen ----------
-  async function besuchAendern(fn) {
+  async function besuchAendern(fn, checkliste) {
     const b = await DB.get('besuche', aktuell.arg);
     fn(b); b.geaendert = new Date().toISOString();
+    if (checkliste && b.status === 'synchronisiert') b.ckGeaendert = true;
     await DB.put('besuche', b);
     return b;
   }
@@ -332,7 +348,7 @@
     if (!t || t.disabled) return;
     try {
       if (t.dataset.ck) {               // ja / nein / NV
-        const b = await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.ck] || {}; v.w = v.w === t.dataset.v ? '' : t.dataset.v; b.checkliste[t.dataset.ck] = v; });
+        const b = await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.ck] || {}; v.w = v.w === t.dataset.v ? '' : t.dataset.v; b.checkliste[t.dataset.ck] = v; }, true);
         t.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(b.checkliste[t.dataset.ck].w === x.dataset.v)));
         return;
       }
@@ -407,9 +423,9 @@
           } else b[t.dataset.feld] = t.value;
         });
       } else if (t.dataset.ck !== undefined && t.tagName === 'INPUT') {
-        await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.ck] || {}; v.w = t.value; b.checkliste[t.dataset.ck] = v; });
+        await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.ck] || {}; v.w = t.value; b.checkliste[t.dataset.ck] = v; }, true);
       } else if (t.dataset.cknotiz) {
-        await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.cknotiz] || {}; v.n = t.value; b.checkliste[t.dataset.cknotiz] = v; });
+        await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.cknotiz] || {}; v.n = t.value; b.checkliste[t.dataset.cknotiz] = v; }, true);
       } else if (t.id === 'bereich') {
         let neu = t.value;
         if (neu === '__neu') { neu = (prompt('Name des Bereichs, z. B. Werkstatt, Lager, Büro') || '').trim(); if (!neu) return render(); }
@@ -481,10 +497,10 @@
       const nr = sauber(k.nr);
       const treffer = await Drive.list(`name contains '${Drive.esc(nr)}' and '${ids.asd}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       const f = treffer.find(x => x.name.startsWith(nr + '_'));
-      id = f ? f.id : null;
+      id = f ? f.id : null; k.driveFolderName = f ? f.name : `${nr}_${sauber(k.name)}`;
       if (!id) id = await Drive.createFolder(`${nr}_${sauber(k.name)}`, ids.asd);
     } else {
-      id = await Drive.findFolder(sauber(k.name), ids.ind);
+      id = await Drive.findFolder(sauber(k.name), ids.ind); k.driveFolderName = sauber(k.name);
       if (!id) id = await Drive.createFolder(sauber(k.name), ids.ind);
     }
     for (const u of CONFIG.unterordner) await Drive.ensureFolder(u, id);
@@ -554,7 +570,7 @@
       }
 
       // 2. Abgeschlossene Besuche übertragen
-      const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen');
+      const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen' || (b.status === 'synchronisiert' && b.ckGeaendert));
       for (const b of besuche) {
         const k = await DB.get('kunden', b.kundeId);
         const kid = await kundenOrdner(k, ids);
@@ -563,10 +579,11 @@
         const fotos = dateien.filter(d => d.art === 'foto' && d.auswahl);
         if (fotos.length) {
           const bildDir = await Drive.ensureFolder(`${b.datum}_Begehung`, await Drive.findFolder('150_Bilder', kid));
+          fotos.forEach(f => { f.driveParent = f.driveParent || bildDir; });
           for (const f of fotos) {
             if (f.driveId) continue;
             f.dateiname = `${b.datum}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
-            f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir);
+            f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir); f.driveParent = bildDir;
             await DB.put('dateien', f); n++;
           }
         }
@@ -591,9 +608,21 @@
           sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
           status: 'erfasst', uebertragen: new Date().toISOString()
         };
-        const name = `Begehung_${b.datum}_${uhr(b.beginn).replace(':', '') || 'ohneZeit'}.json`;
+        // Checkliste zusätzlich als Word-Datei neben der Begehungsdatei
+        const hhmm = uhr(b.beginn).replace(':', '') || 'ohneZeit';
+        b.docxId = await Drive.upload(`Checkliste_${b.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(daten), begDir, b.docxId || undefined);
+        const wurzel = k.typ === 'ind' ? `myASI/${CONFIG.indFolder}` : `myASI/${CONFIG.asdFolder}`;
+        const kOrdner = k.driveFolderName || (k.typ === 'ind' ? sauber(k.name) : `${k.nr}_${sauber(k.name)}`);
+        daten.ablage = {
+          begehung: { pfad: `${wurzel}/${kOrdner}/040_Begehungen/${b.datum}`, ordnerId: begDir },
+          fotos: fotos.length ? { pfad: `${wurzel}/${kOrdner}/150_Bilder/${b.datum}_Begehung`, ordnerId: fotos[0].driveParent || null } : null,
+          sdb: sdbs.length ? { pfad: `${wurzel}/${kOrdner}/100_Gefahrstoffe` } : null,
+          checklisteDocx: b.docxId, kundenordnerId: kid
+        };
+        b.ablage = daten.ablage;
+        const name = `Begehung_${b.datum}_${hhmm}.json`;
         b.jsonId = await Drive.upload(name, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), begDir, b.jsonId || undefined);
-        b.status = 'synchronisiert'; b.syncAm = new Date().toISOString();
+        b.status = 'synchronisiert'; b.syncAm = new Date().toISOString(); b.ckGeaendert = false;
         await DB.put('besuche', b); n++;
       }
       // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive

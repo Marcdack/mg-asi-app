@@ -22,6 +22,7 @@ const Desktop = (() => {
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig' };
 
   let api;                 // Hilfsfunktionen aus app.js
+  let ckEdit = null;       // Begehung, deren Checkliste gerade bearbeitet wird
   const blobCache = new Map();
 
   async function ordner() {
@@ -200,10 +201,19 @@ const Desktop = (() => {
       <h3>Fotos (${(j.fotos || []).length})</h3>
       <div class="photos dphotos">${(j.fotos || []).map(f => `<button type="button" class="ph" data-act="fotoGross" data-id="${e(f.driveId)}">
         <img alt="${e(f.bereich)} ${f.nr}" data-drive="${e(f.driveId)}"><span class="cap">${e(f.bereich)} ${f.nr} · ${new Date(f.aufgenommen).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')}</div>
-      <h3 style="margin-top:14px">Checkliste <span class="mut">(${offenePunkte} Punkte ohne Angabe ausgeblendet)</span></h3>
-      ${beantwortet.filter(s => s.punkte.length).map(s => `<div class="card"><h3>${e(s.abschnitt)}</h3><table class="kv"><tbody>
+      ${window.ablageHtml ? window.ablageHtml(j.ablage) : ''}
+      <div class="row" style="margin-top:14px"><h3 class="grow">Checkliste ${ckEdit === id ? '' : `<span class="mut">(${offenePunkte} Punkte ohne Angabe ausgeblendet)</span>`}</h3>
+        ${ckEdit === id ? `<button class="btn" data-act="ckAbbr">Abbrechen</button><button class="btn pri" data-act="ckSpeichern" data-id="${e(id)}">Speichern und Word neu erzeugen</button>`
+          : `<button class="btn" data-act="ckBearb" data-id="${e(id)}">Checkliste bearbeiten</button>`}</div>
+      ${ckEdit === id ? j.checkliste.map((s, si) => `<div class="card"><h3>${e(s.abschnitt)}</h3><table class="kv"><tbody>
+        ${s.punkte.map((p, pi) => `<tr><td>${e(p.frage)}</td><td>
+          ${p.typ === 'jnn' ? `<select data-dck="${si}.${pi}">${['', 'ja', 'nein', 'NV'].map(o => `<option ${p.antwort === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
+            : `<input type="${p.typ === 'zahl' ? 'number' : p.typ === 'datum' ? 'date' : 'text'}" data-dck="${si}.${pi}" value="${e(p.antwort || '')}">`}
+          <input type="text" placeholder="Notiz" data-dckn="${si}.${pi}" value="${e(p.notiz || '')}" style="margin-top:4px"></td></tr>`).join('')}
+      </tbody></table></div>`).join('')
+      : (beantwortet.filter(s => s.punkte.length).map(s => `<div class="card"><h3>${e(s.abschnitt)}</h3><table class="kv"><tbody>
         ${s.punkte.map(p => `<tr><td>${e(p.frage)}</td><td>${p.typ === 'datum' && p.antwort ? datumDE(p.antwort) : e(p.antwort)}${p.notiz ? `<div class="mut">${e(p.notiz)}</div>` : ''}</td></tr>`).join('')}
-      </tbody></table></div>`).join('') || '<p class="mut">Keine Angaben.</p>'}
+      </tbody></table></div>`).join('') || '<p class="mut">Keine Angaben.</p>')}
       ${(j.sdb || []).length ? `<h3>Sicherheitsdatenblätter</h3><div class="card">${j.sdb.map(s => `<div>${e(s.produkt || s.datei)}</div>`).join('')}</div>` : ''}
       <div id="lightbox" hidden><button type="button" class="btn" data-act="lbZu">Schließen</button><img alt=""></div>`;
   }
@@ -248,6 +258,26 @@ const Desktop = (() => {
       case 'zeigeAus': await DB.setting('zeigeAusgeblendet', !(await DB.setting('zeigeAusgeblendet'))); return api.render();
       case 'aufLaden': await auftraegeLaden(true); return api.render();
       case 'auftrag': t.disabled = true; await auftragAnlegen(t.dataset.typ, t.dataset.id); return api.render();
+      case 'ckBearb': ckEdit = t.dataset.id; return api.render();
+      case 'ckAbbr': ckEdit = null; return api.render();
+      case 'ckSpeichern': {
+        t.disabled = true;
+        try {
+          const id = t.dataset.id, j = await Drive.readJson(id);
+          document.querySelectorAll('[data-dck]').forEach(el => { const [a, b] = el.dataset.dck.split('.').map(Number); j.checkliste[a].punkte[b].antwort = el.value; });
+          document.querySelectorAll('[data-dckn]').forEach(el => { const [a, b] = el.dataset.dckn.split('.').map(Number); j.checkliste[a].punkte[b].notiz = el.value; });
+          j.geaendert = new Date().toISOString();
+          const dir = (j.ablage && j.ablage.begehung && j.ablage.begehung.ordnerId) || await Drive.parents(id);
+          const hhmm = j.beginn ? new Date(j.beginn).toTimeString().slice(0, 5).replace(':', '') : 'ohneZeit';
+          const docxId = await Drive.upload(`Checkliste_${j.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(j), dir,
+            (j.ablage && j.ablage.checklisteDocx) || ((await Drive.findFile(`Checkliste_${j.datum}_${hhmm}.docx`, dir)) || {}).id || undefined);
+          const pfad = `myASI/${j.kunde.typ === 'ind' ? CONFIG.indFolder + '/' + j.kunde.name : CONFIG.asdFolder + '/' + j.kunde.nr + '_' + j.kunde.name}/040_Begehungen/${j.datum}`;
+          j.ablage = { ...(j.ablage || { begehung: { pfad, ordnerId: dir } }), checklisteDocx: docxId };
+          await Drive.upload(null, 'application/json', new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' }), dir, id);
+          ckEdit = null; api.toast('Checkliste gespeichert, Word-Datei aktualisiert.');
+        } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); }
+        return api.render();
+      }
       case 'fotoGross': {
         const lb = document.getElementById('lightbox'); const id = t.dataset.id;
         lb.querySelector('img').src = blobCache.get(id) || ''; lb.hidden = false; return true;
