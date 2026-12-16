@@ -393,8 +393,12 @@
           if (online && online === CONFIG.appVersion) { toast(`Aktuell: Version ${online}.`); return; }
           toast(`Version ${online || 'neu'} wird geladen …`);
           const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-          if (reg) await reg.update().catch(() => {});
-          setTimeout(() => location.reload(), 2500);   // falls der neue Service Worker nicht von selbst neu lädt
+          if (reg) {
+            await reg.update().catch(() => {});
+            const w = reg.installing || reg.waiting;
+            if (w && w.state !== 'activated') await new Promise(res => { w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); }); setTimeout(res, 15000); });
+          }
+          location.reload();
           return;
         }
         case 'zeigeAusKunden': await DB.setting('zeigeAusKunden', !(await DB.setting('zeigeAusKunden'))); return render();
