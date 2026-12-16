@@ -278,7 +278,7 @@
           <button class="btn pri" data-act="install">Jetzt installieren</button>
           <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}
         </div>
-        <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}</p>`;
+        <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}. Letzter Abgleich: ${(await DB.setting('letzterAbgleich')) ? new Date(await DB.setting('letzterAbgleich')).toLocaleString('de-DE') : 'noch keiner'}</p>`;
     }
   };
 
@@ -659,7 +659,9 @@
       // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
       await Desktop.begehungenLaden(true);
       await Desktop.ansichtLaden();
-      toast(n ? `Abgleich fertig, ${n} Datei(en) übertragen.` : 'Abgleich fertig, nichts zu übertragen.');
+      const nInd = (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId).length;
+      await DB.setting('letzterAbgleich', new Date().toISOString());
+      toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.`, 6000);
     } catch (err) { console.error(err); toast(err.message || String(err), 7000); }
     finally { syncLaeuft = false; updSync(); render(); }
   }
