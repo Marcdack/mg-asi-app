@@ -96,3 +96,4 @@ tr.ausgebl td{opacity:.5}
 
 .top .back{background:transparent;border:1px solid #fff6;color:#fff;font-size:22px;line-height:1;padding:6px 12px;border-radius:8px;cursor:pointer}
 .top .back[hidden]{display:none}
+.lrow.standort{padding-left:28px;border-left:3px solid #0d5c6355}

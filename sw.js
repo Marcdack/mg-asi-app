@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien im Gerät, damit die App ohne Netz startet.
 // Bei jeder Änderung an App-Dateien VERSION erhöhen.
-const VERSION = 'mg-asi-0.5.4';
+const VERSION = 'mg-asi-0.5.5';
 const DATEIEN = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/config.js', 'js/checklist.js',
   'js/db.js', 'js/drive.js', 'js/docx.js', 'js/desktop.js', 'js/ba.js', 'js/myasi.js', 'js/dateien.js', 'js/myasi_lesen.js', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', ev => {

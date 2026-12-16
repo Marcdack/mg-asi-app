@@ -115,7 +115,12 @@
       const gel = geloeschtSet(ans);
       const typAlle = (await DB.all('kunden')).filter(k => k.typ === typ && !gel.has(kSchl(k)));
       const nAus = typAlle.filter(k => aus.has(kSchl(k))).length;
-      const alle = typAlle.filter(k => zeige || !aus.has(kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      let alle = typAlle.filter(k => zeige || !aus.has(kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+      if (typ === 'ind') {   // Standorte eingerückt unter ihrem Hauptkunden
+        const ids = new Set(alle.map(k => k.id));
+        const oben = alle.filter(k => !k.hauptId || !ids.has(k.hauptId));
+        alle = oben.flatMap(h => [h, ...alle.filter(s => s.hauptId === h.id)]);
+      }
       return `
         <h2>Kunden</h2>
         <div class="seg" role="group" aria-label="Kundenart">
@@ -126,24 +131,27 @@
         ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
         ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
-          ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
+          ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''} ${k.hauptId && alle.some(h => h.id === k.hauptId) ? 'standort' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
             <span class="grow"><b>${e(k.name)}</b>${k.gruppe ? ` <span class="badge">${e(k.gruppe)}</span>` : ''}<br><span class="mut">${[k.nr, k.ort, k.bereiche].filter(Boolean).map(e).join(' · ')}</span>${k.typ === 'asd' ? `<br><span class="mut">${[
               k.ansprechListe && k.ansprechListe[0] ? 'AP ' + e(k.ansprechListe[0].name) : '',
               k.kontingent && k.kontingent.stdAS != null ? `<span class="${+k.kontingent.stdAS < 0 ? 'neg' : ''}">Std. AS ${e(k.kontingent.stdAS)}</span>` : '',
               k.gfb ? (k.gfb.letzteBewertung ? 'GfB ' + datumDE(String(k.gfb.letzteBewertung).slice(0, 10)) : '<span class="neg">keine GfB</span>') : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}${k.nichtInListe ? '<span class="badge warn">nicht in myASI-Liste</span>' : ''}
-            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual' : 'ASD'}</span></a>
+            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? (k.hauptId ? 'Standort' : 'Individual') : 'ASD'}</span></a>
             <button type="button" class="btn ${weg ? '' : 'del'}" data-act="kundeAus" data-id="${e(k.id)}" data-an="${weg ? '0' : '1'}">${weg ? 'Zurückholen' : 'Entfernen'}</button>${weg ? `<button type="button" class="btn del" data-act="kundeLoeschen" data-id="${e(k.id)}">Endgültig löschen</button>` : ''}</div>`; }).join('')}
         </div>
         ${nAus ? `<p class="mut">${nAus} Kunde(n) entfernt. <button class="btn" data-act="zeigeAusKunden">${zeige ? 'entfernte verbergen' : 'entfernte anzeigen'}</button></p>` : ''}
         <p class="mut">„Entfernen“ blendet den Kunden in allen Apps aus. „Endgültig löschen“ (bei entfernten Kunden) löscht ihn aus allen Apps. Kundenordner und Begehungen in Drive bleiben in beiden Fällen unverändert.</p>`;
     },
 
-    async 'neuer-individual'() {
+    async 'neuer-individual'(hauptId) {
+      const h = hauptId && await DB.get('kunden', hauptId);
       return `
-        <h2>Individual-Kunde anlegen</h2>
+        <h2>${h ? 'Standort anlegen' : 'Individual-Kunde anlegen'}</h2>
+        ${h ? `<p>Hauptkunde: <b>${e(h.name)}</b>. Der Standort bekommt in Drive einen eigenen Ordner unter ${e(h.name)}/Standorte.</p>` : ''}
         <div class="hint">Individual-Kunden werden von MG betreut, haben keinen Bezug zu ASD oder myASI und werden nur unter myASI/Individual_Kunden abgelegt.</div>
         <form class="card" id="indForm">
-          <label class="f"><span>Firmenname (wird Ordnername)</span><input type="text" name="name" required></label>
+          ${h ? `<input type="hidden" name="hauptId" value="${e(h.id)}">` : ''}
+          <label class="f"><span>${h ? 'Name des Standorts (wird Ordnername)' : 'Firmenname (wird Ordnername)'}</span><input type="text" name="name" required value="${h ? e(h.name.replace(/\s*-\s*Hauptsitz\s*$/i, '')) + ' - ' : ''}"></label>
           <label class="f"><span>Anschrift</span><input type="text" name="anschrift"></label>
           <label class="f"><span>Ort</span><input type="text" name="ort"></label>
           <label class="f"><span>Ansprechpartner</span><input type="text" name="ansprech"></label>
@@ -155,8 +163,15 @@
       const k = await DB.get('kunden', id);
       if (!k) return `<p>Kunde nicht gefunden.</p>`;
       const bs = (await DB.byIndex('besuche', 'kunde', id)).sort((a, b) => b.datum.localeCompare(a.datum));
+      const haupt = k.hauptId && await DB.get('kunden', k.hauptId);
+      const gelK = geloeschtSet(await DB.setting('ansicht'));
+      const standorte = k.typ === 'ind' && !k.hauptId ? (await DB.all('kunden')).filter(s => s.hauptId === k.id && !gelK.has(kSchl(s))).sort((a, b) => a.name.localeCompare(b.name, 'de')) : [];
       return `
         <h2>${e(k.name)}</h2>
+        ${haupt ? `<p>Standort von <a href="#kunde/${e(haupt.id)}">${e(haupt.name)}</a></p>` : ''}
+        ${k.typ === 'ind' && !k.hauptId ? `<details class="card"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
+          <div class="list">${standorte.map(s => `<a href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e([s.anschrift, s.ort].filter(Boolean).join(', '))}</span></span></a>`).join('') || '<span class="mut">noch keine</span>'}</div>
+          <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : ''}
         <div class="card">
           <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
           ${k.nichtInListe ? '<p><span class="badge warn">nicht mehr in der myASI-Kundenliste</span></p>' : ''}
@@ -444,6 +459,8 @@
         case 'kundeLoeschen': {
           const k = await DB.get('kunden', t.dataset.id); if (!k) return;
           if (!navigator.onLine) { toast('Endgültiges Löschen gilt für alle Geräte und braucht deshalb Netz.', 5000); return; }
+          const gelA = geloeschtSet(await DB.setting('ansicht'));
+          if ((await DB.all('kunden')).some(x => x.hauptId === k.id && !gelA.has(kSchl(x)))) { toast('Dieser Kunde hat noch Standorte. Erst die Standorte löschen.', 6000); return; }
           const bs = await DB.byIndex('besuche', 'kunde', k.id);
           if (bs.some(b => b.status !== 'synchronisiert' || b.ckGeaendert)) { toast('Zu diesem Kunden gibt es Besuche, die noch nicht nach Drive übertragen sind. Erst abgleichen oder die Besuche löschen.', 6000); return; }
           if (!confirm(`Kunde „${k.name}“ endgültig aus der App löschen?\n\nEr verschwindet auf allen Geräten, auch aus der Liste der entfernten Kunden${bs.length ? `, zusammen mit ${bs.length} bereits übertragenen Besuch(en) in diesem Gerät` : ''}.` +
@@ -580,7 +597,7 @@
     if (ev.target.id === 'indForm') {
       const name = sauber(fd.name);
       if (!name) return;
-      const k = { id: DB.id('ind'), typ: 'ind', name, anschrift: fd.anschrift, ort: fd.ort, ansprech: fd.ansprech, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true };
+      const k = { id: DB.id('ind'), typ: 'ind', name, anschrift: fd.anschrift, ort: fd.ort, ansprech: fd.ansprech, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true, ...(fd.hauptId ? { hauptId: fd.hauptId } : {}) };
       await DB.put('kunden', k);
       location.hash = 'kunde/' + k.id;
     } else if (ev.target.id === 'setForm') {
@@ -624,8 +641,14 @@
       id = f ? f.id : null; k.driveFolderName = f ? f.name : `${nr}_${sauber(k.name)}`;
       if (!id) id = await Drive.createFolder(`${nr}_${sauber(k.name)}`, ids.asd);
     } else {
-      id = await Drive.findFolder(sauber(k.name), ids.ind); k.driveFolderName = sauber(k.name);
-      if (!id) id = await Drive.createFolder(sauber(k.name), ids.ind);
+      let par = ids.ind;
+      if (k.hauptId) {   // Standort: Ordner unter <Hauptkunde>/Standorte
+        const h = await DB.get('kunden', k.hauptId);
+        if (!h || !h.driveFolderId) throw new Error(`Hauptkunde von „${k.name}“ hat noch keinen Drive-Ordner.`);
+        par = await Drive.ensureFolder('Standorte', h.driveFolderId);
+      }
+      id = await Drive.findFolder(sauber(k.name), par); k.driveFolderName = sauber(k.name);
+      if (!id) id = await Drive.createFolder(sauber(k.name), par);
     }
     // Unterordner 000–200 nur bei Bedarf (wenn eine Datei dorthin gespeichert wird), Marco 16.12.
     k.driveFolderId = id; await DB.put('kunden', k);
@@ -688,11 +711,13 @@
       // 1b. Individual-Kunden geräteübergreifend: Ordner unter Individual_Kunden, Stammdaten in 000_Stammdaten/kunde.json
       const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
-      for (const f of indOrdner) {
-        if (gelSync.has('ind-ordner:' + f.id)) continue;
-        let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name);
-        if (!k) k = { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', ausDrive: true };
+      const aktiveIds = new Set(indOrdner.map(f => f.id));
+      async function indImport(f, hauptId) {
+        if (gelSync.has('ind-ordner:' + f.id)) return null;
+        let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name && (x.hauptId || null) === (hauptId || null));
+        if (!k) { k = { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', ausDrive: true }; lokal.push(k); }
         k.driveFolderId = f.id;
+        if (hauptId) k.hauptId = hauptId;
         if (!k.stammGeaendert) {   // lokale Änderungen haben Vorrang, sonst Stand aus Drive übernehmen
           const st = await Drive.findFolder('000_Stammdaten', f.id);
           const kj = st && await Drive.findFile('kunde.json', st);
@@ -702,10 +727,19 @@
           }
         }
         await DB.put('kunden', k);
+        return k;
+      }
+      for (const f of indOrdner) {
+        const h = await indImport(f, null);
+        // Standorte: Unterordner „Standorte“ im Ordner des Hauptkunden
+        const so = await Drive.findFolder('Standorte', f.id);
+        if (so) for (const sf of await Drive.list(`'${so}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`)) {
+          aktiveIds.add(sf.id);
+          if (h) await indImport(sf, h.id);
+        }
       }
       // Individual-Kunden, deren Drive-Ordner nicht mehr da ist (Papierkorb/gelöscht): sichtbare Kunden neu anlegen,
       // in der App entfernte Kunden bleiben unverändert (kein Wiederanlegen).
-      const aktiveIds = new Set(indOrdner.map(f => f.id));
       const ausKunden = new Set(((await Desktop.ansichtLaden()).ausgeblendet || {}).kunden || []);
       for (const k of (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId && !aktiveIds.has(k.driveFolderId))) {
         if (ausKunden.has(kSchl(k))) continue;
@@ -713,12 +747,13 @@
         await DB.put('kunden', k);
       }
       // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner und 000_Stammdaten/kunde.json
-      lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId));
+      lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId)).sort((a, b) => !!a.hauptId - !!b.hauptId);
       for (const k of lokal) {
         const warNeu = !k.driveFolderId && !k.wiederAnlegen;
         const kid = await kundenOrdner(k, ids);
         const st = await Drive.ensureFolder('000_Stammdaten', kid);
-        const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, anschrift: k.anschrift || '', ort: k.ort || '', ansprech: k.ansprech || '', telefon: k.telefon || '', email: k.email || '', branche: k.branche || '', geaendert: new Date().toISOString() };
+        const hk = k.hauptId && await DB.get('kunden', k.hauptId);
+        const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), anschrift: k.anschrift || '', ort: k.ort || '', ansprech: k.ansprech || '', telefon: k.telefon || '', email: k.email || '', branche: k.branche || '', geaendert: new Date().toISOString() };
         const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
         k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
         k.stammGeaendert = false; k.driveFolderId = kid; delete k.wiederAnlegen;
