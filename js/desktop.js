@@ -37,7 +37,10 @@ const Desktop = (() => {
     const files = await Drive.list("name contains 'Begehung_' and mimeType='application/json' and trashed=false",
       'files(id,name,modifiedTime,parents)');
     const liste = [];
+    const vorher = new Map(((c && c.liste) || []).map(x => [x.id, x]));
     for (const f of files) {
+      const v = vorher.get(f.id);
+      if (v && v.geaendert === f.modifiedTime) { liste.push(v); continue; }   // unverändert, nicht neu lesen
       try {
         const j = await Drive.readJson(f.id);
         if (j.format !== 'mg-asi-begehung/1') continue;
@@ -264,5 +267,5 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900 };
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden };
 })();

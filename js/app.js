@@ -140,11 +140,24 @@
     async besuche() {
       const bs = (await DB.all('besuche')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
       const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
-      return `<h2>Besuche</h2><div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}">
+      // Abgeglichene Begehungen aller Geräte aus Drive (ohne die, die hier im Gerät liegen, und ohne ausgeblendete)
+      const dc = await DB.setting('driveBegehungen');
+      const ans = await DB.setting('ansicht');
+      const aus = new Set(ans ? ans.ausgeblendet.begehungen || [] : []);
+      const hier = new Set(bs.map(b => b.jsonId).filter(Boolean));
+      const fremd = dc ? dc.liste.filter(x => !hier.has(x.id) && !aus.has(x.id)) : [];
+      return `<h2>Besuche</h2>
+        <h3>In diesem Gerät</h3><div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}">
         <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)}</span></span>
         <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>
         <button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}" aria-label="Besuch löschen">Löschen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
-        <p class="mut">Löschen entfernt den Besuch mit Fotos und SDB nur aus diesem Gerät. Bereits nach Drive übertragene Dateien bleiben in Drive.</p>`;
+        <p class="mut">Löschen entfernt den Besuch mit Fotos und SDB nur aus diesem Gerät. Bereits nach Drive übertragene Dateien bleiben in Drive.</p>
+        <h3>Von anderen Geräten (Drive)</h3>
+        <div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
+          <span class="grow">${e(x.kunde.name)}<br><span class="mut">${datumDE(x.datum)} · ${x.fotos} Fotos</span></span>
+          <span class="badge ok">in Drive</span></a>
+          <button type="button" class="btn" data-act="begAus" data-id="${e(x.id)}" data-an="1">Ausblenden</button></div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „abgleichen“ holt sie aus Drive.'}</span>`}</div>
+        ${dc ? `<p class="mut">Stand ${new Date(dc.geladen).toLocaleString('de-DE')}. Laufende Erfassungen bleiben auf dem Gerät, auf dem sie erfasst werden.</p>` : ''}`;
     },
 
     async besuch(id) {
@@ -188,7 +201,7 @@
             <select id="bereich" class="grow" aria-label="Bereich">${bereiche.map(x => `<option ${b.aktBereich === x ? 'selected' : ''}>${e(x)}</option>`).join('')}<option value="__neu">+ neuer Bereich</option></select>
           </div>
           <div class="row" style="margin-top:8px">
-            <label class="btn ye grow">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-act="foto"></label>
+            <label class="btn ye grow">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1"></label>
             <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto"></label>
           </div>`}
           <p class="mut">Gelb umrandet = wird nach Drive übertragen. Antippen schaltet um.</p>
@@ -222,6 +235,11 @@
           <button class="btn pri" type="submit">Speichern</button>
           <button class="btn" type="button" data-act="anmelden">Google-Anmeldung testen</button>
         </form>
+        <div class="card">
+          <h3>Fotos zusätzlich im Handy speichern</h3>
+          <label class="row"><input type="checkbox" data-act="fotoKopie" ${(await DB.setting('fotoKopie')) !== false ? 'checked' : ''} style="width:22px;height:22px"> Mit der App aufgenommene Fotos zusätzlich als Original im Download-Ordner ablegen</label>
+          <p class="mut">Die Galerie zeigt sie meist unter „Download“. So bleiben sie erhalten, auch wenn der Besuch in der App gelöscht wird. Alternativ mit der normalen Kamera fotografieren und mit „aus Galerie“ übernehmen.</p>
+        </div>
         <div class="card">
           <h3>Speicher im Gerät</h3>
           <p class="mut" id="speicher"></p>
@@ -290,6 +308,15 @@
   // Dauerhaften Speicher still anfragen (Chrome/Android entscheidet selbst, bei installierter App meist ja).
   const schutz = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); };
   schutz();
+
+  function kopieSpeichern(blob, name) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = name; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { console.warn('Kopie nicht gespeichert', err); }
+  }
 
   // ---------- Aktionen ----------
   async function besuchAendern(fn) {
@@ -371,6 +398,7 @@
   document.addEventListener('change', async ev => {
     const t = ev.target;
     try {
+      if (t.dataset.act === 'fotoKopie') { await DB.setting('fotoKopie', t.checked); toast(t.checked ? 'Kopie ins Gerät: an.' : 'Kopie ins Gerät: aus.'); return; }
       if (t.dataset.feld) {
         await besuchAendern(b => {
           if (t.dataset.feld === 'beginn' || t.dataset.feld === 'ende') b[t.dataset.feld] = zeitAus(b.datum, t.value);
@@ -397,6 +425,11 @@
           const b = await besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; });
           await DB.put('dateien', { id: DB.id('f'), besuchId: b.id, art: 'foto', nr: b.fotoNr, bereich: b.aktBereich || 'Allgemein',
             aufgenommen: zeit, blob, thumb, mime: 'image/jpeg', auswahl: true, driveId: null });
+          // Kopie des Originals ins Gerät (Download-Ordner), nur bei Aufnahme mit der App-Kamera; Galerie-Fotos sind schon im Gerät
+          if (t.dataset.kamera && (await DB.setting('fotoKopie')) !== false) {
+            const k = await DB.get('kunden', b.kundeId);
+            kopieSpeichern(file, `MG-ASI_${b.datum}_${sauber(k ? k.name : 'Kunde').replace(/\s+/g, '_')}_${String(b.fotoNr).padStart(3, '0')}.jpg`);
+          }
         }
         toast('Gespeichert.'); return render();
       } else if (t.dataset.act === 'sdb' && t.files.length) {
@@ -423,7 +456,7 @@
     if (ev.target.id === 'indForm') {
       const name = sauber(fd.name);
       if (!name) return;
-      const k = { id: DB.id('ind'), typ: 'ind', name, anschrift: fd.anschrift, ort: fd.ort, ansprech: fd.ansprech, erstellt: new Date().toISOString(), driveFolderId: null };
+      const k = { id: DB.id('ind'), typ: 'ind', name, anschrift: fd.anschrift, ort: fd.ort, ansprech: fd.ansprech, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true };
       await DB.put('kunden', k);
       location.hash = 'kunde/' + k.id;
     } else if (ev.target.id === 'setForm') {
@@ -491,13 +524,33 @@
         }
       }
 
-      // 1b. Individual-Kunden aus Drive übernehmen (Ordner unter Individual_Kunden), damit jedes Gerät sie kennt
+      // 1b. Individual-Kunden geräteübergreifend: Ordner unter Individual_Kunden, Stammdaten in 000_Stammdaten/kunde.json
       const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-      const lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
+      let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
       for (const f of indOrdner) {
-        const k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name);
-        if (k) { if (!k.driveFolderId) { k.driveFolderId = f.id; await DB.put('kunden', k); } continue; }
-        await DB.put('kunden', { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', driveFolderId: f.id, ausDrive: true });
+        let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name);
+        if (!k) k = { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', ausDrive: true };
+        k.driveFolderId = f.id;
+        if (!k.stammGeaendert) {   // lokale Änderungen haben Vorrang, sonst Stand aus Drive übernehmen
+          const st = await Drive.findFolder('000_Stammdaten', f.id);
+          const kj = st && await Drive.findFile('kunde.json', st);
+          if (kj) {
+            const d = await Drive.readJson(kj.id);
+            Object.assign(k, { anschrift: d.anschrift || '', ort: d.ort || '', ansprech: d.ansprech || '', telefon: d.telefon || '', email: d.email || '', branche: d.branche || '', stammDriveId: kj.id });
+          }
+        }
+        await DB.put('kunden', k);
+      }
+      // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner mit 000–200 und kunde.json
+      lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId));
+      for (const k of lokal) {
+        const kid = await kundenOrdner(k, ids);
+        const st = await Drive.findFolder('000_Stammdaten', kid);
+        const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, anschrift: k.anschrift || '', ort: k.ort || '', ansprech: k.ansprech || '', telefon: k.telefon || '', email: k.email || '', branche: k.branche || '', geaendert: new Date().toISOString() };
+        const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
+        k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
+        k.stammGeaendert = false; k.driveFolderId = kid;
+        await DB.put('kunden', k); n++;
       }
 
       // 2. Abgeschlossene Besuche übertragen
@@ -543,6 +596,9 @@
         b.status = 'synchronisiert'; b.syncAm = new Date().toISOString();
         await DB.put('besuche', b); n++;
       }
+      // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
+      await Desktop.begehungenLaden(true);
+      await Desktop.ansichtLaden();
       toast(n ? `Abgleich fertig, ${n} Datei(en) übertragen.` : 'Abgleich fertig, nichts zu übertragen.');
     } catch (err) { console.error(err); toast(err.message || String(err), 7000); }
     finally { syncLaeuft = false; updSync(); render(); }
