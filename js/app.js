@@ -127,7 +127,10 @@
         ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
           ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
-            <span class="grow">${e(k.name)}<br><span class="mut">${e(k.nr || '')} ${e(k.bereiche || k.ort || '')}</span></span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}
+            <span class="grow"><b>${e(k.name)}</b>${k.gruppe ? ` <span class="badge">${e(k.gruppe)}</span>` : ''}<br><span class="mut">${[k.nr, k.ort, k.bereiche].filter(Boolean).map(e).join(' · ')}</span>${k.typ === 'asd' ? `<br><span class="mut">${[
+              k.ansprechListe && k.ansprechListe[0] ? 'AP ' + e(k.ansprechListe[0].name) : '',
+              k.kontingent && k.kontingent.stdAS != null ? `<span class="${+k.kontingent.stdAS < 0 ? 'neg' : ''}">Std. AS ${e(k.kontingent.stdAS)}</span>` : '',
+              k.gfb ? (k.gfb.letzteBewertung ? 'GfB ' + datumDE(String(k.gfb.letzteBewertung).slice(0, 10)) : '<span class="neg">keine GfB</span>') : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}${k.nichtInListe ? '<span class="badge warn">nicht in myASI-Liste</span>' : ''}
             <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual' : 'ASD'}</span></a>
             <button type="button" class="btn ${weg ? '' : 'del'}" data-act="kundeAus" data-id="${e(k.id)}" data-an="${weg ? '0' : '1'}">${weg ? 'Zurückholen' : 'Entfernen'}</button>${weg ? `<button type="button" class="btn del" data-act="kundeLoeschen" data-id="${e(k.id)}">Endgültig löschen</button>` : ''}</div>`; }).join('')}
         </div>
@@ -160,12 +163,16 @@
           ${k.bereiche ? `<p class="mut">Betreuungsbereiche: ${e(k.bereiche)}</p>` : ''}
           ${k.kontingent || k.gfb ? `<table class="kv"><tbody>
             ${k.branche ? `<tr><td>Branche</td><td>${e(k.branche)}</td></tr>` : ''}
+            ${k.vertrag ? `<tr><td>Vertrag</td><td>${e(k.vertrag)}${k.betreuungSeit ? ', betreut seit ' + datumDE(k.betreuungSeit) : ''}</td></tr>` : ''}
+            ${k.mitarbeiter ? `<tr><td>Beschäftigte</td><td>${e(k.mitarbeiter)}</td></tr>` : ''}
             ${k.kontingent ? `<tr><td>Std. AS / JEZ</td><td class="${+k.kontingent.stdAS < 0 ? 'neg' : ''}">${e(k.kontingent.stdAS ?? 'k. A.')} / ${e(k.kontingent.jez ?? 'k. A.')}${k.kontingent.sperre ? ' <span class="badge warn">Sperre</span>' : ''}${k.kontingent.ueberziehungsantrag ? ' <span class="badge">Überziehungsantrag</span>' : ''}</td></tr>` : ''}
             ${k.gfb ? `<tr><td>GfB</td><td>${e(k.gfb.anzahl ?? 0)} in myASI, letzte Bewertung ${k.gfb.letzteBewertung ? datumDE(String(k.gfb.letzteBewertung).slice(0, 10)) : 'k. A.'}</td></tr>` : ''}
             ${k.telefon || k.email ? `<tr><td>Kontakt</td><td>${e(k.telefon || '')} ${e(k.email || '')}</td></tr>` : ''}
             ${k.stand ? `<tr><td>Datenstand myASI</td><td>${e(/^\d{4}-\d{2}-\d{2}/.test(k.stand) ? datumDE(k.stand.slice(0, 10)) : k.stand)}</td></tr>` : ''}
           </tbody></table>` : ''}
-          <p class="mut">${e(k.anschrift || '')} ${e(k.ort || '')}<br>${e(k.ansprech || '')}</p>
+          <p>${e(k.anschrift || '')}${k.ort && !(k.anschrift || '').includes(k.ort) ? ' ' + e(k.ort) : ''}</p>
+          ${k.ansprechListe && k.ansprechListe.length ? `<h3>Ansprechpartner</h3><table class="kv"><tbody>${k.ansprechListe.map(p => `<tr><td>${e(p.funktion || '')}</td><td>${e(p.name)}${p.telefon ? `<br><a href="tel:${e(p.telefon)}">${e(p.telefon)}</a>` : ''}${p.mobil ? `<br><a href="tel:${e(p.mobil)}">${e(p.mobil)}</a>` : ''}${p.email ? `<br><a href="mailto:${e(p.email)}">${e(p.email)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`
+            : k.ansprech ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
@@ -349,7 +356,21 @@
     if (y) window.scrollTo(0, y);
     Desktop.nachRender();
   }
-  window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
+  // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
+  const OBEN = ['desk', 'dbeg', 'ba', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
+  let schritte = 0;
+  const $back = document.getElementById('backBtn');
+  function backZeigen() {
+    const [n, a] = (location.hash.slice(1) || '').split('/');
+    $back.hidden = !n || (OBEN.includes(n) && (!a || n === 'kunden'));
+  }
+  $back.addEventListener('click', () => {
+    if (schritte > 0) { schritte -= 2; history.back(); return; }
+    const n = location.hash.slice(1).split('/')[0];
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', myasi: 'kunden/asd', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+  });
+  window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
+  backZeigen();
   // Dauerhaften Speicher still anfragen (Chrome/Android entscheidet selbst, bei installierter App meist ja).
   const schutz = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); };
   schutz();
@@ -635,7 +656,7 @@
           const id = 'asd-' + x.nr;
           if (gelSync.has(id)) continue;
           const alt = await DB.get('kunden', id);
-          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name, ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt,
+          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name || (alt && alt.name) || x.nr, ansprechListe: x.ansprechListe || null, vertrag: x.vertrag || '', betreuungSeit: x.betreuungSeit || '', mitarbeiter: x.mitarbeiter || '', ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt,
             telefon: x.telefon || '', email: x.email || '', branche: x.branche || '', gfb: x.gfb || null, kontingent: x.kontingent || null, stand, nichtInListe: false });
         }
         // Kunden, die nicht mehr in der Liste stehen, nicht löschen (Begehungen könnten daran hängen), nur kennzeichnen.

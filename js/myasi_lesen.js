@@ -22,7 +22,13 @@ async function mgAsiLesen() {
       return r.json();
     }
   }
-  const text = v => (v == null ? '' : String(v)).trim();
+  // Werte aus myASI können Text, Zahl, Liste oder Objekt sein (z. B. Anrede, Rolle, Branche): immer lesbaren Text bilden
+  const text = v => {
+    if (v == null) return '';
+    if (Array.isArray(v)) return v.map(text).filter(Boolean).join(', ');
+    if (typeof v === 'object') return text(v.displayName ?? v.name ?? v.label ?? v.title ?? v.description ?? v.shortName ?? v.value ?? v.code ?? '');
+    return String(v).trim();
+  };
   const datum = v => v ? String(v).slice(0, 10) : '';
 
   try {
@@ -51,29 +57,32 @@ async function mgAsiLesen() {
         hole(`/customers/1.0/customers/${id}/scopes-of-care`)
       ]);
       const k = Object.assign({}, c, det || {});
-      if (!schluessel) schluessel = { liste: Object.keys(c), detail: Object.keys(det || {}), ansprech: Object.keys(((kp && (kp.data || kp)) || [])[0] || {}), kontingent: Object.keys(kont || {}), gfb: Object.keys((Array.isArray(gfb) ? gfb[0] : gfb) || {}), bereiche: Object.keys(((ber && (ber.data || ber)) || [])[0] || {}) };
+      if (!schluessel) schluessel = { liste: Object.keys(c), detail: Object.keys(det || {}), ansprech: Object.keys(((kp && (kp.data || kp)) || [])[0] || {}), kontingent: Object.keys(kont || {}), gfb: Object.keys((Array.isArray(gfb) ? gfb[0] : gfb) || {}), bereiche: Object.keys(((ber && (ber.data || ber)) || [])[0] || {}),
+        objekte: Object.fromEntries(Object.entries(k).filter(([, v]) => v && typeof v === 'object').map(([n, v]) => [n, Object.keys(Array.isArray(v) ? v[0] || {} : v)])) };
       // Ansprechpartner: nur Name und Funktion, keine Geburtsdaten
       const ansprechListe = ((kp && (kp.data || kp)) || []).filter(p => !p.deactivatedAt)
-        .map(p => ({ name: text([p.salutation, p.title, p.firstName, p.lastName].filter(Boolean).join(' ')) || text(p.name), funktion: text(p.position || p.function || '') }));
+        .map(p => ({ name: [text(p.salutation), text(p.firstName), text(p.lastName)].filter(Boolean).join(' '), funktion: [text(p.companyRole), text(p.svgRoles)].filter(Boolean).join(', '),
+          telefon: text(p.telephoneNumber), mobil: text(p.mobileNumber), email: text(p.email) }));
       const bereicheListe = ((ber && (ber.data || ber)) || []).map(b => ({ name: text(b.name) || (b.assessmentTypeNames || []).join(', ') }));
       const gfbListe = (gfb && (gfb.data || gfb)) || [];
       const gfbArr = Array.isArray(gfbListe) ? gfbListe : [gfbListe];
-      const bew = gfbArr.map(g => datum(g.lastAssessmentDate || g.assessedAt || g.updatedAt || g.createdAt)).filter(Boolean).sort();
+      const bew = gfbArr.map(g => datum(g.dateOfAssessment)).filter(Boolean).sort();
       kunden.push({
-        nr: text(k.customerNumber || k.number), myasiId: id, name: text(k.name),
+        nr: text(k.customerNumber), myasiId: id, name: text(k.displayName) || [text(k.name1), text(k.name2), text(k.name3)].filter(Boolean).join(' '),
         ort: text(k.city || (k.address && k.address.city)),
         anschrift: [text(k.street || (k.address && k.address.street)), [text(k.postcode || (k.address && k.address.postcode)), text(k.city || (k.address && k.address.city))].filter(Boolean).join(' ')].filter(Boolean).join(', '),
         ansprech: ansprechListe.map(p => p.name).join('; '),
         bereiche: bereicheListe.map(b => b.name).join('; '),
-        betriebsgruppe: text(k.operatingGroup || k.betriebsgruppe),
-        gesperrt: !!(k.locked || k.blocked),
+        betriebsgruppe: text(k.businessGroup),
+        gesperrt: !!k.locked,
         telefon: text(k.telephoneNumber), email: text(k.email),
-        branche: text(k.industry || k.branch),
-        vertrag: text(k.contractType || k.contract),
-        betreuungSeit: datum(k.careStartDate || k.supportSince),
+        branche: text(k.industryBranch) || text(k.economicBranch),
+        vertrag: text(k.contractTypes),
+        betreuungSeit: datum(text(k.startDateAsd)),
+        mitarbeiter: text(k.employees ?? k.numberEmployees),
         ansprechListe, bereicheListe,
-        gfb: { anzahl: gfbArr.length, letzteBewertung: bew[bew.length - 1] || '', status: [...new Set(gfbArr.map(g => g.status).filter(Boolean))] },
-        kontingent: kont ? { stdAS: kont.hourBudgetASD ?? null, jez: kont.annualOperatingTime ?? null, sperre: !!kont.locked, ueberziehungsantrag: kont.overdraftRequest ?? null } : null
+        gfb: { anzahl: gfbArr.length, letzteBewertung: bew[bew.length - 1] || '', status: [...new Set(gfbArr.map(g => text(g.riskAssessmentStatus)).filter(Boolean))] },
+        kontingent: kont ? { stdAS: kont.hourBudgetASD ?? null, jez: kont.annualOperatingTime ?? null, sperre: !!kont.lock, ueberziehungsantrag: kont.hoursOverdraftRequest ?? null } : null
       });
       zeige(`lese Kunden … ${++fertig} von ${liste.length}`);
     }

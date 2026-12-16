@@ -15,7 +15,7 @@ const MyASI = (() => {
 
   // Felder, die in der ganzen Datei leer sind, kommen vermutlich nicht aus myASI (Zuordnung prüfen).
   // Sie werden beim Übernehmen aus dem bisherigen Stand behalten, nicht geleert.
-  const SICHERN = ['betriebsgruppe', 'branche', 'vertrag', 'betreuungSeit', 'telefon', 'email', 'ansprech', 'bereiche'];
+  const SICHERN = ['name', 'betriebsgruppe', 'branche', 'vertrag', 'betreuungSeit', 'telefon', 'email', 'ansprech', 'bereiche'];
   const leereFelder = d => SICHERN.filter(f => d.kunden.every(x => !x[f]));
 
   async function vergleichen(neu) {
@@ -65,7 +65,7 @@ const MyASI = (() => {
             <li>Dort in der Lesezeichenleiste auf <b>myASI-Abgleich</b> klicken.</li>
             <li>Rechts oben erscheint ein grünes Feld mit dem Fortschritt. Am Ende liegt <b>kunden_asd_&lt;Datum&gt;.json</b> im Download-Ordner.</li>
           </ol>
-          <p>Lesezeichen einmalig einrichten (Chrome oder Edge am PC): diesen Knopf mit gedrückter Maustaste in die Lesezeichenleiste ziehen.</p>
+          <p>Lesezeichen einrichten (Chrome oder Edge am PC): diesen Knopf mit gedrückter Maustaste in die Lesezeichenleiste ziehen. Nach einer App-Version mit geändertem Lesezeichen das alte Lesezeichen löschen (Rechtsklick > Löschen) und neu ziehen. Lesezeichen-Stand: ${e(CONFIG.lesezeichenStand)}.</p>
           <p><a class="btn pri" id="mgAsiLz" href="${e(href)}" draggable="true" onclick="event.preventDefault(); alert('Nicht hier klicken. Den Knopf in die Lesezeichenleiste ziehen und dort auf der myASI-Seite anklicken.');">myASI-Abgleich</a></p>
           <p class="mut">Das Lesezeichen liest nur (aktive Kunden der Sifa 870, Details, Ansprechpartner ohne Geburtsdaten, Kontingent, GfB-Stand, Betreuungsbereiche) und schreibt nichts nach myASI. Quelltext zum Nachlesen: <a href="js/myasi_lesen.js" target="_blank">myasi_lesen.js</a></p>
         </div>
@@ -80,6 +80,7 @@ const MyASI = (() => {
     let daten;
     try { daten = JSON.parse(await file.text()); } catch { api.toast('Datei ist kein gültiges JSON.', 5000); return; }
     if (daten.format !== 'mg-asi-kunden/2' || !Array.isArray(daten.kunden)) { api.toast('Falsches Dateiformat. Erwartet: Datei aus dem Lesezeichen „myASI-Abgleich“.', 6000); return; }
+    if (JSON.stringify(daten.kunden).includes('[object Object]')) { api.toast('Die Datei stammt aus einer fehlerhaften Lesezeichen-Version (Version 0.5.1). Bitte das Lesezeichen neu in die Leiste ziehen und erneut ausführen.', 9000); return; }
     if (!daten.kunden.length) { api.toast('Die Datei enthält keine Kunden. Nichts übernommen.', 6000); return; }
     vergleich = { daten, r: await vergleichen(daten) };
     api.render();

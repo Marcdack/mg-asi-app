@@ -93,3 +93,6 @@ table.kv td:first-child{color:var(--mut);width:45%}
 tr.ausgebl td{opacity:.5}
 .lrow.ausgebl a{opacity:.5}
 .lrow[hidden]{display:none}
+
+.top .back{background:transparent;border:1px solid #fff6;color:#fff;font-size:22px;line-height:1;padding:6px 12px;border-radius:8px;cursor:pointer}
+.top .back[hidden]{display:none}
