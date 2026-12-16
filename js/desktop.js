@@ -11,14 +11,14 @@ const Desktop = (() => {
   const MODS = [
     { id: 'beg-as', name: 'Begehung Arbeitssicherheit', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
     { id: 'beg-bau', name: 'Begehung Baustelle', kurz: 'Baustellenfotos, Bericht aus den Fotos.', c: '#b86e00', plan: true },
-    { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Aus einer Begehung anstoßen.', c: '#c62f22', href: '#dbeg' },
+    { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Basis-Checkliste aus myASI ausfüllen, Freigabepaket an Claude.', c: '#c62f22', href: '#gfb' },
     { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },
     { id: 'lei', name: 'Leistung', kurz: 'Gegen den Leistungskatalog prüfen.', c: '#1d7f45', plan: true },
     { id: 'unt', name: 'Unterweisung / PSA-Matrix', kurz: 'Unterlagen und PSA-Matrix.', c: '#566a6c', plan: true },
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', plan: true },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfprotokolle.', c: '#566a6c', plan: true }
   ];
-  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' } };
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig' };
 
   let api;                 // Hilfsfunktionen aus app.js
