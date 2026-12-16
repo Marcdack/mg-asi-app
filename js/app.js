@@ -112,7 +112,8 @@
       const ans = await DB.setting('ansicht');
       const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
       const zeige = !!(await DB.setting('zeigeAusKunden'));
-      const typAlle = (await DB.all('kunden')).filter(k => k.typ === typ);
+      const gel = geloeschtSet(ans);
+      const typAlle = (await DB.all('kunden')).filter(k => k.typ === typ && !gel.has(kSchl(k)));
       const nAus = typAlle.filter(k => aus.has(kSchl(k))).length;
       const alle = typAlle.filter(k => zeige || !aus.has(kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
       return `
@@ -128,10 +129,10 @@
           ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
             <span class="grow">${e(k.name)}<br><span class="mut">${e(k.nr || '')} ${e(k.bereiche || k.ort || '')}</span></span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}
             <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual' : 'ASD'}</span></a>
-            <button type="button" class="btn ${weg ? '' : 'del'}" data-act="kundeAus" data-id="${e(k.id)}" data-an="${weg ? '0' : '1'}">${weg ? 'Zurückholen' : 'Entfernen'}</button></div>`; }).join('')}
+            <button type="button" class="btn ${weg ? '' : 'del'}" data-act="kundeAus" data-id="${e(k.id)}" data-an="${weg ? '0' : '1'}">${weg ? 'Zurückholen' : 'Entfernen'}</button>${weg ? `<button type="button" class="btn del" data-act="kundeLoeschen" data-id="${e(k.id)}">Endgültig löschen</button>` : ''}</div>`; }).join('')}
         </div>
         ${nAus ? `<p class="mut">${nAus} Kunde(n) entfernt. <button class="btn" data-act="zeigeAusKunden">${zeige ? 'entfernte verbergen' : 'entfernte anzeigen'}</button></p>` : ''}
-        <p class="mut">„Entfernen“ blendet den Kunden in allen Apps aus. Kundenordner und Begehungen in Drive bleiben unverändert.</p>`;
+        <p class="mut">„Entfernen“ blendet den Kunden in allen Apps aus. „Endgültig löschen“ (bei entfernten Kunden) löscht ihn aus allen Apps. Kundenordner und Begehungen in Drive bleiben in beiden Fällen unverändert.</p>`;
     },
 
     async 'neuer-individual'() {
@@ -288,6 +289,10 @@
           <button class="btn pri" data-act="install">Jetzt installieren</button>
           <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}
         </div>
+        ${await (async () => { const g = (((await DB.setting('ansicht')) || {}).ausgeblendet || {}).geloescht || []; return g.length ? `<div class="card"><h3>Endgültig gelöschte Kunden</h3>
+          <div class="list">${g.map(x => `<div class="lrow"><span class="grow">${e(x.name)}<br><span class="mut">${x.key.startsWith('asd-') ? 'ASD ' + e(x.key.slice(4)) : 'Individual'} · gelöscht ${new Date(x.am).toLocaleDateString('de-DE')}</span></span>
+          <button type="button" class="btn" data-act="kundeWieder" data-key="${e(x.key)}">Wiederherstellen</button></div>`).join('')}</div>
+          <p class="mut">Wiederhergestellte Kunden erscheinen nach dem nächsten Abgleich unter Kunden > „entfernte anzeigen“.</p></div>` : ''; })()}
         <p><button class="btn" data-act="updateSuchen">Nach Update suchen</button></p>
         ${await diagnose()}
         <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}. Letzter Abgleich: ${(await DB.setting('letzterAbgleich')) ? new Date(await DB.setting('letzterAbgleich')).toLocaleString('de-DE') : 'noch keiner'}</p>`;
@@ -411,6 +416,25 @@
           }
           location.reload();
           return;
+        }
+        case 'kundeLoeschen': {
+          const k = await DB.get('kunden', t.dataset.id); if (!k) return;
+          if (!navigator.onLine) { toast('Endgültiges Löschen gilt für alle Geräte und braucht deshalb Netz.', 5000); return; }
+          const bs = await DB.byIndex('besuche', 'kunde', k.id);
+          if (bs.some(b => b.status !== 'synchronisiert' || b.ckGeaendert)) { toast('Zu diesem Kunden gibt es Besuche, die noch nicht nach Drive übertragen sind. Erst abgleichen oder die Besuche löschen.', 6000); return; }
+          if (!confirm(`Kunde „${k.name}“ endgültig aus der App löschen?\n\nEr verschwindet auf allen Geräten, auch aus der Liste der entfernten Kunden${bs.length ? `, zusammen mit ${bs.length} bereits übertragenen Besuch(en) in diesem Gerät` : ''}.` +
+            (k.typ === 'asd' ? '\n\nDer Kunde steht weiter in der myASI-Kundenliste. Die App merkt sich die Löschung, damit er beim Abgleich nicht wiederkommt.' : '') +
+            '\n\nKundenordner, Begehungen und Dateien in Drive bleiben unverändert. Wiederherstellen: Einstellungen > „Endgültig gelöschte Kunden“.')) return;
+          await Desktop.geloescht({ key: kSchl(k), name: k.name, am: new Date().toISOString() });
+          await kundeLokalLoeschen(k);
+          toast('Kunde endgültig gelöscht.');
+          if (location.hash.startsWith('#kunde/')) { location.hash = 'kunden'; return; }
+          return render();
+        }
+        case 'kundeWieder': {
+          if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
+          await Desktop.geloescht({ key: t.dataset.key }, true);
+          toast('Wiederhergestellt. Er erscheint nach dem nächsten Abgleich unter „entfernte anzeigen“.', 5000); return render();
         }
         case 'zeigeAusKunden': await DB.setting('zeigeAusKunden', !(await DB.setting('zeigeAusKunden'))); return render();
         case 'kundeAus': {
@@ -548,6 +572,19 @@
   window.addEventListener('online', () => { updSync(); if (Drive.angemeldet) sync(); });
   window.addEventListener('offline', () => updSync());
 
+  // Kunde aus diesem Gerät löschen, mit bereits übertragenen Besuchen. Nicht übertragene Besuche verhindern das Löschen.
+  async function kundeLokalLoeschen(k) {
+    const bs = await DB.byIndex('besuche', 'kunde', k.id);
+    if (bs.some(b => b.status !== 'synchronisiert' || b.ckGeaendert)) return false;
+    for (const b of bs) {
+      for (const d of await DB.byIndex('dateien', 'besuch', b.id)) await DB.del('dateien', d.id);
+      await DB.del('besuche', b.id);
+    }
+    await DB.del('kunden', k.id);
+    return true;
+  }
+  const geloeschtSet = (ans) => new Set(((ans && ans.ausgeblendet && ans.ausgeblendet.geloescht) || []).map(x => x.key));
+
   async function kundenOrdner(k, ids, pruefen) {
     if (k.driveFolderId && pruefen && !(await Drive.aktiv(k.driveFolderId))) {
       k.driveFolderId = null; k.stammDriveId = null; if (k.typ === 'ind') k.stammGeaendert = true;
@@ -581,6 +618,10 @@
       const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
       if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
 
+      // Endgültig gelöschte Kunden (alle Geräte): nicht importieren, lokal entfernen
+      const gelSync = geloeschtSet(await Desktop.ansichtLaden());
+      for (const k of (await DB.all('kunden')).filter(k => gelSync.has(kSchl(k)))) await kundeLokalLoeschen(k);
+
       // 1. ASD-Kundenliste aus Drive (nur lesen)
       const appDir = await Drive.findFolder(CONFIG.appDataFolder, root);
       const kf = appDir && await Drive.findFile(CONFIG.asdKundenDatei, appDir);
@@ -590,6 +631,7 @@
         const stand = liste.datenstand || liste.abgerufen || '';
         for (const x of neu) {
           const id = 'asd-' + x.nr;
+          if (gelSync.has(id)) continue;
           const alt = await DB.get('kunden', id);
           await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name, ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt,
             telefon: x.telefon || '', email: x.email || '', branche: x.branche || '', gfb: x.gfb || null, kontingent: x.kontingent || null, stand, nichtInListe: false });
@@ -605,6 +647,7 @@
       const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
       for (const f of indOrdner) {
+        if (gelSync.has('ind-ordner:' + f.id)) continue;
         let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name);
         if (!k) k = { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', ausDrive: true };
         k.driveFolderId = f.id;
@@ -624,22 +667,23 @@
       const ausKunden = new Set(((await Desktop.ansichtLaden()).ausgeblendet || {}).kunden || []);
       for (const k of (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId && !aktiveIds.has(k.driveFolderId))) {
         if (ausKunden.has(kSchl(k))) continue;
-        k.driveFolderId = null; k.stammDriveId = null; k.stammGeaendert = true;
+        k.driveFolderId = null; k.stammDriveId = null; k.stammGeaendert = true; k.wiederAnlegen = true;
         await DB.put('kunden', k);
       }
       // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner mit 000–200 und kunde.json
       lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId));
       for (const k of lokal) {
+        const warNeu = !k.driveFolderId && !k.wiederAnlegen;
         const kid = await kundenOrdner(k, ids);
         const st = await Drive.findFolder('000_Stammdaten', kid);
         const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, anschrift: k.anschrift || '', ort: k.ort || '', ansprech: k.ansprech || '', telefon: k.telefon || '', email: k.email || '', branche: k.branche || '', geaendert: new Date().toISOString() };
         const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
         k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
-        k.stammGeaendert = false; k.driveFolderId = kid;
+        k.stammGeaendert = false; k.driveFolderId = kid; delete k.wiederAnlegen;
         await DB.put('kunden', k); n++;
         // Neu angelegter Kunde mit dem Namen eines früher entfernten Kunden: wieder sichtbar machen
         const ans = await DB.setting('ansicht');
-        if (ans && (ans.ausgeblendet.kunden || []).includes(kSchl(k))) await Desktop.ausblenden(kSchl(k), false, 'kunden');
+        if (warNeu && ans && (ans.ausgeblendet.kunden || []).includes(kSchl(k))) await Desktop.ausblenden(kSchl(k), false, 'kunden');
       }
 
       // 2. Abgeschlossene Besuche übertragen

@@ -105,6 +105,18 @@ const Desktop = (() => {
     await DB.setting('ansicht', j);
   }
 
+  // Endgültig gelöschte Kunden: ansicht.json ausgeblendet.geloescht [{key,name,am}]. Gilt auf allen Geräten,
+  // verhindert das Wiederkommen über kunden_asd.json bzw. Drive-Ordner. Drive selbst bleibt unverändert.
+  async function geloescht(eintrag, entfernen) {
+    const j = await ansichtLaden();
+    let l = (j.ausgeblendet.geloescht || []).filter(x => x.key !== (eintrag.key));
+    if (!entfernen) l.push(eintrag);
+    j.ausgeblendet.geloescht = l;
+    const { fileId, app, ...daten } = j;
+    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
+    await DB.setting('ansicht', j);
+  }
+
   const dauer = (a, b) => {
     if (!a || !b) return '';
     const min = Math.round((new Date(b) - new Date(a)) / 60000);
@@ -297,5 +309,5 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden };
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden, geloescht };
 })();
