@@ -62,6 +62,16 @@
   // Schlüssel eines Kunden, der auf allen Geräten gleich ist (Individual-Kunden über ihren Drive-Ordner)
   const kSchl = k => k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id;
 
+  async function diagnose() {
+    const f = await DB.setting('letzterFehler');
+    const ind = (await DB.all('kunden')).filter(k => k.typ === 'ind').sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const ans = await DB.setting('ansicht'); const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
+    return `<div class="card"><h3>Diagnose Abgleich</h3>
+      ${f ? `<p><span class="badge warn">Letzter Abgleich fehlgeschlagen</span> ${new Date(f.zeit).toLocaleString('de-DE')}: ${e(f.text)}</p>` : ''}
+      <table class="kv"><tbody>${ind.map(k => `<tr><td>${e(k.name)}</td><td>${k.driveFolderId ? 'in Drive' : '<b>nur im Gerät</b>'}${aus.has(kSchl(k)) ? ' · entfernt' : ''}${k.stammGeaendert ? ' · Änderung offen' : ''}</td></tr>`).join('') || '<tr><td colspan="2" class="mut">keine Individual-Kunden im Gerät</td></tr>'}</tbody></table>
+      <p class="mut">Für Rückfragen einen Screenshot dieses Bereichs schicken.</p></div>`;
+  }
+
   function ablageHtml(a) {
     if (!a) return '';
     const ord = id => id ? ` <a href="https://drive.google.com/drive/folders/${e(id)}" target="_blank" rel="noopener">öffnen ↗</a>` : '';
@@ -279,6 +289,7 @@
           <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}
         </div>
         <p><button class="btn" data-act="updateSuchen">Nach Update suchen</button></p>
+        ${await diagnose()}
         <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}. Letzter Abgleich: ${(await DB.setting('letzterAbgleich')) ? new Date(await DB.setting('letzterAbgleich')).toLocaleString('de-DE') : 'noch keiner'}</p>`;
     }
   };
@@ -676,9 +687,9 @@
       await Desktop.begehungenLaden(true);
       await Desktop.ansichtLaden();
       const nInd = (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId).length;
-      await DB.setting('letzterAbgleich', new Date().toISOString());
+      await DB.setting('letzterAbgleich', new Date().toISOString()); await DB.setting('letzterFehler', null);
       toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.`, 6000);
-    } catch (err) { console.error(err); toast(err.message || String(err), 7000); }
+    } catch (err) { console.error(err); toast(err.message || String(err), 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: err.message || String(err) }); }
     finally { syncLaeuft = false; updSync(); render(); }
   }
 
