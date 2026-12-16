@@ -625,6 +625,9 @@
         k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
         k.stammGeaendert = false; k.driveFolderId = kid;
         await DB.put('kunden', k); n++;
+        // Neu angelegter Kunde mit dem Namen eines früher entfernten Kunden: wieder sichtbar machen
+        const ans = await DB.setting('ansicht');
+        if (ans && (ans.ausgeblendet.kunden || []).includes(kSchl(k))) await Desktop.ausblenden(kSchl(k), false, 'kunden');
       }
 
       // 2. Abgeschlossene Besuche übertragen
