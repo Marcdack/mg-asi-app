@@ -69,9 +69,23 @@ const Drive = (() => {
 
   const esc = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-  async function list(q, fields = 'files(id,name,mimeType,modifiedTime)') {
-    const u = API + '/files?' + new URLSearchParams({ q, fields, pageSize: '100', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
-    return (await (await call(u)).json()).files || [];
+  async function list(q, fields = 'files(id,name,mimeType,modifiedTime)', orderBy) {
+    let alle = [], pageToken = '';
+    do {
+      const p = { q, fields: 'nextPageToken,' + fields, pageSize: '200', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' };
+      if (orderBy) p.orderBy = orderBy;
+      if (pageToken) p.pageToken = pageToken;
+      const j = await (await call(API + '/files?' + new URLSearchParams(p))).json();
+      alle = alle.concat(j.files || []); pageToken = j.nextPageToken || '';
+    } while (pageToken && alle.length < 2000);
+    return alle;
+  }
+  async function meta(fileId, fields = 'id,name,parents,mimeType,webViewLink') {
+    return (await call(`${API}/files/${fileId}?fields=${fields}&supportsAllDrives=true`)).json();
+  }
+  // Google-Dokumente (Docs/Sheets/Slides) als PDF exportieren
+  async function exportPdf(fileId) {
+    return (await call(`${API}/files/${fileId}/export?mimeType=application/pdf`)).blob();
   }
 
   async function findFolder(name, parentId) {
@@ -135,6 +149,6 @@ const Drive = (() => {
     } catch (e) { if (/404/.test(e.message)) return false; throw e; }
   }
   function cacheLeeren() { cache.clear(); }
-  return { signIn, parents, aktiv, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
+  return { signIn, parents, aktiv, meta, exportPdf, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();

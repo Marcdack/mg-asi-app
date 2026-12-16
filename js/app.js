@@ -174,6 +174,7 @@
           ${k.ansprechListe && k.ansprechListe.length ? `<h3>Ansprechpartner</h3><table class="kv"><tbody>${k.ansprechListe.map(p => `<tr><td>${e(p.funktion || '')}</td><td>${e(p.name)}${p.telefon ? `<br><a href="tel:${e(p.telefon)}">${e(p.telefon)}</a>` : ''}${p.mobil ? `<br><a href="tel:${e(p.mobil)}">${e(p.mobil)}</a>` : ''}${p.email ? `<br><a href="mailto:${e(p.email)}">${e(p.email)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`
             : k.ansprech ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
+          ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
         <h3>Begehungen</h3>
@@ -322,10 +323,11 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
+  Dateien.init({ e, toast, render: () => render() });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -367,7 +369,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const n = location.hash.slice(1).split('/')[0];
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', myasi: 'kunden/asd', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', myasi: 'kunden/asd', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
   backZeigen();
@@ -507,6 +509,7 @@
           if (await Desktop.aktion(t)) return;
           if (await BA.aktion(t)) return;
           if (await MyASI.aktion(t.dataset.act, t)) return;
+          if (await Dateien.aktion(t.dataset.act, t)) return;
           return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
@@ -624,7 +627,7 @@
       id = await Drive.findFolder(sauber(k.name), ids.ind); k.driveFolderName = sauber(k.name);
       if (!id) id = await Drive.createFolder(sauber(k.name), ids.ind);
     }
-    for (const u of CONFIG.unterordner) await Drive.ensureFolder(u, id);
+    // Unterordner 000–200 nur bei Bedarf (wenn eine Datei dorthin gespeichert wird), Marco 16.12.
     k.driveFolderId = id; await DB.put('kunden', k);
     return id;
   }
@@ -633,7 +636,7 @@
     if (syncLaeuft) return;
     if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
     syncLaeuft = true; updSync('Abgleich …');
-    let n = 0;
+    let n = 0, nOrdner = 0;
     try {
       await Drive.signIn(true); Drive.cacheLeeren();
       const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
@@ -666,6 +669,21 @@
         }
       }
 
+      // 1a. Kundenordner für alle ASD-Kunden (Marco 16.12.): vorhandene Ordner <Nr>_<Name> zuordnen, fehlende anlegen, ohne Unterordner
+      const asdOrdner = await Drive.list(`'${ids.asd}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const asdAktiv = new Set(asdOrdner.map(f => f.id));
+      for (const k of (await DB.all('kunden')).filter(k => k.typ === 'asd' && !gelSync.has(kSchl(k)) && !k.nichtInListe && (!k.driveFolderId || !asdAktiv.has(k.driveFolderId)))) {
+        const nr = sauber(k.nr);
+        const f = asdOrdner.find(x => x.name.startsWith(nr + '_') || x.name === nr || x.name.startsWith(nr + ' '));
+        if (f) { k.driveFolderId = f.id; k.driveFolderName = f.name; }
+        else {
+          k.driveFolderName = `${nr}_${sauber(k.name)}`;
+          k.driveFolderId = await Drive.createFolder(k.driveFolderName, ids.asd);
+          asdOrdner.push({ id: k.driveFolderId, name: k.driveFolderName }); nOrdner++;
+        }
+        await DB.put('kunden', k);
+      }
+
       // 1b. Individual-Kunden geräteübergreifend: Ordner unter Individual_Kunden, Stammdaten in 000_Stammdaten/kunde.json
       const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
@@ -693,12 +711,12 @@
         k.driveFolderId = null; k.stammDriveId = null; k.stammGeaendert = true; k.wiederAnlegen = true;
         await DB.put('kunden', k);
       }
-      // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner mit 000–200 und kunde.json
+      // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner und 000_Stammdaten/kunde.json
       lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId));
       for (const k of lokal) {
         const warNeu = !k.driveFolderId && !k.wiederAnlegen;
         const kid = await kundenOrdner(k, ids);
-        const st = await Drive.findFolder('000_Stammdaten', kid);
+        const st = await Drive.ensureFolder('000_Stammdaten', kid);
         const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, anschrift: k.anschrift || '', ort: k.ort || '', ansprech: k.ansprech || '', telefon: k.telefon || '', email: k.email || '', branche: k.branche || '', geaendert: new Date().toISOString() };
         const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
         k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
@@ -714,11 +732,11 @@
       for (const b of besuche) {
         const k = await DB.get('kunden', b.kundeId);
         const kid = await kundenOrdner(k, ids, true);
-        const begDir = await Drive.ensureFolder(b.datum, await Drive.findFolder('040_Begehungen', kid));
+        const begDir = await Drive.ensureFolder(b.datum, await Drive.ensureFolder('040_Begehungen', kid));
         const dateien = await DB.byIndex('dateien', 'besuch', b.id);
         const fotos = dateien.filter(d => d.art === 'foto' && d.auswahl);
         if (fotos.length) {
-          const bildDir = await Drive.ensureFolder(`${b.datum}_Begehung`, await Drive.findFolder('150_Bilder', kid));
+          const bildDir = await Drive.ensureFolder(`${b.datum}_Begehung`, await Drive.ensureFolder('150_Bilder', kid));
           fotos.forEach(f => { f.driveParent = f.driveParent || bildDir; });
           for (const f of fotos) {
             if (f.driveId) continue;
@@ -729,7 +747,7 @@
         }
         const sdbs = dateien.filter(d => d.art === 'sdb');
         if (sdbs.length) {
-          const gDir = await Drive.findFolder('100_Gefahrstoffe', kid);
+          const gDir = await Drive.ensureFolder('100_Gefahrstoffe', kid);
           for (const s of sdbs) {
             if (s.driveId) continue;
             const ext = s.mime === 'application/pdf' ? 'pdf' : 'jpg';
@@ -770,7 +788,7 @@
       await Desktop.ansichtLaden();
       const nInd = (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId).length;
       await DB.setting('letzterAbgleich', new Date().toISOString()); await DB.setting('letzterFehler', null);
-      toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.`, 6000);
+      toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.${nOrdner ? ` ${nOrdner} ASD-Kundenordner angelegt.` : ''}`, 6000);
     } catch (err) { console.error(err); toast(err.message || String(err), 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: err.message || String(err) }); }
     finally { syncLaeuft = false; updSync(); render(); }
   }
