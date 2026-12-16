@@ -676,6 +676,7 @@
         const nr = sauber(k.nr);
         const f = asdOrdner.find(x => x.name.startsWith(nr + '_') || x.name === nr || x.name.startsWith(nr + ' '));
         if (f) { k.driveFolderId = f.id; k.driveFolderName = f.name; }
+        else if (!k.name || k.name === k.nr) continue;   // ohne Firmennamen keinen Ordner anlegen
         else {
           k.driveFolderName = `${nr}_${sauber(k.name)}`;
           k.driveFolderId = await Drive.createFolder(k.driveFolderName, ids.asd);
