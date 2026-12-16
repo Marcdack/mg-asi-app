@@ -278,6 +278,7 @@
           <button class="btn pri" data-act="install">Jetzt installieren</button>
           <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}
         </div>
+        <p><button class="btn" data-act="updateSuchen">Nach Update suchen</button></p>
         <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}. Letzter Abgleich: ${(await DB.setting('letzterAbgleich')) ? new Date(await DB.setting('letzterAbgleich')).toLocaleString('de-DE') : 'noch keiner'}</p>`;
     }
   };
@@ -384,6 +385,17 @@
           toast('Besuch gelöscht.');
           if (location.hash.startsWith('#besuch/')) { location.hash = 'besuche'; return; }
           updSync(); return render();
+        }
+        case 'updateSuchen': {
+          if (!navigator.onLine) { toast('Kein Netz.'); return; }
+          let online = '';
+          try { online = ((await (await fetch('js/config.js?t=' + Date.now(), { cache: 'no-store' })).text()).match(/appVersion:\s*'([^']+)'/) || [])[1] || ''; } catch (_) {}
+          if (online && online === CONFIG.appVersion) { toast(`Aktuell: Version ${online}.`); return; }
+          toast(`Version ${online || 'neu'} wird geladen …`);
+          const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+          if (reg) await reg.update().catch(() => {});
+          setTimeout(() => location.reload(), 2500);   // falls der neue Service Worker nicht von selbst neu lädt
+          return;
         }
         case 'zeigeAusKunden': await DB.setting('zeigeAusKunden', !(await DB.setting('zeigeAusKunden'))); return render();
         case 'kundeAus': {
