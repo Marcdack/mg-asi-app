@@ -98,6 +98,7 @@
         <div class="tiles">
           <a class="btn tile ye" href="#kunden">Neue Begehung<small>Kunde wählen</small></a>
           <a class="btn tile" href="#neuer-individual">Individual-Kunde<small>neu anlegen</small></a>
+          <a class="btn tile" href="#gfb">GfB-Checkliste<small>Vorlage aus myASI ausfüllen</small></a>
           <a class="btn tile" href="#besuche">Offen: ${offen.length}<small>in Erfassung</small></a>
           <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>warten auf Drive</small></button>
         </div>
@@ -189,6 +190,7 @@
           ${k.ansprechListe && k.ansprechListe.length ? `<h3>Ansprechpartner</h3><table class="kv"><tbody>${k.ansprechListe.map(p => `<tr><td>${e(p.funktion || '')}</td><td>${e(p.name)}${p.telefon ? `<br><a href="tel:${e(p.telefon)}">${e(p.telefon)}</a>` : ''}${p.mobil ? `<br><a href="tel:${e(p.mobil)}">${e(p.mobil)}</a>` : ''}${p.email ? `<br><a href="mailto:${e(p.email)}">${e(p.email)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`
             : k.ansprech ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
+          <a class="btn" href="#gfb/neu~${e(k.id)}" style="margin-left:8px">GfB-Checkliste</a>
           ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
@@ -339,11 +341,12 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
   Dateien.init({ e, toast, render: () => render() });
+  GfB.init({ e, toast, datumDE, render: () => render() });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -375,7 +378,7 @@
     Desktop.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -534,6 +537,7 @@
           if (await BA.aktion(t)) return;
           if (await MyASI.aktion(t.dataset.act, t)) return;
           if (await Dateien.aktion(t.dataset.act, t)) return;
+          if (await GfB.aktion(t)) return;
           return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
