@@ -108,3 +108,12 @@ tr.ausgebl td{opacity:.5}
 .rpz.gr{background:#c6efce;color:#215a2b}.rpz.ge{background:#ffeb9c;color:#7a5a00}.rpz.ro{background:#ffc7ce;color:#9c0006}
 .gfbf{padding:10px 12px}.gfbh{border-top:1px solid var(--pe2);padding:8px 0 4px}.gfbh:first-of-type{border-top:0}
 .gfbh .row{gap:6px;align-items:center;flex-wrap:wrap}ul.gfbm{margin:4px 0 0 18px;padding:0}ul.gfbm li{margin:2px 0}
+
+/* Arbeitsanzeige */
+#busy{position:fixed;left:0;right:0;top:0;z-index:50;pointer-events:none}
+#busy .busy-bar{height:4px;background:linear-gradient(90deg,transparent,#ffd400,transparent);background-size:40% 100%;background-repeat:no-repeat;animation:busyLauf 1.1s linear infinite;background-color:#ffd40033}
+#busy .busy-txt{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#0f2426;color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;display:flex;gap:8px;align-items:center;box-shadow:0 2px 8px #0005;max-width:90vw}
+#busy .busy-rad{width:14px;height:14px;border:2px solid #fff6;border-top-color:#ffd400;border-radius:50%;animation:busyDreh .8s linear infinite;flex:none}
+@keyframes busyLauf{from{background-position:-40% 0}to{background-position:140% 0}}
+@keyframes busyDreh{to{transform:rotate(360deg)}}
+body.beschaeftigt{cursor:progress}

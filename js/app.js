@@ -359,8 +359,10 @@
     urlsFreigeben();
     const y = window.scrollY;
     aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
+    const ausR = Busy.an('Lädt …');
     try { $view.innerHTML = await views[aktuell.name](aktuell.arg); }
     catch (err) { console.error(err); $view.innerHTML = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
+    finally { ausR(); }
     if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
     document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
     const nav = document.querySelector(`[data-nav="${aktuell.name}"]`);
@@ -420,6 +422,7 @@
   document.addEventListener('click', async ev => {
     const t = ev.target.closest('[data-act],[data-ck]');
     if (!t || t.disabled) return;
+    const ausB = Busy.an(Busy.label(t));
     try {
       if (t.dataset.ck) {               // ja / nein / NV
         const b = await besuchAendern(b => { b.checkliste = b.checkliste || {}; const v = b.checkliste[t.dataset.ck] || {}; v.w = v.w === t.dataset.v ? '' : t.dataset.v; b.checkliste[t.dataset.ck] = v; }, true);
@@ -548,10 +551,12 @@
           return;
       }
     } catch (err) { console.error(err); toast(err.message || String(err), 6000); }
+    finally { ausB(); }
   });
 
   document.addEventListener('change', async ev => {
     const t = ev.target;
+    const ausB = t.type === 'file' ? Busy.an('Datei wird verarbeitet …') : Busy.an('Speichert …');
     try {
       if (t.dataset.act === 'fotoKopie') { await DB.setting('fotoKopie', t.checked); toast(t.checked ? 'Kopie ins Gerät: an.' : 'Kopie ins Gerät: aus.'); return; }
       if (t.dataset.feld) {
@@ -672,7 +677,7 @@
   async function sync() {
     if (syncLaeuft) return;
     if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
-    syncLaeuft = true; updSync('Abgleich …');
+    syncLaeuft = true; updSync('Abgleich …'); const ausS = Busy.an('Abgleich mit Drive …');
     let n = 0, nOrdner = 0;
     try {
       await Drive.signIn(true); Drive.cacheLeeren();
@@ -840,7 +845,7 @@
       await DB.setting('letzterAbgleich', new Date().toISOString()); await DB.setting('letzterFehler', null);
       toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.${nOrdner ? ` ${nOrdner} ASD-Kundenordner angelegt.` : ''}`, 6000);
     } catch (err) { console.error(err); toast(err.message || String(err), 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: err.message || String(err) }); }
-    finally { syncLaeuft = false; updSync(); render(); }
+    finally { syncLaeuft = false; ausS(); updSync(); render(); }
   }
 
   // ---------- Installation, Service Worker ----------
