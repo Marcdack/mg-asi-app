@@ -35,7 +35,7 @@ const Dateien = (() => {
       return `
         <h2>${e(k.name)}</h2>
         <p class="mut">Ablage: ${pfad.map(p => p.id === ordner ? `<b>${e(p.name)}</b>` : `<a href="${link(p.id)}">${e(p.name)}</a>`).join(' / ')}</p>
-        <p><button class="btn" data-act="ordnerNeu" data-id="${e(ordner)}">+ Ordner anlegen</button>
+        <p><button class="btn" data-act="ordnerNeu" data-busy="Ordner wird in Drive angelegt" data-id="${e(ordner)}">+ Ordner anlegen</button>
           <a class="btn" href="https://drive.google.com/drive/folders/${e(ordner)}" target="_blank" rel="noopener" style="margin-left:8px">In Google Drive öffnen ↗</a></p>
         ${bereit ? `<div class="hint">„${e(bereit.file.name)}“ ist geladen. <button class="btn pri" data-act="dateiTeilenJetzt">Jetzt teilen</button></div>` : ''}
         <div class="list card">
@@ -44,8 +44,8 @@ const Dateien = (() => {
             ? `<a href="${link(f.id)}"><span class="grow">📁 ${e(f.name)}</span></a>`
             : `<div class="lrow"><span class="grow">${e(f.name)}<br><span class="mut">${new Date(f.modifiedTime).toLocaleDateString('de-DE')} ${groesse(+f.size)}</span></span>
                 <a class="btn" href="${e(f.webViewLink || '#')}" target="_blank" rel="noopener">Öffnen</a>
-                <button type="button" class="btn" data-act="dateiLaden" data-id="${e(f.id)}" data-name="${e(f.name)}" data-mime="${e(f.mimeType)}">Herunterladen</button>
-                ${navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-id="${e(f.id)}" data-name="${e(f.name)}" data-mime="${e(f.mimeType)}">Teilen</button>` : ''}</div>`).join('')
+                <button type="button" class="btn" data-act="dateiLaden" data-busy="Datei wird aus Drive geladen" data-id="${e(f.id)}" data-name="${e(f.name)}" data-mime="${e(f.mimeType)}">Herunterladen</button>
+                ${navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(f.id)}" data-name="${e(f.name)}" data-mime="${e(f.mimeType)}">Teilen</button>` : ''}</div>`).join('')
             || '<span class="mut">Ordner ist leer.</span>'}
         </div>
         <p class="mut">Unterordner wie 040_Begehungen oder 050_Gefährdungsbeurteilungen entstehen erst, wenn dort eine Datei gespeichert wird. Die App löscht und verschiebt in Drive nichts.</p>`;

@@ -694,6 +694,7 @@
       const gelSync = geloeschtSet(await Desktop.ansichtLaden());
       for (const k of (await DB.all('kunden')).filter(k => gelSync.has(kSchl(k)))) await kundeLokalLoeschen(k);
 
+      Busy.text('Abgleich: ASD-Kundenliste lesen …');
       // 1. ASD-Kundenliste aus Drive (nur lesen)
       const appDir = await Drive.findFolder(CONFIG.appDataFolder, root);
       const kf = appDir && await Drive.findFile(CONFIG.asdKundenDatei, appDir);
@@ -715,6 +716,7 @@
         }
       }
 
+      Busy.text('Abgleich: Kundenordner prüfen …');
       // 1a. Kundenordner für alle ASD-Kunden (Marco 16.12.): vorhandene Ordner <Nr>_<Name> zuordnen, fehlende anlegen, ohne Unterordner
       const asdOrdner = await Drive.list(`'${ids.asd}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       const asdAktiv = new Set(asdOrdner.map(f => f.id));
@@ -731,6 +733,7 @@
         await DB.put('kunden', k);
       }
 
+      Busy.text('Abgleich: Individual-Kunden …');
       // 1b. Individual-Kunden geräteübergreifend: Ordner unter Individual_Kunden, Stammdaten in 000_Stammdaten/kunde.json
       const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
       let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
@@ -788,7 +791,9 @@
 
       // 2. Abgeschlossene Besuche übertragen
       const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen' || (b.status === 'synchronisiert' && b.ckGeaendert));
+      let bNr = 0;
       for (const b of besuche) {
+        Busy.text(`Abgleich: Besuch ${++bNr} von ${besuche.length} übertragen …`);
         const k = await DB.get('kunden', b.kundeId);
         const kid = await kundenOrdner(k, ids, true);
         const begDir = await Drive.ensureFolder(b.datum, await Drive.ensureFolder('040_Begehungen', kid));
@@ -797,8 +802,11 @@
         if (fotos.length) {
           const bildDir = await Drive.ensureFolder(`${b.datum}_Begehung`, await Drive.ensureFolder('150_Bilder', kid));
           fotos.forEach(f => { f.driveParent = f.driveParent || bildDir; });
+          let fNr = 0;
           for (const f of fotos) {
+            fNr++;
             if (f.driveId) continue;
+            Busy.text(`Abgleich: Besuch ${bNr} von ${besuche.length}, Foto ${fNr} von ${fotos.length} …`);
             f.dateiname = `${b.datum}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
             f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir); f.driveParent = bildDir;
             await DB.put('dateien', f); n++;
@@ -842,6 +850,7 @@
         b.status = 'synchronisiert'; b.syncAm = new Date().toISOString(); b.ckGeaendert = false;
         await DB.put('besuche', b); n++;
       }
+      Busy.text('Abgleich: Stand der anderen Geräte holen …');
       // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
       await Desktop.begehungenLaden(true);
       await Desktop.ansichtLaden();

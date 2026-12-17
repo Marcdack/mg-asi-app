@@ -53,7 +53,7 @@ const MyASI = (() => {
           ${r.geaendert.length ? `<h4>Geändert</h4>${r.geaendert.map(g => `<details><summary>${e(g.k.nr)} ${e(g.k.name)} (${g.diff.length})</summary>
             <table class="kv"><tbody>${g.diff.map(d => `<tr><td>${e(d.feld)}</td><td><span class="mut">bisher:</span> ${e(d.alt) || '–'}<br><span class="mut">myASI:</span> ${e(d.neu) || '–'}</td></tr>`).join('')}</tbody></table></details>`).join('')}` : ''}
           <p class="mut">Die App übernimmt den Stand aus myASI. In myASI selbst wird nichts geändert.</p>
-          <p><button class="btn pri" data-act="myasiUebernehmen">Übernehmen und für alle Geräte speichern</button>
+          <p><button class="btn pri" data-act="myasiUebernehmen" data-busy="Kundenliste wird gesichert und in Drive gespeichert">Übernehmen und für alle Geräte speichern</button>
           <button class="btn" data-act="myasiVerwerfen">Verwerfen</button></p></div>`;
       }
       return `
@@ -117,7 +117,7 @@ const MyASI = (() => {
 
   function init(a) {
     api = a;
-    document.addEventListener('change', ev => { if (ev.target.dataset.act === 'myasiDatei' && ev.target.files[0]) Busy.lauf('Datei wird eingelesen …', () => datei(ev.target.files[0])); });
+    document.addEventListener('change', ev => { if (ev.target.dataset.act === 'myasiDatei' && ev.target.files[0]) Busy.lauf('Kundendatei wird eingelesen und verglichen …', () => datei(ev.target.files[0])); });
   }
   return { views, aktion, init };
 })();
