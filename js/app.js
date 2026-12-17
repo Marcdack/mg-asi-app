@@ -15,6 +15,13 @@
     return [an, rest].filter(Boolean).join(', ');
   };
   const navLink = k => navZiel(k) ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navZiel(k))}&travelmode=driving` : '';
+  // ASD-Adresse: in der App geänderte Adresse hat Vorrang, die myASI-Adresse bleibt sichtbar (myasiAdr), nie nach myASI schreiben.
+  const adrAnwenden = (id, x, adr) => {
+    const a = adr[id], m = { anschrift: x.anschrift || '', ort: x.ort || '' };
+    if (!a) return { myasiAdr: m, adrAbw: null, plz: '' };
+    const neuInMyasi = !!a.basis && (a.basis.anschrift !== m.anschrift || a.basis.ort !== m.ort);
+    return { anschrift: a.anschrift || '', plz: a.plz || '', ort: a.ort || '', myasiAdr: m, adrAbw: { am: a.am, neuInMyasi } };
+  };
   // Eingabefelder der Individual-Stammdaten (gleiche Felder wie die Excel-Vorlage)
   const indFelder = k => IndImport.STAMM.map(f => `<label class="f"><span>${e(f.t)}${f.k === 'ansprech' ? ' (mehrere durch ; trennen)' : ''}</span><input type="${f.k === 'email' ? 'email' : 'text'}" name="${f.k}" ${f.k === 'plz' || f.k === 'beschaeftigte' ? 'inputmode="numeric"' : ''} value="${e(k[f.k] || '')}"></label>`).join('');
   const STATUS = { erfassung: 'in Erfassung', abgeschlossen: 'abgeschlossen, wartet auf Abgleich', synchronisiert: 'in Drive' };
@@ -171,6 +178,21 @@
         </form>`;
     },
 
+    async 'adr-bearbeiten'(id) {
+      const k = await DB.get('kunden', id);
+      if (!k) return '<p>Kunde nicht gefunden.</p>';
+      if (k.typ === 'ind') { location.replace('#ind-bearbeiten/' + encodeURIComponent(id)); return ''; }
+      const m = k.myasiAdr || { anschrift: k.anschrift, ort: k.ort };
+      return `<h2>Adresse ändern: ${e(k.name)}</h2>
+        <div class="hint">Die Änderung gilt nur in der App (alle Geräte) und wird nicht nach myASI übertragen. In myASI steht: <b>${e(navZiel(m) || 'keine Anschrift')}</b>. Wenn die Adresse dauerhaft anders ist, die Korrektur bitte in myASI bzw. bei der ASD veranlassen.</div>
+        <form class="card" id="adrForm"><input type="hidden" name="kid" value="${e(k.id)}">
+          <label class="f"><span>Straße und Hausnummer</span><input type="text" name="anschrift" value="${e(k.anschrift || '')}"></label>
+          <label class="f"><span>PLZ</span><input type="text" name="plz" inputmode="numeric" value="${e(k.plz || '')}"></label>
+          <label class="f"><span>Ort</span><input type="text" name="ort" value="${e(k.ort || '')}"></label>
+          <button class="btn pri" type="submit">Speichern</button> <a class="btn" href="#kunde/${e(k.id)}" style="margin-left:8px">Abbrechen</a>
+        </form>`;
+    },
+
     async 'ind-bearbeiten'(id) {
       const k = await DB.get('kunden', id);
       if (!k || k.typ !== 'ind') return '<p>Kunde nicht gefunden.</p>';
@@ -213,6 +235,9 @@
             <p><a class="btn" href="#ind-bearbeiten/${e(k.id)}">Stammdaten bearbeiten</a></p>` : ''}
           ${k.ansprechListe && k.ansprechListe.length ? `<h3>Ansprechpartner</h3><table class="kv"><tbody>${k.ansprechListe.map(p => `<tr><td>${e(p.funktion || '')}</td><td>${e(p.name)}${p.telefon ? `<br><a href="tel:${e(p.telefon)}">${e(p.telefon)}</a>` : ''}${p.mobil ? `<br><a href="tel:${e(p.mobil)}">${e(p.mobil)}</a>` : ''}${p.email ? `<br><a href="mailto:${e(p.email)}">${e(p.email)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`
             : k.ansprech && k.typ !== 'ind' ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
+          ${k.typ === 'asd' && k.adrAbw ? `<div class="hint">Adresse in der App geändert${k.adrAbw.am ? ' am ' + datumDE(String(k.adrAbw.am).slice(0, 10)) : ''}, nicht in myASI. In myASI steht: ${e(navZiel(k.myasiAdr || {}) || 'keine Anschrift')}.${k.adrAbw.neuInMyasi ? ' <b>In myASI wurde die Adresse inzwischen geändert.</b>' : ''}
+            <br><button class="btn" data-act="adrMyasi" data-id="${e(k.id)}" data-busy="myASI-Adresse wird übernommen" style="margin-top:6px">myASI-Adresse übernehmen</button></div>` : ''}
+          ${k.typ === 'asd' ? `<p><a class="btn" href="#adr-bearbeiten/${e(k.id)}">Adresse ändern</a></p>` : ''}
           ${navLink(k) ? `<p><a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener">Navigation starten (Google Maps)</a></p>` : '<p class="mut">Keine Anschrift hinterlegt, Navigation nicht möglich.</p>'}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
           <a class="btn" href="#gfb/neu~${e(k.id)}" style="margin-left:8px">GfB-Checkliste</a>
@@ -418,7 +443,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const n = location.hash.slice(1).split('/')[0];
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
   backZeigen();
@@ -571,6 +596,15 @@
           if (await GfB.aktion(t)) return;
           if (await GfBM.aktion(t)) return;
           if (await IndImport.aktion(t)) return;
+          if (t.dataset.act === 'adrMyasi') {
+            if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
+            await Drive.signIn(true);
+            const k = await DB.get('kunden', t.dataset.id); if (!k) return;
+            await Desktop.adresse(k.id, null);
+            const m = k.myasiAdr || {};
+            Object.assign(k, { anschrift: m.anschrift || '', ort: m.ort || '', plz: '', adrAbw: null });
+            await DB.put('kunden', k); toast('Adresse aus myASI übernommen.'); render(); return;
+          }
           return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
@@ -655,6 +689,27 @@
       await DB.put('kunden', k);
       if (fd.kid) toast('Gespeichert. Wird beim nächsten Abgleich nach Drive übertragen.');
       location.hash = 'kunde/' + k.id;
+    } else if (ev.target.getAttribute('id') === 'adrForm') {
+      if (!navigator.onLine) { toast('Braucht Netz: Die Adressänderung wird in Drive für alle Geräte gespeichert.', 6000); return; }
+      const k = await DB.get('kunden', fd.kid); if (!k) return;
+      const m = k.myasiAdr || { anschrift: k.anschrift || '', ort: k.ort || '' };
+      const wert = { anschrift: String(fd.anschrift || '').trim(), plz: String(fd.plz || '').trim(), ort: String(fd.ort || '').trim() };
+      const ausB = Busy.an('Adresse wird gespeichert …');
+      try {
+        await Drive.signIn(true);
+        if (wert.anschrift === m.anschrift && !wert.plz && wert.ort === m.ort) {   // wieder wie in myASI
+          await Desktop.adresse(k.id, null);
+          Object.assign(k, { anschrift: m.anschrift, ort: m.ort, plz: '', myasiAdr: m, adrAbw: null });
+        } else {
+          const am = new Date().toISOString();
+          await Desktop.adresse(k.id, { ...wert, am, basis: m });
+          Object.assign(k, wert, { myasiAdr: m, adrAbw: { am, neuInMyasi: false } });
+        }
+        await DB.put('kunden', k);
+        toast('Adresse gespeichert (nur in der App, nicht in myASI).', 5000);
+        location.hash = 'kunde/' + k.id;
+      } catch (err) { toast(err.message || String(err), 6000); }
+      finally { ausB(); }
     } else if (ev.target.id === 'setForm') {
       await DB.setting('clientId', (fd.clientId || '').trim());
       toast('Gespeichert.'); render();
@@ -730,6 +785,7 @@
       // 1. ASD-Kundenliste aus Drive (nur lesen)
       const appDir = await Drive.findFolder(CONFIG.appDataFolder, root);
       const kf = appDir && await Drive.findFile(CONFIG.asdKundenDatei, appDir);
+      const adrAend = (await Desktop.ansichtLaden()).adressen || {};
       if (kf) {
         const liste = await Drive.readJson(kf.id);
         const neu = liste.kunden || liste;
@@ -739,7 +795,7 @@
           if (gelSync.has(id)) continue;
           const alt = await DB.get('kunden', id);
           await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name || (alt && alt.name) || x.nr, ansprechListe: x.ansprechListe || null, vertrag: x.vertrag || '', betreuungSeit: x.betreuungSeit || '', mitarbeiter: x.mitarbeiter || '', ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt,
-            telefon: x.telefon || '', email: x.email || '', branche: x.branche || '', gfb: x.gfb || null, kontingent: x.kontingent || null, stand, nichtInListe: false });
+            telefon: x.telefon || '', email: x.email || '', branche: x.branche || '', gfb: x.gfb || null, kontingent: x.kontingent || null, stand, nichtInListe: false, ...adrAnwenden(id, x, adrAend) });
         }
         // Kunden, die nicht mehr in der Liste stehen, nicht löschen (Begehungen könnten daran hängen), nur kennzeichnen.
         const nrs = new Set(neu.map(x => 'asd-' + x.nr));
