@@ -60,10 +60,10 @@ details.sec .body{padding:0 14px 12px}
 .desk .nav a.ext{color:var(--pe);font-weight:600;margin-top:12px;border-top:1px solid var(--line)}
 .desk main{margin-left:200px;max-width:1200px;padding:20px 28px 40px}
 .desk .top{z-index:5}
-.dtiles{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.dtiles{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .dtile{position:relative;display:flex;flex-direction:column;gap:6px;min-height:140px;padding:18px 14px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none;overflow:hidden}
 .dtile::before{content:"";position:absolute;inset:0 0 auto 0;height:7px;background:var(--c)}
-.dtile b{font-size:17px;hyphens:auto;overflow-wrap:anywhere}.dtile span{color:var(--mut);font-size:14px;flex:1}
+.dtile b{font-size:17px;hyphens:manual;overflow-wrap:normal;word-break:keep-all}.dtile span{color:var(--mut);font-size:14px;flex:1}
 .dtile .go{color:var(--c);font-weight:600;flex:0}
 .dtile.plan{opacity:.6;border-style:dashed}.dtile.plan::before{background:var(--line)}
 .dtile .badge{align-self:flex-start;flex:0}

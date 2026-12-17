@@ -138,7 +138,7 @@ const Desktop = (() => {
       const a = await DB.setting('driveAuftraege');
       const offen = a ? a.liste.filter(x => x.status !== 'erledigt').length : '?';
       return `
-        <h2>Schreibtisch</h2>
+        <h2>Zentrale</h2>
         <div class="tiles dtiles">
           ${MODS.map(m => m.plan
             ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
