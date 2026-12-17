@@ -8,6 +8,8 @@
   const uhr = d => d ? new Date(d).toTimeString().slice(0, 5) : '';
   const datumDE = iso => iso ? iso.split('-').reverse().join('.') : '';
   const sauber = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
+  // Eingabefelder der Individual-Stammdaten (gleiche Felder wie die Excel-Vorlage)
+  const indFelder = k => IndImport.STAMM.map(f => `<label class="f"><span>${e(f.t)}${f.k === 'ansprech' ? ' (mehrere durch ; trennen)' : ''}</span><input type="${f.k === 'email' ? 'email' : 'text'}" name="${f.k}" ${f.k === 'plz' || f.k === 'beschaeftigte' ? 'inputmode="numeric"' : ''} value="${e(k[f.k] || '')}"></label>`).join('');
   const STATUS = { erfassung: 'in Erfassung', abgeschlossen: 'abgeschlossen, wartet auf Abgleich', synchronisiert: 'in Drive' };
   let toastT;
   function toast(msg, ms = 3500) {
@@ -133,7 +135,7 @@
           <button data-act="ktyp" data-v="ind" aria-pressed="${typ === 'ind'}">Individual</button>
         </div>
         <p><input type="search" id="ksuche" placeholder="Suchen: Name, Nummer, Ort" autocomplete="off"></p>
-        ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
+        ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a> <a class="btn" href="#ind-import" style="margin-left:8px">Aus Excel anlegen / aktualisieren</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
         ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
           ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''} ${k.hauptId && alle.some(h => h.id === k.hauptId) ? 'standort' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
@@ -157,10 +159,19 @@
         <form class="card" id="indForm">
           ${h ? `<input type="hidden" name="hauptId" value="${e(h.id)}">` : ''}
           <label class="f"><span>${h ? 'Name des Standorts (wird Ordnername)' : 'Firmenname (wird Ordnername)'}</span><input type="text" name="name" required value="${h ? e(h.name.replace(/\s*-\s*Hauptsitz\s*$/i, '')) + ' - ' : ''}"></label>
-          <label class="f"><span>Anschrift</span><input type="text" name="anschrift"></label>
-          <label class="f"><span>Ort</span><input type="text" name="ort"></label>
-          <label class="f"><span>Ansprechpartner</span><input type="text" name="ansprech"></label>
+          ${indFelder({})}
           <button class="btn pri" type="submit">Speichern</button>
+        </form>`;
+    },
+
+    async 'ind-bearbeiten'(id) {
+      const k = await DB.get('kunden', id);
+      if (!k || k.typ !== 'ind') return '<p>Kunde nicht gefunden.</p>';
+      return `<h2>Stammdaten: ${e(k.name)}</h2>
+        <p class="mut">Der Name ist zugleich der Ordnername in Drive und wird hier nicht geändert.</p>
+        <form class="card" id="indForm"><input type="hidden" name="kid" value="${e(k.id)}">
+          ${indFelder(k)}
+          <button class="btn pri" type="submit">Speichern</button> <a class="btn" href="#kunde/${e(k.id)}" style="margin-left:8px">Abbrechen</a>
         </form>`;
     },
 
@@ -190,9 +201,11 @@
             ${k.telefon || k.email ? `<tr><td>Kontakt</td><td>${e(k.telefon || '')} ${e(k.email || '')}</td></tr>` : ''}
             ${k.stand ? `<tr><td>Datenstand myASI</td><td>${e(/^\d{4}-\d{2}-\d{2}/.test(k.stand) ? datumDE(k.stand.slice(0, 10)) : k.stand)}</td></tr>` : ''}
           </tbody></table>` : ''}
-          <p>${e(k.anschrift || '')}${k.ort && !(k.anschrift || '').includes(k.ort) ? ' ' + e(k.ort) : ''}</p>
+          <p>${e(k.anschrift || '')}${k.plz || k.ort ? (k.anschrift ? ', ' : '') + e([k.plz, k.ort && !(k.anschrift || '').includes(k.ort) ? k.ort : ''].filter(Boolean).join(' ')) : ''}</p>
+          ${k.typ === 'ind' ? `<table class="kv"><tbody>${IndImport.STAMM.filter(f => !['anschrift', 'plz', 'ort'].includes(f.k) && k[f.k]).map(f => `<tr><td>${e(f.t)}</td><td>${f.k === 'email' ? `<a href="mailto:${e(k[f.k])}">${e(k[f.k])}</a>` : f.k === 'telefon' ? `<a href="tel:${e(k[f.k])}">${e(k[f.k])}</a>` : e(k[f.k])}</td></tr>`).join('')}</tbody></table>
+            <p><a class="btn" href="#ind-bearbeiten/${e(k.id)}">Stammdaten bearbeiten</a></p>` : ''}
           ${k.ansprechListe && k.ansprechListe.length ? `<h3>Ansprechpartner</h3><table class="kv"><tbody>${k.ansprechListe.map(p => `<tr><td>${e(p.funktion || '')}</td><td>${e(p.name)}${p.telefon ? `<br><a href="tel:${e(p.telefon)}">${e(p.telefon)}</a>` : ''}${p.mobil ? `<br><a href="tel:${e(p.mobil)}">${e(p.mobil)}</a>` : ''}${p.email ? `<br><a href="mailto:${e(p.email)}">${e(p.email)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`
-            : k.ansprech ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
+            : k.ansprech && k.typ !== 'ind' ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
           <a class="btn" href="#gfb/neu~${e(k.id)}" style="margin-left:8px">GfB-Checkliste</a>
           ${k.typ === 'asd' ? `<a class="btn" href="#gfbm/${e(k.id)}" style="margin-left:8px">GfB aus myASI${(n => n == null ? '' : ' (' + n + ')')(await GfBM.anzahl(k))}</a>` : ''}
@@ -346,13 +359,14 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
   Dateien.init({ e, toast, render: () => render() });
   GfB.init({ e, toast, datumDE, render: () => render() });
   GfBM.init({ e, toast, datumDE, render: () => render() });
+  IndImport.init({ e, toast, render: () => render(), sync: () => sync(), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -396,7 +410,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const n = location.hash.slice(1).split('/')[0];
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
   backZeigen();
@@ -548,6 +562,7 @@
           if (await Dateien.aktion(t.dataset.act, t)) return;
           if (await GfB.aktion(t)) return;
           if (await GfBM.aktion(t)) return;
+          if (await IndImport.aktion(t)) return;
           return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
@@ -606,6 +621,7 @@
         toast('SDB gespeichert.'); return render();
       }
     } catch (err) { console.error(err); toast(err.message || String(err), 6000); }
+    finally { ausB(); }
   });
 
   document.addEventListener('input', ev => {
@@ -618,10 +634,18 @@
     ev.preventDefault();
     const fd = Object.fromEntries(new FormData(ev.target));
     if (ev.target.id === 'indForm') {
-      const name = sauber(fd.name);
-      if (!name) return;
-      const k = { id: DB.id('ind'), typ: 'ind', name, anschrift: fd.anschrift, ort: fd.ort, ansprech: fd.ansprech, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true, ...(fd.hauptId ? { hauptId: fd.hauptId } : {}) };
+      const stamm = Object.fromEntries(IndImport.STAMM.map(f => [f.k, String(fd[f.k] || '').trim()]));
+      let k;
+      if (fd.kid) {   // Stammdaten bearbeiten (Feld heißt nicht „id“, sonst überdeckt es form.id)
+        k = await DB.get('kunden', fd.kid); if (!k) return;
+        Object.assign(k, stamm, { stammGeaendert: true });
+      } else {
+        const name = sauber(fd.name);
+        if (!name) return;
+        k = { id: DB.id('ind'), typ: 'ind', name, ...stamm, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true, ...(fd.hauptId ? { hauptId: fd.hauptId } : {}) };
+      }
       await DB.put('kunden', k);
+      if (fd.kid) toast('Gespeichert. Wird beim nächsten Abgleich nach Drive übertragen.');
       location.hash = 'kunde/' + k.id;
     } else if (ev.target.id === 'setForm') {
       await DB.setting('clientId', (fd.clientId || '').trim());
@@ -749,7 +773,7 @@
           const kj = st && await Drive.findFile('kunde.json', st);
           if (kj) {
             const d = await Drive.readJson(kj.id);
-            Object.assign(k, { anschrift: d.anschrift || '', ort: d.ort || '', ansprech: d.ansprech || '', telefon: d.telefon || '', email: d.email || '', branche: d.branche || '', stammDriveId: kj.id });
+            Object.assign(k, Object.fromEntries(IndImport.STAMM.map(f => [f.k, d[f.k] || ''])), { stammDriveId: kj.id });
           }
         }
         await DB.put('kunden', k);
@@ -779,7 +803,7 @@
         const kid = await kundenOrdner(k, ids);
         const st = await Drive.ensureFolder('000_Stammdaten', kid);
         const hk = k.hauptId && await DB.get('kunden', k.hauptId);
-        const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), anschrift: k.anschrift || '', ort: k.ort || '', ansprech: k.ansprech || '', telefon: k.telefon || '', email: k.email || '', branche: k.branche || '', geaendert: new Date().toISOString() };
+        const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, k[f.k] || ''])), geaendert: new Date().toISOString() };
         const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
         k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
         k.stammGeaendert = false; k.driveFolderId = kid; delete k.wiederAnlegen;
