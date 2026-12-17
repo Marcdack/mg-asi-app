@@ -3,7 +3,7 @@
 // und speichert das Ergebnis als JSON-Datei im Download-Ordner. Es schreibt nichts nach myASI.
 // Die App baut daraus den Lesezeichen-Link (js/myasi.js). Diese Datei ist zum Nachlesen gedacht.
 async function mgAsiLesen() {
-  const API = 'https://api.myasi.de', SIFA = 870;
+  const API = 'https://api.myasi.de', SIFA = 870, LZ = '0.6.11';
   if (!/(^|\.)myasi\.de$/.test(location.hostname)) { alert('Bitte zuerst myASI öffnen und anmelden, dann das Lesezeichen klicken.'); return; }
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;background:#0b5;color:#fff;padding:12px 16px;font:14px sans-serif;border-radius:8px;box-shadow:0 2px 8px #0005';
@@ -91,12 +91,12 @@ async function mgAsiLesen() {
 
     // 3. Datei speichern (Download-Ordner)
     const jetzt = new Date();
-    const daten = { format: 'mg-asi-kunden/2', quelle: 'myASI, nur lesend, aktive Kunden Sifa ' + SIFA + ' (Lesezeichen)', datenstand: jetzt.toISOString().slice(0, 10), abgerufen: jetzt.toISOString(), anzahl: kunden.length, schluessel, kunden };
+    const daten = { format: 'mg-asi-kunden/2', quelle: 'myASI, nur lesend, aktive Kunden Sifa ' + SIFA + ' (Lesezeichen)', datenstand: jetzt.toISOString().slice(0, 10), abgerufen: jetzt.toISOString(), anzahl: kunden.length, lesezeichen: LZ, schluessel, kunden };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }));
     a.download = 'kunden_asd_' + daten.datenstand + '.json';
     document.body.appendChild(a); a.click(); a.remove();
-    zeige(`fertig: ${kunden.length} Kunden gespeichert (Download-Ordner).`);
+    zeige(`fertig: ${kunden.length} Kunden gespeichert (Download-Ordner). Lesezeichen-Stand ${LZ}.`);
     setTimeout(() => box.remove(), 8000);
   } catch (err) {
     box.style.background = '#b00';

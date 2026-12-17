@@ -85,7 +85,7 @@ const GfBM = (() => {
           <li>Rechts oben zeigt ein blaues Feld den Fortschritt. Am Ende liegt <b>gfb_myasi_&lt;Datum&gt;….json</b> im Download-Ordner.</li>
           <li>Hier die Datei einlesen. Sie wird für alle Geräte in Drive gespeichert.</li>
         </ol>
-        <p>Lesezeichen einrichten: Knopf mit gedrückter Maustaste in die Lesezeichenleiste ziehen.
+        <p>Lesezeichen einrichten: Knopf mit gedrückter Maustaste in die Lesezeichenleiste ziehen. Nach einer neuen Version altes Lesezeichen löschen und neu ziehen. Lesezeichen-Stand: ${e(CONFIG.gfbLesezeichenStand)}${d && d.lesezeichen ? ` (zuletzt eingelesene Datei: ${e(d.lesezeichen)})` : d ? ' (zuletzt eingelesene Datei: vor 0.6.11)' : ''}.
           <a class="btn pri" href="${e(href)}" draggable="true" onclick="event.preventDefault(); alert('Nicht hier klicken. Den Knopf in die Lesezeichenleiste ziehen und dort auf der myASI-Seite anklicken.');">myASI-GfB</a></p>
         <p class="mut">Das Lesezeichen liest nur (GfB, Gefährdungsfaktoren, Gefährdungen, Maßnahmen) und schreibt nichts nach myASI. Quelltext: <a href="js/myasi_gfb_lesen.js" target="_blank">myasi_gfb_lesen.js</a></p>
         <label class="btn pri">Datei einlesen<input type="file" accept="application/json,.json" data-act="gfbmDatei" hidden></label>
@@ -131,6 +131,7 @@ const GfBM = (() => {
     let neu;
     try { neu = JSON.parse(await file.text()); } catch { api.toast('Datei ist kein gültiges JSON.', 5000); return; }
     if (neu.format !== 'mg-asi-gfb-myasi/1' || !Array.isArray(neu.kunden)) { api.toast('Falsches Dateiformat. Erwartet: Datei aus dem Lesezeichen „myASI-GfB“.', 6000); return; }
+    if (neu.lesezeichen !== CONFIG.gfbLesezeichenStand) api.toast(`Hinweis: Die Datei stammt von einem älteren Lesezeichen (Stand ${neu.lesezeichen || 'vor 0.6.11'}). Bitte das Lesezeichen „myASI-GfB“ löschen und neu ziehen (aktuell ${CONFIG.gfbLesezeichenStand}).`, 9000);
     if (!navigator.onLine) { api.toast('Braucht Netz (Speichern in Drive).', 4000); return; }
     await Drive.signIn(true);
     const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
@@ -163,7 +164,7 @@ const GfBM = (() => {
       kunden = ((a && a.kunden) || []).filter(x => !ids.has(x.myasiId)).concat(neu.kunden);
     } else kunden = neu.kunden;
     kunden.sort((p, q) => p.name.localeCompare(q.name, 'de'));
-    return { format: neu.format, quelle: neu.quelle, umfang: neu.umfang === 'kunde' && !a ? 'teil' : (neu.umfang === 'kunde' ? a.umfang : neu.umfang),
+    return { format: neu.format, quelle: neu.quelle, lesezeichen: neu.lesezeichen, umfang: neu.umfang === 'kunde' && !a ? 'teil' : (neu.umfang === 'kunde' ? a.umfang : neu.umfang),
       datenstand: neu.umfang === 'kunde' && a ? a.datenstand : neu.datenstand, abgerufen: neu.umfang === 'kunde' && a ? a.abgerufen : neu.abgerufen,
       geaendert: neu.abgerufen, anzahlKunden: kunden.length, anzahlGfb: kunden.reduce((s, x) => s + x.gfb.length, 0), kunden };
   }
