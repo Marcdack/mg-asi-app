@@ -8,6 +8,13 @@
   const uhr = d => d ? new Date(d).toTimeString().slice(0, 5) : '';
   const datumDE = iso => iso ? iso.split('-').reverse().join('.') : '';
   const sauber = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
+  // Zieladresse für Google Maps (Navigation). Öffnet auf Android die Maps-App, am PC maps.google.com.
+  const navZiel = k => {
+    const an = String(k.anschrift || '').trim();
+    const rest = [k.plz, k.ort].filter(x => x && !an.includes(x)).join(' ');
+    return [an, rest].filter(Boolean).join(', ');
+  };
+  const navLink = k => navZiel(k) ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navZiel(k))}&travelmode=driving` : '';
   // Eingabefelder der Individual-Stammdaten (gleiche Felder wie die Excel-Vorlage)
   const indFelder = k => IndImport.STAMM.map(f => `<label class="f"><span>${e(f.t)}${f.k === 'ansprech' ? ' (mehrere durch ; trennen)' : ''}</span><input type="${f.k === 'email' ? 'email' : 'text'}" name="${f.k}" ${f.k === 'plz' || f.k === 'beschaeftigte' ? 'inputmode="numeric"' : ''} value="${e(k[f.k] || '')}"></label>`).join('');
   const STATUS = { erfassung: 'in Erfassung', abgeschlossen: 'abgeschlossen, wartet auf Abgleich', synchronisiert: 'in Drive' };
@@ -186,7 +193,7 @@
         <h2>${e(k.name)}</h2>
         ${haupt ? `<p>Standort von <a href="#kunde/${e(haupt.id)}">${e(haupt.name)}</a></p>` : ''}
         ${k.typ === 'ind' && !k.hauptId ? `<details class="card"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
-          <div class="list">${standorte.map(s => `<a href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e([s.anschrift, s.ort].filter(Boolean).join(', '))}</span></span></a>`).join('') || '<span class="mut">noch keine</span>'}</div>
+          <div class="list">${standorte.map(s => `<div style="display:flex;align-items:center;gap:8px"><a style="flex:1" href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e(navZiel(s))}</span></span></a>${navLink(s) ? `<a class="btn" href="${e(navLink(s))}" target="_blank" rel="noopener" style="flex:0 0 auto;width:auto" aria-label="Navigation zu ${e(s.name)}">Route</a>` : ''}</div>`).join('') || '<span class="mut">noch keine</span>'}</div>
           <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : ''}
         <div class="card">
           <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
@@ -206,6 +213,7 @@
             <p><a class="btn" href="#ind-bearbeiten/${e(k.id)}">Stammdaten bearbeiten</a></p>` : ''}
           ${k.ansprechListe && k.ansprechListe.length ? `<h3>Ansprechpartner</h3><table class="kv"><tbody>${k.ansprechListe.map(p => `<tr><td>${e(p.funktion || '')}</td><td>${e(p.name)}${p.telefon ? `<br><a href="tel:${e(p.telefon)}">${e(p.telefon)}</a>` : ''}${p.mobil ? `<br><a href="tel:${e(p.mobil)}">${e(p.mobil)}</a>` : ''}${p.email ? `<br><a href="mailto:${e(p.email)}">${e(p.email)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`
             : k.ansprech && k.typ !== 'ind' ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
+          ${navLink(k) ? `<p><a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener">Navigation starten (Google Maps)</a></p>` : '<p class="mut">Keine Anschrift hinterlegt, Navigation nicht möglich.</p>'}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
           <a class="btn" href="#gfb/neu~${e(k.id)}" style="margin-left:8px">GfB-Checkliste</a>
           ${k.typ === 'asd' ? `<a class="btn" href="#gfbm/${e(k.id)}" style="margin-left:8px">GfB aus myASI${(n => n == null ? '' : ' (' + n + ')')(await GfBM.anzahl(k))}</a>` : ''}
