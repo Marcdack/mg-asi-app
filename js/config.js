@@ -2,7 +2,7 @@
 // Die OAuth-Client-ID ist kein Geheimnis (sie steht in jeder Web-App öffentlich). Ein Client-Secret wird nicht verwendet.
 // Eine abweichende ID kann in der App unter „Einstellungen“ eingetragen werden.
 const CONFIG = {
-  appVersion: '0.6.1',
+  appVersion: '0.6.5',
   lesezeichenStand: '0.5.2',
   clientId: '120776164540-l46im83416396sk99e5bo814livlcokt.apps.googleusercontent.com',
   scope: 'https://www.googleapis.com/auth/drive',

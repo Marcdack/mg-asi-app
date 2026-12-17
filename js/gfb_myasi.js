@@ -173,7 +173,7 @@ const GfBM = (() => {
 
   function init(a) {
     api = a;
-    document.addEventListener('change', ev => { if (ev.target.dataset.act === 'gfbmDatei' && ev.target.files[0]) datei(ev.target.files[0]).catch(err => api.toast(err.message, 7000)); });
+    document.addEventListener('change', ev => { if (ev.target.dataset.act === 'gfbmDatei' && ev.target.files[0]) Busy.lauf('Datei wird eingelesen und in Drive gespeichert …', () => datei(ev.target.files[0])).catch(err => api.toast(err.message, 7000)); });
   }
   return { views, aktion, init, anzahl, _test: { setStand: s => { stand = s; geprueft = Date.now(); }, zusammenfuehren } };
 })();

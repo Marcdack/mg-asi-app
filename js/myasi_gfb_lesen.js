@@ -42,6 +42,7 @@ async function mgAsiGfbLesen() {
     if (!['1', '2', '3'].includes(wahl.trim())) throw new Error('Bitte 1, 2 oder 3 eingeben.');
     const nurEiner = wahl.trim() === '1', details = wahl.trim() !== '2';
     if (nurEiner && !/^\d+$/.test(ctx)) throw new Error('In myASI ist kein Kunde geöffnet. Erst den Kunden öffnen oder 2/3 wählen.');
+    zeige('startet …');
     let liste = [];
     if (nurEiner) {
       const d = await hole(`/customers/1.0/customers/${ctx}`);
@@ -72,8 +73,10 @@ async function mgAsiGfbLesen() {
       if (!details) return kopf;
       const cats = await hole(`/customers/1.0/customers/${kid}/risk-assessment/${ra.id}/categorized-hazard-factors`) || [];
       const faktoren = [];
+      const aktiv = cats.reduce((n, c) => n + (c.factors || []).filter(f => f.active).length, 0);
       for (const c of cats) for (const f of c.factors || []) {
         if (!f.active) continue;
+        zeige(`${fertig} von ${liste.length} Kunden fertig · GfB „${kopf.name}“: Faktor ${faktoren.length + 1} von ${aktiv}`);
         const hz = liste_(await hole(`/customers/1.0/customers/${kid}/hazards?hazardFactorId=${f.id}`));
         const gef = await Promise.all(hz.map(async h => {
           const ms = liste_(await hole(`/customers/1.0/customers/${kid}/measures?hazardId=${h.id}`));
@@ -87,6 +90,7 @@ async function mgAsiGfbLesen() {
     }
     async function einKunde(c) {
       const kid = c.id;
+      zeige(`${fertig} von ${liste.length} Kunden fertig · lese ${text(c.displayName) || kid} …`);
       const scopes = liste_(await hole(`/customers/1.0/customers/${kid}/scopes-of-care`));
       const gfb = [];
       for (const sc of scopes) {

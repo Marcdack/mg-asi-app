@@ -117,7 +117,7 @@ const MyASI = (() => {
 
   function init(a) {
     api = a;
-    document.addEventListener('change', ev => { if (ev.target.dataset.act === 'myasiDatei' && ev.target.files[0]) datei(ev.target.files[0]); });
+    document.addEventListener('change', ev => { if (ev.target.dataset.act === 'myasiDatei' && ev.target.files[0]) Busy.lauf('Datei wird eingelesen …', () => datei(ev.target.files[0])); });
   }
   return { views, aktion, init };
 })();
