@@ -80,6 +80,7 @@ const MyASI = (() => {
     let daten;
     try { daten = JSON.parse(await file.text()); } catch { api.toast('Datei ist kein gültiges JSON.', 5000); return; }
     if (daten.format !== 'mg-asi-kunden/2' || !Array.isArray(daten.kunden)) { api.toast('Falsches Dateiformat. Erwartet: Datei aus dem Lesezeichen „myASI-Abgleich“.', 6000); return; }
+    if (daten.lesezeichen !== CONFIG.lesezeichenStand) api.toast(`Hinweis: Die Datei stammt von einem älteren Lesezeichen (Stand ${daten.lesezeichen || 'vor 0.6.11'}). Bitte das Lesezeichen „myASI-Abgleich“ löschen und neu ziehen (aktuell ${CONFIG.lesezeichenStand}).`, 9000);
     if (JSON.stringify(daten.kunden).includes('[object Object]')) { api.toast('Die Datei stammt aus einer fehlerhaften Lesezeichen-Version (Version 0.5.1). Bitte das Lesezeichen neu in die Leiste ziehen und erneut ausführen.', 9000); return; }
     if (!daten.kunden.length) { api.toast('Die Datei enthält keine Kunden. Nichts übernommen.', 6000); return; }
     vergleich = { daten, r: await vergleichen(daten) };

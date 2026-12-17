@@ -2,8 +2,9 @@
 // Die OAuth-Client-ID ist kein Geheimnis (sie steht in jeder Web-App öffentlich). Ein Client-Secret wird nicht verwendet.
 // Eine abweichende ID kann in der App unter „Einstellungen“ eingetragen werden.
 const CONFIG = {
-  appVersion: '0.6.10',
-  lesezeichenStand: '0.5.2',
+  appVersion: '0.6.11',
+  lesezeichenStand: '0.6.11',
+  gfbLesezeichenStand: '0.6.11',
   clientId: '120776164540-l46im83416396sk99e5bo814livlcokt.apps.googleusercontent.com',
   scope: 'https://www.googleapis.com/auth/drive',
   // Drive-Ordner myASI (liegt nicht direkt in „Meine Ablage“, daher per ID). Die ID allein gewährt keinen Zugriff.

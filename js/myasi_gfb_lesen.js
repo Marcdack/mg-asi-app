@@ -42,7 +42,7 @@ async function mgAsiGfbLesen() {
     if (!['1', '2', '3'].includes(wahl.trim())) throw new Error('Bitte 1, 2 oder 3 eingeben.');
     const nurEiner = wahl.trim() === '1', details = wahl.trim() !== '2';
     if (nurEiner && !/^\d+$/.test(ctx)) throw new Error('In myASI ist kein Kunde geöffnet. Erst den Kunden öffnen oder 2/3 wählen.');
-    zeige('startet …');
+    zeige('startet … (Lesezeichen-Stand 0.6.11)');
     let liste = [];
     if (nurEiner) {
       const d = await hole(`/customers/1.0/customers/${ctx}`);
@@ -104,12 +104,12 @@ async function mgAsiGfbLesen() {
     kunden.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 
     const jetzt = new Date();
-    const daten = { format: 'mg-asi-gfb-myasi/1', quelle: 'myASI, nur lesend (Lesezeichen myASI-GfB)', umfang: nurEiner ? 'kunde' : details ? 'alle' : 'uebersicht', datenstand: jetzt.toISOString().slice(0, 10), abgerufen: jetzt.toISOString(), anzahlKunden: kunden.length, anzahlGfb: anzGfb, kunden };
+    const daten = { format: 'mg-asi-gfb-myasi/1', quelle: 'myASI, nur lesend (Lesezeichen myASI-GfB)', umfang: nurEiner ? 'kunde' : details ? 'alle' : 'uebersicht', datenstand: jetzt.toISOString().slice(0, 10), abgerufen: jetzt.toISOString(), anzahlKunden: kunden.length, anzahlGfb: anzGfb, lesezeichen: '0.6.11', kunden };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(daten)], { type: 'application/json' }));
     a.download = 'gfb_myasi_' + daten.datenstand + (nurEiner ? '_' + (kunden[0].nr || kunden[0].myasiId) : details ? '_alle' : '_uebersicht') + '.json';
     document.body.appendChild(a); a.click(); a.remove();
-    zeige(`fertig: ${anzGfb} GfB von ${kunden.length} Kunden gespeichert (Download-Ordner).`);
+    zeige(`fertig: ${anzGfb} GfB von ${kunden.length} Kunden gespeichert (Download-Ordner). Lesezeichen-Stand 0.6.11.`);
     setTimeout(() => box.remove(), 8000);
   } catch (err) {
     box.style.background = '#b00';
