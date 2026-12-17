@@ -13,21 +13,30 @@ const GfBM = (() => {
   }
 
   // Stand: im Gerät zwischengespeichert, bei Netz höchstens alle 5 Minuten mit Drive verglichen
+  // Ohne erzwingen wird sofort der Gerätestand gezeigt und Drive im Hintergrund geprüft;
+  // ist dort ein neuerer Stand, wird die Ansicht neu aufgebaut.
   async function laden(erzwingen) {
     if (!stand) stand = (await DB.setting('gfbMyasi')) || null;
     if (navigator.onLine && (erzwingen || Date.now() - geprueft > 300000)) {
       geprueft = Date.now();
-      try {
-        await Drive.signIn(false);
-        const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
-        const f = await Drive.findFile(DATEI, app);
-        if (f && (!stand || stand.modified !== f.modifiedTime)) {
-          stand = { modified: f.modifiedTime, fileId: f.id, daten: await Drive.readJson(f.id) };
-          await DB.setting('gfbMyasi', stand);
-        }
-      } catch (_) { /* ohne Anmeldung: Gerätestand zeigen */ }
+      const pruefung = vonDrive(!!erzwingen);
+      if (erzwingen || !stand) await pruefung;
+      else pruefung.then(neu => { if (neu && /^#gfbm/.test(location.hash)) api.render(); });
     }
     return stand && stand.daten;
+  }
+  async function vonDrive(interaktiv) {
+    try {
+      await Drive.signIn(interaktiv);
+      const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
+      const f = await Drive.findFile(DATEI, app);
+      if (f && (!stand || stand.modified !== f.modifiedTime)) {
+        stand = { modified: f.modifiedTime, fileId: f.id, daten: await Drive.readJson(f.id) };
+        await DB.setting('gfbMyasi', stand);
+        return true;
+      }
+    } catch (_) { /* ohne Anmeldung: Gerätestand zeigen */ }
+    return false;
   }
 
   function kundeVon(d, k) {

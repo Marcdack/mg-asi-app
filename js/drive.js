@@ -31,7 +31,7 @@ const Drive = (() => {
     if (!clientId) throw new Error('Keine Client-ID eingetragen (Einstellungen).');
     const konto = await DB.setting('googleKonto');
     await loadGis();
-    return new Promise((res, rej) => {
+    const anfrage = new Promise((res, rej) => {
       client = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
         scope: CONFIG.scope,
@@ -53,6 +53,10 @@ const Drive = (() => {
       });
       client.requestAccessToken({ prompt: interactive ? '' : 'none' });
     });
+    // Stille Anmeldung (ohne Fenster) meldet sich bei Google manchmal nie zurück: nach 8 s aufgeben,
+    // sonst bleibt die Arbeitsanzeige stehen.
+    if (interactive) return anfrage;
+    return Promise.race([anfrage, new Promise((_, rej) => setTimeout(() => rej(new Error('Stille Anmeldung ohne Antwort')), 8000))]);
   }
 
   async function call(url, opts = {}, retry = true) {
