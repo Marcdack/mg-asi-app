@@ -191,6 +191,7 @@
             : k.ansprech ? `<p class="mut">Ansprechpartner: ${e(String(k.ansprech).replace(/\[object Object\] ?/g, ''))}</p>` : ''}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
           <a class="btn" href="#gfb/neu~${e(k.id)}" style="margin-left:8px">GfB-Checkliste</a>
+          ${k.typ === 'asd' ? `<a class="btn" href="#gfbm/${e(k.id)}" style="margin-left:8px">GfB aus myASI${(n => n == null ? '' : ' (' + n + ')')(await GfBM.anzahl(k))}</a>` : ''}
           ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
@@ -341,12 +342,13 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
   Dateien.init({ e, toast, render: () => render() });
   GfB.init({ e, toast, datumDE, render: () => render() });
+  GfBM.init({ e, toast, datumDE, render: () => render() });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -388,7 +390,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const n = location.hash.slice(1).split('/')[0];
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', myasi: 'kunden/asd', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
   backZeigen();
@@ -538,6 +540,7 @@
           if (await MyASI.aktion(t.dataset.act, t)) return;
           if (await Dateien.aktion(t.dataset.act, t)) return;
           if (await GfB.aktion(t)) return;
+          if (await GfBM.aktion(t)) return;
           return;
         case 'install':
           if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; toast(r.outcome === 'accepted' ? 'Wird installiert.' : 'Installation abgebrochen.'); }
