@@ -117,6 +117,17 @@ const Desktop = (() => {
     await DB.setting('ansicht', j);
   }
 
+  // Adressänderungen bei ASD-Kunden (nur in der App, nie nach myASI): ansicht.json adressen {<kundenId>: {anschrift, plz, ort, am, basis:{anschrift, ort}}}.
+  // basis = Adresse laut myASI beim Ändern; weicht myASI später davon ab, zeigt die App das an. wert = null entfernt die Änderung.
+  async function adresse(id, wert) {
+    const j = await ansichtLaden();
+    j.adressen = j.adressen || {};
+    if (wert) j.adressen[id] = wert; else delete j.adressen[id];
+    const { fileId, app, ...daten } = j;
+    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
+    await DB.setting('ansicht', j);
+  }
+
   async function geloeschtVerbergen(key) {
     const j = await ansichtLaden();
     j.ausgeblendet.geloescht = (j.ausgeblendet.geloescht || []).map(x => x.key === key ? { ...x, verborgen: true } : x);
@@ -319,5 +330,5 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen };
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse };
 })();
