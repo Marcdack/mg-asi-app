@@ -161,7 +161,9 @@ const Desktop = (() => {
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [];
       const nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       return `
-        <div class="row"><h2 class="grow">Begehungen aus Drive</h2><button class="btn" data-act="dbegLaden">Neu laden</button></div>
+        <h2>Begehungen</h2>
+        ${api.startInhalt ? await api.startInhalt() : ''}
+        <div class="row" style="margin-top:18px"><h3 class="grow">Begehungen aus Drive</h3><button class="btn" data-act="dbegLaden">Neu laden</button></div>
         ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${nAus ? ` · ${nAus} ausgeblendet <button class="btn" data-act="zeigeAus">${zeige ? 'ausgeblendete verbergen' : 'ausgeblendete anzeigen'}</button>` : ''}</p>` : '<div class="hint">Noch nicht geladen. „Neu laden“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
         ${c ? `<table class="tab"><thead><tr><th>Datum</th><th>Kunde</th><th>Anlass</th><th>Zeit</th><th>Fotos</th><th>SDB</th><th></th></tr></thead><tbody>
           ${liste.map(x => `<tr data-href="#dbeg/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">

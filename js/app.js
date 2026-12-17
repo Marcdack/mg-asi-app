@@ -85,15 +85,13 @@
   }
   window.ablageHtml = ablageHtml;
 
-  // ---------- Ansichten ----------
-  const views = {
-    async start() {
-      const besuche = await DB.all('besuche');
-      const offen = besuche.filter(b => b.status === 'erfassung');
-      const warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert);
-      const kunden = await DB.all('kunden');
-      return `
-        <h2>Start</h2>
+  // Start-Inhalt: am Handy eigene Seite „Start“, am PC oben auf der Seite „Begehungen“
+  async function startInhalt() {
+    const besuche = await DB.all('besuche');
+    const offen = besuche.filter(b => b.status === 'erfassung');
+    const warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert);
+    const kunden = await DB.all('kunden');
+    return `
         ${!((await DB.setting('clientId')) || CONFIG.clientId) ? `<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>` : ''}
         <div class="tiles">
           <a class="btn tile ye" href="#kunden">Neue Begehung<small>Kunde wählen</small></a>
@@ -106,6 +104,12 @@
           <div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual-Kunden im Gerät</div>
           <div class="mut" id="speicher"></div>
         </div>`;
+  }
+
+  // ---------- Ansichten ----------
+  const views = {
+    async start() {
+      return `<h2>Start</h2>${await startInhalt()}`;
     },
 
     async kunden(arg) {
@@ -343,7 +347,7 @@
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
   Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views);
-  Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
+  Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
   Dateien.init({ e, toast, render: () => render() });
