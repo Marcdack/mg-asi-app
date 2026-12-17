@@ -68,8 +68,8 @@ const GfBM = (() => {
     }).join('') : '';
     return `<h2>GfB aus myASI</h2>
       ${d ? `<p class="mut">Kundenliste vom ${e(new Date(d.abgerufen).toLocaleString('de-DE'))}${d.geaendert && d.geaendert !== d.abgerufen ? `, zuletzt ergänzt ${e(new Date(d.geaendert).toLocaleString('de-DE'))}` : ''}: ${d.anzahlGfb} GfB von ${d.anzahlKunden} Kunden${d.umfang === 'teil' ? ' (bisher nur einzelne Kunden gelesen)' : ''}.</p>
-        <div class="list card">${zeilen}</div>` : '<div class="hint">Noch kein Stand vorhanden. Bitte zuerst einmal das Lesezeichen ausführen und die Datei einlesen (unten).</div>'}
-      <div class="card d-only"><h3>Stand aus myASI holen (am PC)</h3>
+        <div class="list card">${zeilen}</div>` : '<div class="hint">Noch kein Stand vorhanden. Bitte am PC einmal das Lesezeichen „myASI-GfB“ ausführen und die Datei hier einlesen.</div>'}
+      <div class="d-only" style="flex-direction:column"><div class="card"><h3>Stand aus myASI holen (am PC)</h3>
         <ol>
           <li>myASI öffnen und anmelden: <a href="https://myasi.de/staff/dashboard" target="_blank" rel="noopener">myASI öffnen ↗</a></li>
           <li>In der Lesezeichenleiste auf <b>myASI-GfB</b> klicken und wählen: <b>1</b> = gerade geöffneter Kunde vollständig (ca. 1 Minute), <b>2</b> = alle Kunden nur Übersicht (ca. 2 Minuten), <b>3</b> = alle Kunden vollständig (ca. 1 Stunde, myASI beantwortet die Abfragen nur nacheinander; Seite offen lassen).</li>
@@ -80,7 +80,7 @@ const GfBM = (() => {
           <a class="btn pri" href="${e(href)}" draggable="true" onclick="event.preventDefault(); alert('Nicht hier klicken. Den Knopf in die Lesezeichenleiste ziehen und dort auf der myASI-Seite anklicken.');">myASI-GfB</a></p>
         <p class="mut">Das Lesezeichen liest nur (GfB, Gefährdungsfaktoren, Gefährdungen, Maßnahmen) und schreibt nichts nach myASI. Quelltext: <a href="js/myasi_gfb_lesen.js" target="_blank">myasi_gfb_lesen.js</a></p>
         <label class="btn pri">Datei einlesen<input type="file" accept="application/json,.json" data-act="gfbmDatei" hidden></label>
-      </div>
+      </div></div>
       <p><button class="btn" data-act="gfbmNeu">Stand aus Drive neu laden</button></p>`;
   }
 
@@ -112,7 +112,7 @@ const GfBM = (() => {
       <div class="card"><table class="kv"><tbody>${info.map(([a, b]) => `<tr><td>${e(a)}</td><td>${e(b)}</td></tr>`).join('')}</tbody></table></div>
       ${[...kats].map(([kat, fs]) => `<h3>${e(kat)}</h3>${fs.map(f => `<div class="card gfbf">
         <div class="row"><b class="grow">${e(f.nr)} ${e(f.name)}</b>${f.bewertet ? '' : '<span class="badge warn">nicht bewertet</span>'}</div>
-        ${f.gef.map(h => `<div class="gfbh"><div class="row"><span class="grow">${e(h.text)}</span>
+        ${f.gef.map(h => `<div class="gfbh"><div>${e(h.text)}</div><div class="row">
           <span class="mut">EW ${e(h.ew)} × ES ${e(h.es)}</span><span class="rpz ${farbe(h.rpz)}">${e(h.rpz ?? '')}</span>${h.hb ? '<span class="badge warn">Handlungsbedarf</span>' : ''}</div>
           ${h.m.length ? `<ul class="gfbm">${h.m.map(m => `<li><b>${e(m.k)}</b> ${e(m.t)}${m.erl ? ` <span class="badge ok">erledigt${m.am ? ' ' + api.datumDE(m.am) : ''}</span>` : ''}${m.plan ? ' <span class="badge">Maßnahmenplan</span>' : ''}</li>`).join('')}</ul>` : '<p class="mut">keine Maßnahme</p>'}</div>`).join('') || '<p class="mut">keine Gefährdung eingetragen</p>'}
       </div>`).join('')}`).join('') || '<p>Keine aktiven Gefährdungsfaktoren.</p>'}`;
@@ -175,5 +175,5 @@ const GfBM = (() => {
     api = a;
     document.addEventListener('change', ev => { if (ev.target.dataset.act === 'gfbmDatei' && ev.target.files[0]) datei(ev.target.files[0]).catch(err => api.toast(err.message, 7000)); });
   }
-  return { views, aktion, init, anzahl, _test: { setStand: s => { stand = s; geprueft = Date.now(); } } };
+  return { views, aktion, init, anzahl, _test: { setStand: s => { stand = s; geprueft = Date.now(); }, zusammenfuehren } };
 })();
