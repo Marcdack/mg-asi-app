@@ -282,7 +282,7 @@ const Pr = (() => {
         <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span></summary>
       <div class="row">${R_STAMM.filter(f => ['bereich', 'art'].includes(f.k)).map(f => `<div class="grow">${feld(f)}</div>`).join('')}</div>
       <details class="sec" ${a.id === offenSchild || (a.schild && a.schild.vorschlag) ? 'open' : ''}><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
-        <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}${schildHtml(a, fotos, dis)}</div></details>
+        <div class="row">${kamera(`a.${a.id}`, dis)}${dis ? '' : `<label class="btn prcam" title="Schildfoto aus der Galerie">Galerie<input type="file" accept="image/*" multiple hidden data-prfoto="a.${e(a.id)}"></label>`}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}${schildHtml(a, fotos, dis)}</div></details>
       ${R.map(g => `<h3 class="prg">${e(g.g)}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
       <h3 class="prg">Prüfplakette</h3>
       <div class="row"><label class="chk"><input type="checkbox" data-prf="a.${a.id}.plakette.an" ${a.plakette.an ? 'checked' : ''} ${dis}> Prüfplakette angebracht</label>
@@ -313,7 +313,7 @@ const Pr = (() => {
   // Auswahlliste für die Zuordnung freier Fotos
   function refOptionen(p, akt) {
     const o = [['', 'ohne Zuordnung']];
-    if (p.teil === 'regal') p.anlagen.forEach((a, i) => { o.push([`a.${a.id}`, `Anlage ${i + 1} allgemein`]); R_PUNKTE.forEach(pk => o.push([`a.${a.id}.p.${pp(pk.id)}`, `A${i + 1} ${pk.id} ${pk.q}`])); });
+    if (p.teil === 'regal') p.anlagen.forEach((a, i) => { o.push([`a.${a.id}`, `Anlage ${i + 1} allgemein / Schild`]); R_PUNKTE.forEach(pk => o.push([`a.${a.id}.p.${pp(pk.id)}`, `A${i + 1} ${pk.id} ${pk.q}`])); });
     else { L_ORG.forEach(pk => o.push([`o.${pp(pk.id)}`, `${pk.id} ${pk.q}`])); p.leitern.forEach((l, i) => { o.push([`l.${l.id}`, `Leiter ${l.nr || i + 1} allgemein`]); leiterZu(l).forEach(pk => o.push([`l.${l.id}.p.${pp(pk.id)}`, `Leiter ${l.nr || i + 1} ${pk.id} ${pk.q}`])); }); }
     return o.map(([v, t]) => `<option value="${e(v)}" ${v === (akt || '') ? 'selected' : ''}>${e(t.length > 70 ? t.slice(0, 69) + '…' : t)}</option>`).join('');
   }
