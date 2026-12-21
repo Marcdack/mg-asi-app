@@ -140,3 +140,24 @@ table.kv tr.mangel td{background:light-dark(#fff4e5,#33270f)}
 .bn-pad-knoepfe{display:flex;gap:8px;justify-content:flex-end}
 .bn-pad-knoepfe .btn{min-width:110px}
 img.bn-sig{max-width:100%;max-height:120px;border:1px solid var(--line);border-radius:6px;background:#fff;padding:4px}
+
+/* Regal- und Leiterprüfung */
+.prkr{font-size:13px;margin-bottom:6px}
+.prw{flex-wrap:wrap}
+.prw button{flex:1 1 auto;min-width:56px;min-height:42px;padding:4px 6px;font-size:14px}
+.prw.ampel button[data-v=gruen][aria-pressed=true]{background:#2e8b3e;color:#fff}
+.prw.ampel button[data-v=orange][aria-pressed=true]{background:#e89400;color:#1d1a00}
+.prw.ampel button[data-v=rot][aria-pressed=true]{background:#c62f22;color:#fff}
+.prw.lw button[data-v=mangel][aria-pressed=true],.prw button[data-v=mangel][aria-pressed=true]{background:#c62f22;color:#fff}
+.prbef{margin-top:8px;padding:8px;border-left:4px solid var(--amb);background:var(--pe2);border-radius:4px}
+.prbef label.f{margin-bottom:6px}
+.prnote{margin-top:6px;flex-wrap:nowrap}
+.prcam{min-height:44px;padding:6px 10px;flex:0 0 auto}
+.prthumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.prthumbs img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--pe2)}
+h3.prg{margin:16px 0 4px;font-size:15px;color:var(--pe)}
+details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-style-position:inside}
+.prfotoliste{display:flex;flex-direction:column;gap:8px}
+.prfz{display:flex;gap:8px;align-items:center}
+.prfz img{width:72px;height:72px;object-fit:cover;border-radius:6px;background:var(--pe2);flex:0 0 auto}
+.prfz select{min-height:40px;margin-top:4px}

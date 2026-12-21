@@ -16,9 +16,9 @@ const Desktop = (() => {
     { id: 'lei', name: 'Leistung', kurz: 'Gegen den Leistungskatalog prüfen.', c: '#1d7f45', plan: true },
     { id: 'unt', name: 'Unterweisung / PSA-Matrix', kurz: 'Unterlagen und PSA-Matrix.', c: '#566a6c', plan: true },
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', plan: true },
-    { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfprotokolle.', c: '#566a6c', plan: true }
+    { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' }
   ];
-  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' } };
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig' };
 
   let api;                 // Hilfsfunktionen aus app.js
