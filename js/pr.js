@@ -62,7 +62,7 @@ const Pr = (() => {
   const R_WERTE = [['io', 'i. O.'], ['gruen', 'grün'], ['orange', 'orange'], ['rot', 'rot'], ['nz', 'n. z.'], ['ng', 'n. g.']];
   const BEFUND = new Set(['gruen', 'orange', 'rot']);
   const FRIST = { gruen: 'bis zur nächsten Prüfung beobachten', orange: 'zeitnah, Vorschlag 4 Wochen', rot: 'sofort entladen und sperren' };
-  const CODES = [['i', 'instand setzen'], ['m', 'montieren/ergänzen'], ['e', 'ersetzen'], ['z', 'zentrisch einlagern'], ['s', 'entladen und sperren'], ['u', 'umlagern/Last reduzieren']];
+  const CODES = [['i', 'instand setzen'], ['m', 'montieren/ergänzen'], ['e', 'ersetzen'], ['z', 'zentrisch einlagern'], ['s', 'entladen und sperren'], ['u', 'umlagern/Last reduzieren'], ['o', 'organisieren'], ['io', 'i. O., keine Maßnahme erforderlich']];
   const PRUEFARTEN = ['Experteninspektion (wiederkehrend)', 'Prüfung nach Montage, vor erster Verwendung', 'Prüfung nach Änderung oder Schadensereignis'];
 
   // ---------- Leiter: Organisation (einmal je Termin) und Zustand je Leiter ----------
@@ -216,7 +216,7 @@ const Pr = (() => {
   // ---------- Ansichten ----------
   const segBtns = (pfad, liste, w, dis, klasse) => `<div class="seg prw ${klasse || ''}" role="group">${liste.map(([v, t]) =>
     `<button type="button" data-act="prw" data-pfad="${e(pfad)}" data-v="${v}" aria-pressed="${w === v}" ${dis}>${e(t)}</button>`).join('')}</div>`;
-  const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam" title="Foto zu diesem Punkt">Foto<input type="file" accept="image/*" capture="environment" hidden data-prfoto="${e(ref)}" data-kamera="1"></label>`;
+  const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam" title="Foto zu diesem Punkt aufnehmen">Foto<input type="file" accept="image/*" capture="environment" hidden data-prfoto="${e(ref)}" data-kamera="1"></label><label class="btn prcam" title="Foto(s) aus der Galerie zu diesem Punkt">Galerie<input type="file" accept="image/*" multiple hidden data-prfoto="${e(ref)}"></label>`;
   const daumen = (fotos, ref) => { const f = fotos.filter(x => (x.ref || '') === ref); return f.length ? `<div class="prthumbs">${f.map(x => `<img data-prthumb="${e(x.id)}" alt="Foto ${x.nr}" title="Foto ${x.nr}">`).join('')}</div>` : ''; };
 
   function regalPunkt(p, a, pk, fotos, dis) {
@@ -282,7 +282,7 @@ const Pr = (() => {
         <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span></summary>
       <div class="row">${R_STAMM.filter(f => ['bereich', 'art'].includes(f.k)).map(f => `<div class="grow">${feld(f)}</div>`).join('')}</div>
       <details class="sec" ${a.id === offenSchild || (a.schild && a.schild.vorschlag) ? 'open' : ''}><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
-        <div class="row">${kamera(`a.${a.id}`, dis)}${dis ? '' : `<label class="btn prcam" title="Schildfoto aus der Galerie">Galerie<input type="file" accept="image/*" multiple hidden data-prfoto="a.${e(a.id)}"></label>`}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}${schildHtml(a, fotos, dis)}</div></details>
+        <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}${schildHtml(a, fotos, dis)}</div></details>
       ${R.map(g => `<h3 class="prg">${e(g.g)}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
       <h3 class="prg">Prüfplakette</h3>
       <div class="row"><label class="chk"><input type="checkbox" data-prf="a.${a.id}.plakette.an" ${a.plakette.an ? 'checked' : ''} ${dis}> Prüfplakette angebracht</label>
@@ -368,11 +368,12 @@ const Pr = (() => {
         </div>
         <div class="card"><h3>Bemerkungen des Prüfers</h3><textarea data-prf="bemerkung" rows="4" ${dis}>${e(p.bemerkung || '')}</textarea></div>
         <div class="card"><h3>Abschluss</h3>
-          ${p.status === 'erfassung' ? `<p><button type="button" class="btn ye" data-act="prAbschluss">Prüfung abschließen</button></p>
-            <p class="mut">Danach ist die Erfassung gesperrt. Beim Abgleich entstehen Fotos, Erfassungsdatei und Prüfprotokoll (Word und PDF, ENTWURF) in ${e(ORDNER)}.</p>` : ''}
+          ${p.status === 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}"></label>
+            <p><button type="button" class="btn ye" data-act="prAbschluss">Unterschreiben lassen und abschließen</button></p>
+            <p class="mut">Zuerst unterschreibt der Auftraggeber (oder du schließt bewusst ohne Unterschrift ab). Erst danach ist die Erfassung gesperrt und der Abgleich überträgt Fotos, Erfassungsdatei und Prüfprotokoll (Word und PDF, ENTWURF) nach ${e(ORDNER)}. Bis dahin kannst du jederzeit weitere Angaben und Fotos aus der Galerie ergänzen.</p>` : ''}
           ${p.status !== 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}" ${p.status === 'synchronisiert' && p.sig ? 'disabled' : ''}></label>
             ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">`
-              : `<p><button type="button" class="btn" data-act="prUnterschrift">Vom Auftraggeber unterschreiben lassen (optional)</button></p>`}
+              : `<p><button type="button" class="btn" data-act="prUnterschrift">Nachträglich vom Auftraggeber unterschreiben lassen</button></p>`}
             <p><button type="button" class="btn" data-act="prOeffnen">Wieder öffnen und bearbeiten</button></p>` : ''}
           ${p.ablage ? `<p>Ablage: ${e(p.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(p.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>
             ${p.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(p.docxId)}/view" target="_blank" rel="noopener">Protokoll (Word)</a>${p.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(p.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}
@@ -543,7 +544,16 @@ const Pr = (() => {
         }
         if (p.beginn && new Date(ende) <= new Date(p.beginn)) { api.toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return true; }
         if (warn.length && !confirm('Hinweise:\n- ' + warn.join('\n- ') + '\n\nTrotzdem abschließen?')) return true;
-        await aendern(id, x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
+        // Erst die Unterschrift des Auftraggebers, dann abschließen: so startet kein Abgleich mit unvollständigem Protokoll
+        let png = p.sig || null;
+        if (!png) {
+          const k = await DB.get('kunden', p.kundeId) || {};
+          Busy.aus();
+          png = await Bn.pad(`<b>${e(TEIL[p.teil])}</b> · ${e(k.name || '')} · ${api.datumDE(p.datum)}<br><span>Kenntnisnahme des Prüfergebnisses durch den Auftraggeber</span>`,
+            `Unterschrift (Auftraggeber)${p.kundeName ? ': ' + e(p.kundeName) : ''}`);
+          if (!png && !confirm('Ohne Unterschrift des Auftraggebers abschließen?\n\nAbbrechen: Prüfung bleibt offen, Unterschrift später.')) return true;
+        }
+        await aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
         api.toast('Abgeschlossen. Wird beim nächsten Abgleich übertragen.', 5000);
         if (navigator.onLine && Drive.angemeldet) api.sync(); else api.render();
         return true;
@@ -639,6 +649,24 @@ const Pr = (() => {
     };
     const masse = async b => { const m = await createImageBitmap(b); const r = { w: m.width, h: m.height }; if (m.close) m.close(); return r; };
     const fotoNr = new Map(fotos.map(f => [f.id, f.nr]));
+    // Fotos einmal verkleinern; im Protokoll stehen sie direkt unter dem Prüfpunkt, zu dem sie gehören
+    const vorb = new Map();
+    if (mitFotos) for (const f of fotos) { const kl = await api.verkleinern(f.blob, 1200, 0.8); vorb.set(f.id, { kl, mm: await masse(kl) }); }
+    const genutzt = new Set();
+    // Zeile mit allen Fotos zu einer Zuordnung (bis 3 nebeneinander, je ca. 5,3 x 4 cm), über die ganze Tabellenbreite
+    const fotoZeile = (pruef, span) => {
+      const fs = fotos.filter(f => vorb.has(f.id) && pruef(f.ref || ''));
+      if (!fs.length) return [];
+      fs.forEach(f => genutzt.add(f.id));
+      const breit = fs.length === 1 ? 6.0 : 5.3, hoch = fs.length === 1 ? 4.5 : 4.0;
+      const reihen = [];
+      for (let i = 0; i < fs.length; i += 3) {
+        const teil = fs.slice(i, i + 3);
+        reihen.push([{ span, xml: par(teil.map(f => { const v = vorb.get(f.id); return bild(v.kl, v.mm.w, v.mm.h, breit * 360000, hoch * 360000, `Foto ${f.nr}`); }).join('<w:r><w:t xml:space="preserve">  </w:t></w:r>'), { after: 0, jc: 'center' }) +
+          par(run(teil.map(f => `Foto ${f.nr}`).join('  ·  '), { sz: 16, c: '566A6C' }), { after: 0, jc: 'center' }) }]);
+      }
+      return reihen;
+    };
     const fotosZu = ref => fotos.filter(f => (f.ref || '') === ref).map(f => fotoNr.get(f.id)).join(', ');
     const adr = [k.anschrift, [k.plz, k.ort && !(k.anschrift || '').includes(k.ort) ? k.ort : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     const B = [];
@@ -668,43 +696,48 @@ const Pr = (() => {
         m.map((r, j) => [String(j + 1), `A${r.i + 1}${r.v.ort ? ', ' + r.v.ort : ''}`, `${r.pk.id} ${r.pk.q}${r.v.bauteil ? '\n' + r.v.bauteil : ''}`, r.v.n || '',
           { t: wertTxt(R_WERTE, r.v.w), fill: FARBE[r.v.w], b: 1 }, `${r.v.code ? r.v.code + ': ' + wertTxt(CODES, r.v.code) : ''}${r.v.frist ? '\n' + r.v.frist : ''}`, fotosZu(`a.${r.a.id}.p.${pp(r.pk.id)}`)]))
         : txt('Zum Zeitpunkt der Prüfung wurden keine Schäden festgestellt.'));
-      B.push(txt('Maßnahmen-Code: i instand setzen, m montieren/ergänzen, e ersetzen, z zentrisch einlagern, s entladen und sperren, u umlagern/Last reduzieren. Spalten „verantwortlich“ und „erledigt am“ führt der Betreiber.', { sz: 18, before: 60 }));
+      B.push(txt('Maßnahmen-Code: i instand setzen, m montieren/ergänzen, e ersetzen, z zentrisch einlagern, s entladen und sperren, u umlagern/Last reduzieren, o organisieren, io in Ordnung (keine Maßnahme). Spalten „verantwortlich“ und „erledigt am“ führt der Betreiber.', { sz: 18, before: 60 }));
       // Je Anlage: Stammdaten und Prüfliste
       p.anlagen.forEach((a, i) => {
         B.push(titel(`Anlage ${i + 1}${a.stamm.bereich ? ': ' + a.stamm.bereich : ''}`, { brk: 1, before: 0 }));
         B.push(kv(R_STAMM.map(f => [f.t, (a.stamm[f.k] || '') + (a.stamm[f.k] && (a.stammQuelle || {})[f.k] === 'schild' ? ' (lt. Schildfoto)' : '')]).concat([['Prüfplakette', a.plakette.an ? 'angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'nicht angebracht']])));
+        const schild = fotoZeile(r => r === `a.${a.id}`, 1);
+        if (schild.length) { B.push(par(run('Fotos Anlage / Belastungsschild', { b: 1, sz: 18 }), { before: 80, after: 40 })); B.push(tabelle([9638], null, schild)); }
         B.push(par('', { after: 80 }));
         B.push(tabelle([550, 3300, 1000, 3688, 1100], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Ort, Befund / Bemerkung', 'Foto'],
           R.flatMap(g => [[{ t: g.g, b: 1, fill: 'EEF3F3', span: 5 }],
-            ...g.p.map(pk => { const v = a.punkte[pk.id] || {}; return [pk.id, `${pk.q}\n(${pk.gr})`, { t: wertTxt(R_WERTE, v.w) || 'offen', fill: FARBE[v.w] || '' },
-              [v.ort, v.bauteil, v.n].filter(Boolean).join('; '), fotosZu(`a.${a.id}.p.${pp(pk.id)}`)]; })])));
+            ...g.p.flatMap(pk => { const v = a.punkte[pk.id] || {}, ref = `a.${a.id}.p.${pp(pk.id)}`; return [[pk.id, `${pk.q}\n(${pk.gr})`, { t: wertTxt(R_WERTE, v.w) || 'offen', fill: FARBE[v.w] || '' },
+              [v.ort, v.bauteil, v.n, v.code ? 'Maßnahme ' + v.code + ': ' + wertTxt(CODES, v.code) : ''].filter(Boolean).join('; '), fotosZu(ref)], ...fotoZeile(r => r === ref, 5)]; })])));
       });
     } else {
       const s = leiterStand(p);
       B.push(titel('Ergebnis der Prüfung'));
       B.push(txt(`${p.leitern.length} Leiter(n) und Tritt(e) geprüft: ${s.io} ohne Mangel, ${s.mangel} mit Mangel (instand setzen), ${s.aus} ausgesondert${s.offen ? ', ' + s.offen + ' ohne Ergebnis' : ''}.`));
       B.push(tabelle([800, 1700, 1200, 1900, 1800, 1100, 1138], ['Nr.', 'Art', 'Werkstoff', 'Standort', 'Ergebnis', 'Plakette bis', 'Foto'],
-        p.leitern.map((l, i) => [l.nr || String(i + 1), wertTxt(L_ARTEN, l.art), l.werkstoff, l.standort, { t: wertTxt(L_ERG, l.erg) || 'offen', fill: FARBE[l.erg] || '' },
-          l.erg === 'aus' ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')])));
+        p.leitern.flatMap((l, i) => [[l.nr || String(i + 1), wertTxt(L_ARTEN, l.art), l.werkstoff, l.standort, { t: wertTxt(L_ERG, l.erg) || 'offen', fill: FARBE[l.erg] || '' },
+          l.erg === 'aus' ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')], ...fotoZeile(r => r === `l.${l.id}`, 7)])));
       const m = [];
-      p.leitern.forEach((l, i) => { leiterZu(l).forEach(pk => { const v = l.punkte[pk.id] || {}; if (v.w === 'mangel') m.push([l.nr || String(i + 1), `${pk.id} ${pk.q}`, v.n || '', wertTxt(L_ERG, l.erg), fotosZu(`l.${l.id}.p.${pp(pk.id)}`)]); });
-        if (l.n) m.push([l.nr || String(i + 1), 'Bemerkung', l.n, wertTxt(L_ERG, l.erg), fotosZu(`l.${l.id}`)]); });
-      B.push(titel('Mängel je Leiter'));
+      p.leitern.forEach((l, i) => { leiterZu(l).forEach(pk => { const v = l.punkte[pk.id] || {}, ref = `l.${l.id}.p.${pp(pk.id)}`, mitFoto = fotos.some(f => f.ref === ref);
+          if (v.w === 'mangel' || mitFoto) { m.push([l.nr || String(i + 1), `${pk.id} ${pk.q}`, v.n || (v.w === 'mangel' ? '' : wertTxt(L_WERTE, v.w) || ''), v.w === 'mangel' ? wertTxt(L_ERG, l.erg) : '', fotosZu(ref)]); m.push(...fotoZeile(r => r === ref, 5)); } });
+        if (l.n) m.push([l.nr || String(i + 1), 'Bemerkung', l.n, wertTxt(L_ERG, l.erg), '']); });
+      B.push(titel('Mängel und Fotos je Leiter'));
       B.push(m.length ? tabelle([800, 3300, 2700, 1800, 1038], ['Leiter', 'Prüfpunkt', 'Befund / Bemerkung', 'Maßnahme', 'Foto'], m) : txt('Keine Mängel festgestellt.'));
       B.push(titel('Organisation'));
       B.push(tabelle([650, 4850, 1100, 2238, 800], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung', 'Foto'],
-        L_ORG.map(pk => { const v = p.org[pk.id] || {}; return [pk.id, pk.q, { t: wertTxt(O_WERTE, v.w) || 'offen', fill: v.w === 'mangel' ? FARBE.mangel : '' }, v.n || '', fotosZu(`o.${pp(pk.id)}`)]; })));
+        L_ORG.flatMap(pk => { const v = p.org[pk.id] || {}, ref = `o.${pp(pk.id)}`; return [[pk.id, pk.q, { t: wertTxt(O_WERTE, v.w) || 'offen', fill: v.w === 'mangel' ? FARBE.mangel : '' }, v.n || '', fotosZu(ref)], ...fotoZeile(r => r === ref, 5)]; })));
     }
     if ((p.bemerkung || '').trim()) { B.push(titel('Bemerkungen des Prüfers')); String(p.bemerkung).split('\n').forEach(l => B.push(txt(l))); }
 
-    // Fotodokumentation: zwei Fotos je Zeile
-    if (mitFotos && fotos.length) {
-      B.push(titel('Fotodokumentation', { brk: 1, before: 0 }));
+    // Nur Fotos, die noch keinem Prüfpunkt zugeordnet sind, stehen gesammelt am Ende (Claude ordnet sie in der Endfassung zu)
+    const rest = fotos.filter(f => !genutzt.has(f.id));
+    if (mitFotos && rest.length) {
+      B.push(titel('Fotos ohne Zuordnung', { before: 200 }));
+      B.push(txt('Diese Fotos sind noch keinem Prüfpunkt zugeordnet. In der Endfassung stehen sie beim passenden Prüfpunkt.', { sz: 18, i: 1 }));
       const zellen = [];
-      for (const f of fotos) {
-        const kl = await api.verkleinern(f.blob, 1400, 0.8), mm = await masse(kl);
+      for (const f of rest) {
+        const kl = vorb.get(f.id).kl, mm = vorb.get(f.id).mm;
         const v = refWert(p, f.ref);
-        zellen.push({ xml: par(bild(kl, mm.w, mm.h, 8.1 * 360000, 6.6 * 360000, `Foto ${f.nr}`), { after: 40, jc: 'center' }) +
+        zellen.push({ xml: par(bild(kl, mm.w, mm.h, 7.0 * 360000, 5.2 * 360000, `Foto ${f.nr}`), { after: 40, jc: 'center' }) +
           par(run(`Foto ${f.nr}: `, { b: 1, sz: 18 }) + run(refText(p, f.ref) + (v ? '. ' + v : ''), { sz: 18 }), { after: 0 }) });
       }
       const reihen = [];
@@ -712,7 +745,7 @@ const Pr = (() => {
       B.push(tabelle([4819, 4819], null, reihen));
     }
     // Hinweise, Grundlagen, Unterschriften
-    B.push(titel('Grundsätzliche Hinweise', { brk: !(mitFotos && fotos.length) ? 0 : 0 }));
+    B.push(titel('Grundsätzliche Hinweise'));
     B.push(txt(HINWEISE[p.teil]));
     B.push(titel('Rechtsgrundlagen und Regelwerke'));
     GRUNDLAGEN[p.teil].forEach(g => B.push(txt('• ' + g, { after: 20 })));
@@ -806,7 +839,7 @@ const Pr = (() => {
         const jetzt = new Date().toISOString();
         const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
           pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId },
-          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf.`,
+          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.`,
           regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };
         const auf = await Drive.ensureFolder('auftraege', appDir);
