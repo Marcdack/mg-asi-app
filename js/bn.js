@@ -172,7 +172,8 @@ const Bn = (() => {
           ${n.sig ? `<p>Kunde: unterschrieben ${n.sigAm ? 'am ' + new Date(n.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-bnsig="${e(n.id)}" alt="Unterschrift des Kunden">` : ''}
           ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="bnUnterschrift" data-id="${e(n.id)}">Vom Kunden unterschreiben lassen</button></p>
             <p class="mut">Nach der Unterschrift ist der Inhalt gesperrt. Änderungen danach nur mit neuer Unterschrift.</p>`
-            : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>`}
+            : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>
+              ${n.status === 'synchronisiert' ? `<p><button type="button" class="btn" data-act="bnNeu" data-id="${e(n.id)}">Word und PDF neu erzeugen (gleicher Inhalt, aktuelle Vorlage)</button></p>` : ''}`}
         </div>
         ${n.ablage ? `<div class="card"><p>Ablage: ${e(n.ablage.pfad)}</p>${n.driveId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a>${n.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF in Drive</a>` : ''}</p>` : ''}
           ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="bnPdf" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}</div>` : ''}
@@ -352,6 +353,10 @@ const Bn = (() => {
     }
     const vorbild = kids(p, 'r')[0];
     kids(p, 'r').forEach(r => r.remove());
+    kids(p, 'pPr').forEach(pp => kids(pp, 'tabs').forEach(t => t.remove()));
+    // weitere Schreiblinien-Absätze in derselben Zelle entfernen (Vorlage ab 0.6.16)
+    let tc = p.parentNode; while (tc && tc.localName !== 'tc') tc = tc.parentNode;
+    if (tc) kids(tc, 'p').forEach(x => { if (x !== p && ![...x.getElementsByTagNameNS(W, 't')].some(t => t.textContent.trim())) x.remove(); });
     const end = [...p.childNodes].find(c => c.nodeType === 1 && c.localName === 'bookmarkEnd');
     z.forEach((zeile, i) => {
       if (i) { const br = doc.createElementNS(W, 'w:r'); br.appendChild(doc.createElementNS(W, 'w:br')); p.insertBefore(br, end || null); }
@@ -397,7 +402,9 @@ const Bn = (() => {
     const di = get('word/document.xml'), ri = get('word/_rels/document.xml.rels'), ci = get('[Content_Types].xml');
     if (!di || !ri || !ci) throw new Error('Vorlage ist keine vollständige Word-Datei.');
     const doc = parse(di.data), rels = parse(ri.data), ct = parse(ci.data);
-    FELDER.forEach(x => textEin(doc, x.bm, (n.f[x.k] || '').trim()));
+    const tn = teilnehmerTeilen((n.f.teilnehmer || '').trim(), !!marke(doc, 'F_TEILNEHMER2'));
+    FELDER.forEach(x => textEin(doc, x.bm, x.k === 'teilnehmer' ? tn[0] : (n.f[x.k] || '').trim()));
+    if (tn[1]) textEin(doc, 'F_TEILNEHMER2', tn[1]);
     textEin(doc, 'F_DATUM', api.datumDE(n.datum));
     textEin(doc, 'F_BEGINN', n.beginn ? n.beginn + ' Uhr' : '');
     for (const k of ['uw_frei', 'frei1', 'frei2']) bereichErsetzen(doc, 'F_' + k.toUpperCase(), n.cb[k] ? (n.frei[k] || '').trim() : '');
@@ -422,6 +429,13 @@ const Bn = (() => {
     }
     di.data = ser(doc); ri.data = ser(rels); ci.data = ser(ct);
     return Zip.schreiben(ein);
+  }
+  // Teilnehmer im Kopf: passt eine Zeile nicht (ca. 44 Zeichen), Rest in die Zeile darunter (hinter die Mail-Zeile)
+  function teilnehmerTeilen(t, zweiteZeile) {
+    if (!zweiteZeile || t.length <= 44) return [t, ''];
+    let i = Math.max(t.lastIndexOf(', ', 44), t.lastIndexOf(' ', 44));
+    if (i < 15) i = 44;
+    return [t.slice(0, i).replace(/,\s*$/, ''), t.slice(i).replace(/^[,\s]+/, '')];
   }
   const dateiname = n => `Betreuungsnachweis_${n.datum}_${(n.beginn || '0000').replace(':', '')}.docx`;
 
@@ -548,6 +562,12 @@ const Bn = (() => {
         const pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, n.ablage.ordnerId, n.pdfId || undefined);
         await aendern(n.id, x => { x.pdfId = pdfId; x.pdfFehler = null; });
         api.toast('PDF in Drive gespeichert.'); api.render(); return true;
+      }
+      case 'bnNeu': {   // Inhalt und Unterschrift bleiben, nur die Dateien werden mit der aktuellen Vorlage ersetzt
+        await aendern(t.dataset.id, x => { if (x.status === 'synchronisiert') x.status = 'unterschrieben'; });
+        api.toast('Wird beim nächsten Abgleich mit der aktuellen Vorlage neu erzeugt.');
+        if (navigator.onLine) api.sync(); else api.render();
+        return true;
       }
       case 'bnLoeschen': {
         const n = await DB.get('nachweise', t.dataset.id);
