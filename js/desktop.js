@@ -247,6 +247,10 @@ const Desktop = (() => {
       : (beantwortet.filter(s => s.punkte.length).map(s => `<div class="card"><h3>${e(s.abschnitt)}</h3><table class="kv"><tbody>
         ${s.punkte.map(p => `<tr><td>${e(p.frage)}</td><td>${p.typ === 'datum' && p.antwort ? datumDE(p.antwort) : e(p.antwort)}${p.notiz ? `<div class="mut">${e(p.notiz)}</div>` : ''}</td></tr>`).join('')}
       </tbody></table></div>`).join('') || '<p class="mut">Keine Angaben.</p>')}
+      ${(j.checklisten || []).length ? `<h3>Checklisten aus myASI (${j.checklisten.length})</h3>${j.checklisten.map(c => `<div class="card"><h3>${e(c.name)} <span class="mut">${e(c.art)} · ${c.beantwortet}/${c.fragenGesamt} beantwortet · ${c.fragen.filter(f => f.mangel).length} Mängel</span>
+        ${c.docxId ? ` <a href="https://drive.google.com/file/d/${e(c.docxId)}/view" target="_blank" rel="noopener">Word ↗</a>` : ''}</h3>
+        <table class="kv"><tbody>${c.fragen.map(f => `<tr class="${f.mangel ? 'mangel' : ''}"><td>${f.nr ? e(f.nr) + ' ' : ''}${e(f.frage)}${f.abschnitt ? `<div class="mut">${e(f.abschnitt)}</div>` : ''}</td>
+          <td>${f.mangel ? '<span class="badge warn">Mangel</span> ' : ''}${e([f.antwort, ...f.optionen, f.angabe].filter(Boolean).join(' · '))}${f.bemerkung ? `<div class="mut">${e(f.bemerkung)}</div>` : ''}${f.fotos.length ? `<div class="mut">Foto ${e(f.fotos.join(', '))}</div>` : ''}${f.mangel && f.massnahmeVorlage ? `<div class="mut">Maßnahme laut Vorlage: ${e(f.massnahmeVorlage)}</div>` : ''}</td></tr>`).join('') || '<tr><td class="mut">keine Angaben</td></tr>'}</tbody></table></div>`).join('')}` : ''}
       ${(j.sdb || []).length ? `<h3>Sicherheitsdatenblätter</h3><div class="card">${j.sdb.map(s => `<div>${e(s.produkt || s.datei)}</div>`).join('')}</div>` : ''}
       <div id="lightbox" hidden><button type="button" class="btn" data-act="lbZu">Schließen</button><img alt=""></div>`;
   }

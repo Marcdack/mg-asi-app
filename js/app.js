@@ -321,6 +321,7 @@
         <h3>Gesprächs-Checkliste</h3>
         ${b.status === 'synchronisiert' ? `<p class="mut">${b.ckGeaendert ? '<span class="badge warn">geändert</span> Wird beim nächsten Abgleich in Drive und in der Word-Datei aktualisiert.' : 'Nachträglich änderbar. Änderungen gehen beim nächsten Abgleich nach Drive, die Word-Datei wird neu erzeugt.'}</p>` : ''}
         ${ck}
+        ${await Ckl.besuchBlock(b, k, zu)}
         ${ablageHtml(b.ablage)}
 
         <h3>Fotos (${fotos.length}, ausgewählt ${fotos.filter(f => f.auswahl).length})</h3>
@@ -385,6 +386,7 @@
           <button type="button" class="btn" data-act="kundeWieder" data-key="${e(x.key)}">Wiederherstellen</button>
           <button type="button" class="btn del" data-act="kundeVerbergen" data-key="${e(x.key)}" data-name="${e(x.name)}">Aus Liste entfernen</button></div>`).join('')}</div>
           <p class="mut">Wiederhergestellte Kunden erscheinen nach dem nächsten Abgleich unter Kunden > „entfernte anzeigen“. „Aus Liste entfernen“ nimmt den Eintrag aus dieser Liste, der Kunde bleibt aber gelöscht und kommt beim Abgleich nicht wieder.</p></details>` : ''; })()}
+        ${await Ckl.einstellungenHtml()}
         <p><button class="btn" data-act="updateSuchen">Nach Update suchen</button></p>
         ${await diagnose()}
         <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}. Letzter Abgleich: ${(await DB.setting('letzterAbgleich')) ? new Date(await DB.setting('letzterAbgleich')).toLocaleString('de-DE') : 'noch keiner'}</p>`;
@@ -407,12 +409,13 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
   Dateien.init({ e, toast, render: () => render() });
   GfB.init({ e, toast, datumDE, render: () => render() });
+  Ckl.init({ e, toast, datumDE, render: () => render() });
   GfBM.init({ e, toast, datumDE, render: () => render() });
   IndImport.init({ e, toast, render: () => render(), sync: () => sync(), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
 
@@ -458,7 +461,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const n = location.hash.slice(1).split('/')[0];
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
   backZeigen();
@@ -609,6 +612,7 @@
           if (await MyASI.aktion(t.dataset.act, t)) return;
           if (await Dateien.aktion(t.dataset.act, t)) return;
           if (await GfB.aktion(t)) return;
+          if (await Ckl.aktion(t)) return;
           if (await GfBM.aktion(t)) return;
           if (await IndImport.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
@@ -659,7 +663,9 @@
           const blob = await verkleinern(file, CONFIG.foto.maxKante, CONFIG.foto.qualitaet);
           const thumb = await verkleinern(blob, 320, 0.7);
           const b = await besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; });
-          await DB.put('dateien', { id: DB.id('f'), besuchId: b.id, art: 'foto', nr: b.fotoNr, bereich: b.aktBereich || 'Allgemein',
+          const fotoId = DB.id('f');
+          if (t.dataset.cklref) await Ckl.fotoVerknuepfen(b.id, t.dataset.cklref, fotoId);
+          await DB.put('dateien', { id: fotoId, besuchId: b.id, art: 'foto', nr: b.fotoNr, bereich: b.aktBereich || 'Allgemein',
             aufgenommen: zeit, blob, thumb, mime: 'image/jpeg', auswahl: true, driveId: null });
           // Kopie des Originals ins Gerät (Download-Ordner), nur bei Aufnahme mit der App-Kamera; Galerie-Fotos sind schon im Gerät
           if (t.dataset.kamera && (await DB.setting('fotoKopie')) !== false) {
@@ -892,6 +898,8 @@
         if (warNeu && ans && (ans.ausgeblendet.kunden || []).includes(kSchl(k))) await Desktop.ausblenden(kSchl(k), false, 'kunden');
       }
 
+      // Checklisten-Katalog aktualisieren, falls in Drive neuer (nur wenn geändert)
+      try { Busy.text('Abgleich: Checklisten-Katalog prüfen …'); await Ckl.katalog(true); } catch (err) { console.warn('Katalog', err); }
       // 2. Abgeschlossene Besuche übertragen
       const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen' || (b.status === 'synchronisiert' && b.ckGeaendert));
       let bNr = 0;
@@ -926,6 +934,9 @@
             await DB.put('dateien', s); n++;
           }
         }
+        // Checklisten aus myASI: Original-Word befüllen (040 bzw. 050)
+        const fotoNamen = Object.fromEntries(fotos.filter(f => f.dateiname).map(f => [f.id, f.dateiname]));
+        const checklisten = await Ckl.abgleich(b, k, kid, begDir, fotoNamen);
         // Begehungsdatei (JSON) für Desktop und Claude
         const daten = {
           format: 'mg-asi-begehung/1', app: CONFIG.appVersion, checklisteVersion: CHECKLISTE.version,
@@ -934,6 +945,7 @@
           bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
           fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId })),
           sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
+          checklisten,
           status: 'erfasst', uebertragen: new Date().toISOString()
         };
         // Checkliste zusätzlich als Word-Datei neben der Begehungsdatei

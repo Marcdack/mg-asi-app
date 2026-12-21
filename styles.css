@@ -118,3 +118,15 @@ tr.ausgebl td{opacity:.5}
 @keyframes busyLauf{from{background-position:-40% 0}to{background-position:140% 0}}
 @keyframes busyDreh{to{transform:rotate(360deg)}}
 body.beschaeftigt{cursor:progress}
+/* Checklisten aus myASI in der Begehung */
+.ckl-abs{margin:14px 0 4px;font-weight:600;color:var(--pe)}
+.ckl-q{border-top:1px solid var(--line);padding:8px 0}
+.ckl-q .q{margin-bottom:6px}
+.ckl-q.mangel{background:light-dark(#fff4e5,#33270f);border-left:4px solid var(--amb);padding-left:8px}
+.ckl-opt{margin:4px 0}
+.ckl-zus{margin-top:6px;gap:6px;flex-wrap:nowrap}
+.ckl-zus input{min-width:0}
+.ckl-zus .btn{white-space:nowrap}
+.ckl-zus .btn[aria-pressed=true]{background:var(--amb);color:#fff;border-color:var(--amb)}
+.ckl-wahl{padding:6px 0;border-bottom:1px solid var(--line)}
+table.kv tr.mangel td{background:light-dark(#fff4e5,#33270f)}
