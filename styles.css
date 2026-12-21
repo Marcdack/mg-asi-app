@@ -26,7 +26,7 @@ main{max-width:860px;margin:0 auto;padding:14px 14px 96px;outline:none}
 .tile small{font-weight:400;color:var(--mut)}
 label.f{display:block;margin:0 0 10px}
 label.f span{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}
-input[type=text],input[type=number],input[type=date],input[type=time],input[type=search],select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=text],input[type=tel],input[type=email],input[type=number],input[type=date],input[type=time],input[type=search],select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 textarea{min-height:70px}
 .list a,.list button.item{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:12px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-decoration:none}
 .badge{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--pe2);color:var(--pe);white-space:nowrap}
@@ -130,3 +130,13 @@ body.beschaeftigt{cursor:progress}
 .ckl-zus .btn[aria-pressed=true]{background:var(--amb);color:#fff;border-color:var(--amb)}
 .ckl-wahl{padding:6px 0;border-bottom:1px solid var(--line)}
 table.kv tr.mangel td{background:light-dark(#fff4e5,#33270f)}
+
+/* Betreuungsnachweis: Unterschriftenfeld im Vollbild */
+.bn-pad{position:fixed;inset:0;z-index:1000;background:#fff;display:flex;flex-direction:column;padding:10px;gap:8px;color:#111}
+.bn-pad-kopf{font-size:14px;line-height:1.35}
+.bn-pad-kopf span{color:#555}
+.bn-pad canvas{flex:1;min-height:140px;width:100%;border:1px dashed #999;border-radius:8px;touch-action:none;background:#fff}
+.bn-pad-linie{border-top:2px solid #333;font-size:13px;padding-top:4px;margin:0 8%}
+.bn-pad-knoepfe{display:flex;gap:8px;justify-content:flex-end}
+.bn-pad-knoepfe .btn{min-width:110px}
+img.bn-sig{max-width:100%;max-height:120px;border:1px solid var(--line);border-radius:6px;background:#fff;padding:4px}

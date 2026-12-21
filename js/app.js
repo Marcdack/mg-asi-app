@@ -260,6 +260,7 @@
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
         ${await gfbAbschnitt(k)}
+        ${await Bn.kundenBlock(k)}
         <h3>Begehungen</h3>
         <div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
     },
@@ -317,6 +318,7 @@
             <select data-feld="anlass" ${zu ? 'disabled' : ''}>${['', 'Erstbegehung', 'Wiederholungsbegehung', 'Nachbegehung', 'Sonstiges'].map(o => `<option ${b.anlass === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
           <label class="f"><span>Teilnehmer</span><input type="text" data-feld="teilnehmer" value="${e(b.teilnehmer || '')}" ${zu ? 'disabled' : ''}></label>
         </div>
+        ${await Bn.besuchHinweis(b, k)}
 
         <h3>Gesprächs-Checkliste</h3>
         ${b.status === 'synchronisiert' ? `<p class="mut">${b.ckGeaendert ? '<span class="badge warn">geändert</span> Wird beim nächsten Abgleich in Drive und in der Word-Datei aktualisiert.' : 'Nachträglich änderbar. Änderungen gehen beim nächsten Abgleich nach Drive, die Word-Datei wird neu erzeugt.'}</p>` : ''}
@@ -409,7 +411,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
@@ -418,6 +420,7 @@
   Ckl.init({ e, toast, datumDE, render: () => render() });
   GfBM.init({ e, toast, datumDE, render: () => render() });
   IndImport.init({ e, toast, render: () => render(), sync: () => sync(), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
+  Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: () => sync(), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -449,6 +452,7 @@
     }
     if (y) window.scrollTo(0, y);
     Desktop.nachRender();
+    Bn.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
   const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
@@ -461,7 +465,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const n = location.hash.slice(1).split('/')[0];
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
   backZeigen();
@@ -594,6 +598,7 @@
             ende = jetzt.toISOString();
           }
           if (b.beginn && new Date(ende) <= new Date(b.beginn)) { toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return; }
+          if (await Bn.fehlt(await DB.get('kunden', b.kundeId)) && !confirm('Erstbesuch: Für diesen Kunden liegt noch kein unterschriebener Betreuungsnachweis vor (Pflicht).\n\nTrotzdem abschließen?\n\nAbbrechen: zurück, Nachweis über „Betreuungsnachweis ausfüllen“.')) return;
           await besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
           toast('Abgeschlossen. Wird beim nächsten Abgleich übertragen.');
           if (navigator.onLine && Drive.angemeldet) sync();
@@ -615,6 +620,7 @@
           if (await Ckl.aktion(t)) return;
           if (await GfBM.aktion(t)) return;
           if (await IndImport.aktion(t)) return;
+          if (await Bn.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
             if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
             await Drive.signIn(true);
@@ -965,6 +971,8 @@
         b.status = 'synchronisiert'; b.syncAm = new Date().toISOString(); b.ckGeaendert = false;
         await DB.put('besuche', b); n++;
       }
+      // 2a. Betreuungsnachweise (Word in 020_Betreuungsnachweise) und gemeinsame Übersicht in _app
+      n += await Bn.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
       Busy.text('Abgleich: Stand der anderen Geräte holen …');
       // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
       await Desktop.begehungenLaden(true);
