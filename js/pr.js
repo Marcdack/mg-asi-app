@@ -127,6 +127,14 @@ const Pr = (() => {
 
   // ---------- Daten ----------
   function neueAnlage(datum) { return { id: DB.id('an'), stamm: {}, punkte: {}, plakette: { an: false, bis: monatPlus(datum, 12) } }; }
+  // Nächste freie Nummer: L-01 -> L-02 (Stellen bleiben), ohne Ziffern leer
+  function naechsteNr(nr, leitern) {
+    const m = String(nr || '').match(/^(.*?)(\d+)(\D*)$/); if (!m) return '';
+    const belegt = new Set(leitern.map(l => l.nr));
+    let z = parseInt(m[2], 10), kand;
+    do { z++; kand = m[1] + String(z).padStart(m[2].length, '0') + m[3]; } while (belegt.has(kand));
+    return kand;
+  }
   function neueLeiter(datum, vorlage) {
     const l = { id: DB.id('le'), nr: '', art: '', werkstoff: '', standort: '', typ: '', norm: '', punkte: {}, erg: '', bis: monatPlus(datum, 12), n: '' };
     if (vorlage) Object.assign(l, { art: vorlage.art, werkstoff: vorlage.werkstoff, standort: vorlage.standort, typ: vorlage.typ, norm: vorlage.norm });
@@ -307,7 +315,10 @@ const Pr = (() => {
         <label class="f grow"><span>Plakette bis (Monat/Jahr)</span><input type="month" data-prf="l.${l.id}.bis" value="${e(l.bis || '')}" ${dis || l.erg === 'aus' ? 'disabled' : ''}></label></div>
       <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung zur Leiter" data-prf="l.${l.id}.n" value="${e(l.n || '')}" ${dis}>${kamera(`l.${l.id}`, dis)}</div>
       ${daumen(fotos, `l.${l.id}`)}
-      ${!dis ? `<p><button type="button" class="btn" data-act="prLeiterKopie" data-lid="${e(l.id)}">Kopieren (gleicher Typ)</button>${p.leitern.length > 1 ? ` <button type="button" class="btn del" data-act="prLeiterWeg" data-lid="${e(l.id)}">Entfernen</button>` : ''}</p>` : ''}
+      ${!dis ? `<div class="row prmehr"><span class="mut">Weitere gleiche Leitern mit diesem Ergebnis:</span>
+        <input type="number" min="1" max="50" value="1" inputmode="numeric" data-anz="${e(l.id)}" aria-label="Anzahl">
+        <button type="button" class="btn ye" data-act="prLeiterMehrfach" data-lid="${e(l.id)}">übernehmen</button></div>
+      <p><button type="button" class="btn" data-act="prLeiterKopie" data-lid="${e(l.id)}">Kopieren (gleicher Typ, neu prüfen)</button>${p.leitern.length > 1 ? ` <button type="button" class="btn del" data-act="prLeiterWeg" data-lid="${e(l.id)}">Entfernen</button>` : ''}</p>` : ''}
     </details>`;
   }
   // Auswahlliste für die Zuordnung freier Fotos
@@ -520,6 +531,29 @@ const Pr = (() => {
           x._neu = n.id;
         });
         api.render(); setTimeout(() => { const el = document.getElementById('le_' + p._neu); if (el) { el.scrollIntoView(); const i = el.querySelector('input'); if (i) i.focus(); } }, 300);
+        return true;
+      }
+      case 'prLeiterMehrfach': {
+        // Gleiche Leitern mit gleichem Prüfergebnis in einem Schritt anlegen (Stammdaten, Prüfpunkte, Ergebnis, Plakette; keine Fotos)
+        const lid = t.dataset.lid, feld = document.querySelector(`input[data-anz="${CSS.escape(lid)}"]`);
+        const anz = Math.max(1, Math.min(50, parseInt(feld && feld.value, 10) || 1));
+        const p0 = await DB.get('pruefungen', id), v0 = p0.leitern.find(l => l.id === lid);
+        if (!v0) return true;
+        if (!v0.erg) { api.toast('Bitte zuerst das Ergebnis dieser Leiter wählen.', 5000); return true; }
+        if (!confirm(`${anz} weitere Leiter(n) wie Leiter ${v0.nr || p0.leitern.indexOf(v0) + 1} anlegen?\n\nÜbernommen werden Art, Werkstoff, Standort, Typ, Norm, alle Prüfpunkte, Ergebnis „${wertTxt(L_ERG, v0.erg)}“ und Plakette. Fotos und Bemerkungen nicht.`)) return true;
+        const p = await aendern(id, x => {
+          const v = x.leitern.find(l => l.id === lid); if (!v) return;
+          let pos = x.leitern.indexOf(v), nr = v.nr;
+          for (let j = 0; j < anz; j++) {
+            const n = neueLeiter(x.datum, v);
+            nr = naechsteNr(nr, x.leitern); n.nr = nr;
+            for (const [k, w] of Object.entries(v.punkte || {})) if (w && w.w) n.punkte[k] = { w: w.w };
+            n.erg = v.erg; n.bis = v.bis;
+            x.leitern.splice(++pos, 0, n); x._neu = n.id;
+          }
+        });
+        api.toast(`${anz} Leiter(n) übernommen.`); api.render();
+        setTimeout(() => { const el = document.getElementById('le_' + p._neu); if (el) el.scrollIntoView(); }, 300);
         return true;
       }
       case 'prLeiterWeg': {
