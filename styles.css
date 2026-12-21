@@ -1,4 +1,5 @@
-:root{color-scheme:light dark;--bg:light-dark(#f4f6f6,#0b1416);--card:light-dark(#fff,#132225);--ink:light-dark(#0f2426,#e6efef);--mut:light-dark(#566a6c,#9fb3b5);--line:light-dark(#d9e2e3,#24393c);--pe:light-dark(#0d5c63,#5fb3ba);--pe2:light-dark(#e3f0f1,#16353a);--ye:#ffd400;--red:light-dark(#c62f22,#ff7b6e);--amb:light-dark(#b86e00,#ffb547);--grn:light-dark(#1d7f45,#5fd08f)}
+/* Immer dunkel, unabhängig von der Geräteeinstellung (Marco 21.12.2026) */
+:root{color-scheme:dark;--bg:light-dark(#f4f6f6,#0b1416);--card:light-dark(#fff,#132225);--ink:light-dark(#0f2426,#e6efef);--mut:light-dark(#566a6c,#9fb3b5);--line:light-dark(#d9e2e3,#24393c);--pe:light-dark(#0d5c63,#5fb3ba);--pe2:light-dark(#e3f0f1,#16353a);--ye:#ffd400;--red:light-dark(#c62f22,#ff7b6e);--amb:light-dark(#b86e00,#ffb547);--grn:light-dark(#1d7f45,#5fd08f)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -8,6 +9,8 @@ h2{font-size:20px;margin:4px 0 12px}h3{font-size:17px;margin:0 0 8px}
 .plate{background:var(--ye);color:#1d1a00;font-weight:700;padding:6px 8px;border-radius:4px}
 .top h1{font-size:20px;margin:0;flex:1}
 .sync{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:16px;padding:4px 10px;font-size:13px}
+.alles{background:var(--ye);color:#1d1a00;border:0;border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;white-space:nowrap}.alles:disabled{opacity:.6}
+.alles .lang{display:none}.desk .alles .lang{display:inline}
 main{max-width:860px;margin:0 auto;padding:14px 14px 96px;outline:none}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav a{display:flex;align-items:center;justify-content:center;min-height:54px;font-size:14px;color:var(--mut);text-decoration:none}

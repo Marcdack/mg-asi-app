@@ -343,5 +343,5 @@ const BA = (() => {
     document.addEventListener('toggle', ev => { const d = ev.target; if (cur && d.dataset && d.dataset.baopen) cur._open = { ...(cur._open || {}), [d.dataset.baopen]: d.open }; }, true);
   }
 
-  return { views, aktion, init, farbe, piktoVorschlag, BAVM };
+  return { views, aktion, init, listeLaden, farbe, piktoVorschlag, BAVM };
 })();
