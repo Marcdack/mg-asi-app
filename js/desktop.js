@@ -10,7 +10,7 @@ const Desktop = (() => {
   };
   // Reihenfolge der Kacheln in der Zentrale. Die Seitenleiste in index.html hat dieselbe Reihenfolge, bei Änderungen beide anpassen.
   const MODS = [
-    { id: 'kunden', name: 'Kunden', kurz: 'ASD- und Individual-Kunden, Stammdaten, Dateien.', c: '#3d4f9f', href: '#kunden' },
+    { id: 'kunden', name: 'Kunden', kurz: 'ASD- und Individual-Kunden, Stammdaten, Dateien.', c: '#5b6fd0', href: '#kunden' },
     { id: 'beg-as', name: 'ASI-Begehung (Arbeitssicherheit)', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
     { id: 'beg-bau', name: 'SiGeKo-Begehung (Baustelle)', kurz: 'Baustellenfotos, Bericht aus den Fotos.', c: '#b86e00', plan: true },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' },
@@ -336,5 +336,5 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse };
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse };
 })();

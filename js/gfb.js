@@ -431,5 +431,5 @@ const GfB = (() => {
         <span class="mut">${p.vorlagen.map(v => e(kurz(v.name))).join(', ') || 'keine Vorlage'}</span></span>
         <span class="badge ${p.status === 'Paket angefordert' ? 'ok' : ''}">${e(p.status)}</span></a>`).join('') };
   }
-  return { views, aktion, init, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; } } };
+  return { views, aktion, init, schema, alle, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; } } };
 })();

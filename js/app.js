@@ -529,19 +529,11 @@
         }
         case 'updateSuchen': {
           if (!navigator.onLine) { toast('Kein Netz.'); return; }
-          let online = '';
-          try { online = ((await (await fetch('js/config.js?t=' + Date.now(), { cache: 'no-store' })).text()).match(/appVersion:\s*'([^']+)'/) || [])[1] || ''; } catch (_) {}
+          const online = await versionOnline();
           if (online && online === CONFIG.appVersion) { toast(`Aktuell: Version ${online}.`); return; }
-          toast(`Version ${online || 'neu'} wird geladen …`);
-          const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-          if (reg) {
-            await reg.update().catch(() => {});
-            const w = reg.installing || reg.waiting;
-            if (w && w.state !== 'activated') await new Promise(res => { w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); }); setTimeout(res, 15000); });
-          }
-          location.reload();
-          return;
+          return updateLaden(online);
         }
+        case 'alles': return allesAbgleichen();
         case 'kundeLoeschen': {
           const k = await DB.get('kunden', t.dataset.id); if (!k) return;
           if (!navigator.onLine) { toast('Endgültiges Löschen gilt für alle Geräte und braucht deshalb Netz.', 5000); return; }
@@ -748,6 +740,64 @@
     }
   });
 
+  // ---------- App-Update ----------
+  async function versionOnline() {
+    try { return ((await (await fetch('js/config.js?t=' + Date.now(), { cache: 'no-store' })).text()).match(/appVersion:\s*'([^']+)'/) || [])[1] || ''; } catch (_) { return ''; }
+  }
+  async function updateLaden(version, vorab = '') {
+    toast(`${vorab}Version ${version || 'neu'} wird geladen …`);
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      await reg.update().catch(() => {});
+      const w = reg.installing || reg.waiting;
+      if (w && w.state !== 'activated') await new Promise(res => { w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); }); setTimeout(res, 15000); });
+    }
+    location.reload();
+  }
+
+  // ---------- Alles abgleichen (Knopf im Kopf, in jeder Ansicht) ----------
+  // Erst der normale Abgleich, danach alle Bestände, die sonst je Modul einzeln „Neu laden“ brauchen, zuletzt die App-Version.
+  // Ein Fehler in einem Schritt hält die übrigen nicht auf, wird am Ende aber genannt. Nach myASI wird nichts geschrieben.
+  let allesLaeuft = false;
+  async function allesAbgleichen() {
+    if (allesLaeuft || syncLaeuft) { toast('Abgleich läuft bereits.'); return; }
+    if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
+    allesLaeuft = true;
+    const knopf = document.getElementById('allesBtn'); knopf.disabled = true;
+    const ausA = Busy.an('Alles abgleichen …');
+    try {
+      const fehler = [];
+      const r = await sync(true);
+      if (r.fehler) {
+        if (!Drive.angemeldet) { toast(r.fehler, 7000); return; }
+        fehler.push(`Begehungen und Kunden (${r.fehler})`);
+      }
+      const schritte = [
+        ['Aufträge', () => Desktop.auftraegeLaden(true)],
+        ['Betriebsanweisungen', () => BA.listeLaden(true)],
+        ['GfB-Vorlagen', () => GfB.schema(true)],
+        ['GfB aus myASI', () => GfBM.laden(true)],
+        ['Checklisten-Katalog', () => Ckl.katalog(true)],
+        ['Vorlage Betreuungsnachweis', () => Bn.vorlageLaden(true)]
+      ];
+      for (let i = 0; i < schritte.length; i++) {
+        const [name, fn] = schritte[i];
+        Busy.text(`Alles abgleichen: ${name} (${i + 1} von ${schritte.length}) …`);
+        try { await fn(); } catch (err) { console.error(name, err); fehler.push(`${name} (${err.message || err})`); }
+      }
+      const entwuerfe = Object.values(await GfB.alle()).filter(p => p.status === 'Entwurf').length;
+      const zusatz = entwuerfe ? ` ${entwuerfe} GfB-Checkliste(n) sind noch Entwurf und nur in diesem Gerät.` : '';
+      Busy.text('Alles abgleichen: App-Version prüfen …');
+      const online = await versionOnline();
+      const neu = online && online !== CONFIG.appVersion;
+      if (fehler.length) toast(`Nicht vollständig abgeglichen. Fehler bei: ${fehler.join('; ')}.${zusatz}`, 12000);
+      else toast(`Alles abgeglichen: ${r.n} Datei(en) übertragen.${zusatz}${neu ? ` Version ${online} ist verfügbar.` : ''}`, 7000);
+      // Neue Version nur aus einer Hauptansicht laden, damit in Formularen nichts verloren geht
+      const [n, a] = location.hash.slice(1).split('/');
+      if (neu && !fehler.length && (!n || (OBEN.includes(n) && !a))) await updateLaden(online, 'Alles abgeglichen. ');
+    } finally { allesLaeuft = false; knopf.disabled = false; ausA(); updSync(); render(); }
+  }
+
   // ---------- Abgleich mit Drive ----------
   let syncLaeuft = false;
   function updSync(txt) {
@@ -797,9 +847,11 @@
     return id;
   }
 
-  async function sync() {
+  // still: ohne Meldung und Neuaufbau, Ergebnis {n, fehler} wertet allesAbgleichen aus
+  async function sync(still = false) {
     if (syncLaeuft) return;
     if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
+    let fehler = null;
     syncLaeuft = true; updSync('Abgleich …'); const ausS = Busy.an('Abgleich mit Drive …');
     let n = 0, nOrdner = 0;
     try {
@@ -986,9 +1038,10 @@
       await Desktop.ansichtLaden();
       const nInd = (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId).length;
       await DB.setting('letzterAbgleich', new Date().toISOString()); await DB.setting('letzterFehler', null);
-      toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.${nOrdner ? ` ${nOrdner} ASD-Kundenordner angelegt.` : ''}`, 6000);
-    } catch (err) { console.error(err); toast(err.message || String(err), 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: err.message || String(err) }); }
-    finally { syncLaeuft = false; ausS(); updSync(); render(); }
+      if (!still) toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.${nOrdner ? ` ${nOrdner} ASD-Kundenordner angelegt.` : ''}`, 6000);
+    } catch (err) { console.error(err); fehler = err.message || String(err); if (!still) toast(fehler, 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: err.message || String(err) }); }
+    finally { syncLaeuft = false; ausS(); updSync(); if (!still) render(); }
+    return { n, fehler };
   }
 
   // ---------- Installation, Service Worker ----------
