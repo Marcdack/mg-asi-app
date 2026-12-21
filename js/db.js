@@ -1,21 +1,28 @@
 // Lokaler Speicher (IndexedDB). Alles wird zuerst im Gerät gespeichert.
 const DB = (() => {
-  const NAME = 'mg-asi', VERSION = 1;
+  const NAME = 'mg-asi', VERSION = 2;   // 2: Betreuungsnachweise (0.6.14)
   let dbp;
   function open() {
     if (dbp) return dbp;
     dbp = new Promise((res, rej) => {
       const r = indexedDB.open(NAME, VERSION);
-      r.onupgradeneeded = () => {
+      r.onupgradeneeded = (ev) => {
         const d = r.result;
+        if (ev.oldVersion < 1) {
         d.createObjectStore('settings');
         d.createObjectStore('kunden', { keyPath: 'id' });     // ASD (aus Drive) und Individual (lokal angelegt)
         const b = d.createObjectStore('besuche', { keyPath: 'id' });
         b.createIndex('kunde', 'kundeId');
         const f = d.createObjectStore('dateien', { keyPath: 'id' }); // Fotos und SDB, Blob im Datensatz
         f.createIndex('besuch', 'besuchId');
+        }
+        if (!d.objectStoreNames.contains('nachweise')) {   // Betreuungsnachweise mit Kundenunterschrift
+          const n = d.createObjectStore('nachweise', { keyPath: 'id' });
+          n.createIndex('kunde', 'kundeId');
+        }
       };
-      r.onsuccess = () => res(r.result);
+      r.onblocked = () => console.warn('Datenbank-Aktualisierung wartet: App ist in einem anderen Fenster noch offen.');
+      r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); location.reload(); }; res(r.result); };
       r.onerror = () => rej(r.error);
     });
     return dbp;
