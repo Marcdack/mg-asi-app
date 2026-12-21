@@ -129,6 +129,7 @@
           <a class="btn tile ye" href="#kunden">Neue Begehung<small>Kunde wählen</small></a>
           <a class="btn tile" href="#neuer-individual">Individual-Kunde<small>neu anlegen</small></a>
           <a class="btn tile" href="#gfb">GfB-Checkliste<small>Vorlage aus myASI ausfüllen</small></a>
+          <a class="btn tile" href="#pr">Regal / Leiter<small>Prüfung erfassen</small></a>
           <a class="btn tile" href="#besuche">Offen: ${offen.length}<small>in Erfassung</small></a>
           <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>warten auf Drive</small></button>
         </div>
@@ -261,6 +262,7 @@
         </div>
         ${await gfbAbschnitt(k)}
         ${await Bn.kundenBlock(k)}
+        ${await Pr.kundenBlock(k)}
         <h3>Begehungen</h3>
         <div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
     },
@@ -411,7 +413,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
@@ -421,6 +423,7 @@
   GfBM.init({ e, toast, datumDE, render: () => render() });
   IndImport.init({ e, toast, render: () => render(), sync: () => sync(), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
   Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: () => sync(), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  Pr.init({ e, toast, datumDE, render: () => render(), sync: () => sync(), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -453,9 +456,10 @@
     if (y) window.scrollTo(0, y);
     Desktop.nachRender();
     Bn.nachRender();
+    Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -465,7 +469,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const n = location.hash.slice(1).split('/')[0];
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
   backZeigen();
@@ -621,6 +625,7 @@
           if (await GfBM.aktion(t)) return;
           if (await IndImport.aktion(t)) return;
           if (await Bn.aktion(t)) return;
+          if (await Pr.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
             if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
             await Drive.signIn(true);
@@ -973,6 +978,8 @@
       }
       // 2a. Betreuungsnachweise (Word in 020_Betreuungsnachweise) und gemeinsame Übersicht in _app
       n += await Bn.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
+      // 2b. Regal- und Leiterprüfungen (200_Regal und Leiterprüfungen) mit Protokoll und Auftrag an Claude
+      n += await Pr.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
       Busy.text('Abgleich: Stand der anderen Geräte holen …');
       // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
       await Desktop.begehungenLaden(true);

@@ -227,13 +227,17 @@ const Bn = (() => {
 
   // ---------- Unterschriftenfeld (Vollbild, Finger oder Stift) ----------
   function unterschreiben(n, k) {
+    const taet = TAETIG.filter(x => n.cb[x.k]).map(x => x.frei ? (n.frei[x.frei] || x.t) : x.t);
+    return pad(`<b>Bestätigung der Betreuungstätigkeit</b> · ${e(n.f.firma)} · ${api.datumDE(n.datum)} ${e(n.beginn || '')}<br>
+        <span>${e(taet.join(', ') || 'keine Tätigkeit angekreuzt')}</span>`, `Unterschrift (Kunde)${n.kundeName ? ': ' + e(n.kundeName) : ''}`);
+  }
+  // Allgemeines Unterschriftenfeld (auch für Regal- und Leiterprüfung). kopf und linie sind bereits maskiertes HTML.
+  function pad(kopf, linie) {
     return new Promise((fertig) => {
       const ov = document.createElement('div');
       ov.className = 'bn-pad';
-      const taet = TAETIG.filter(x => n.cb[x.k]).map(x => x.frei ? (n.frei[x.frei] || x.t) : x.t);
-      ov.innerHTML = `<div class="bn-pad-kopf"><b>Bestätigung der Betreuungstätigkeit</b> · ${e(n.f.firma)} · ${api.datumDE(n.datum)} ${e(n.beginn || '')}<br>
-        <span>${e(taet.join(', ') || 'keine Tätigkeit angekreuzt')}</span></div>
-        <canvas></canvas><div class="bn-pad-linie">Unterschrift (Kunde)${n.kundeName ? ': ' + e(n.kundeName) : ''}</div>
+      ov.innerHTML = `<div class="bn-pad-kopf">${kopf}</div>
+        <canvas></canvas><div class="bn-pad-linie">${linie}</div>
         <div class="bn-pad-knoepfe"><button type="button" class="btn" data-x="ab">Abbrechen</button><button type="button" class="btn" data-x="neu">Löschen</button><button type="button" class="btn pri" data-x="ok">Übernehmen</button></div>`;
       document.body.appendChild(ov);
       const cv = ov.querySelector('canvas'), ctx = cv.getContext('2d');
@@ -581,5 +585,5 @@ const Bn = (() => {
       if (ev.target.matches && ev.target.matches('textarea[data-bnd="notiz"]')) { const i = document.getElementById('bnNotizInfo'); if (i) i.innerHTML = notizInfo(ev.target.value); }
     });
   }
-  return { views, aktion, init, nachRender, kundenBlock, besuchHinweis, fehlt, abgleich, vorlageLaden, word, _test: { zeilen, adresse } };
+  return { views, aktion, init, nachRender, kundenBlock, besuchHinweis, fehlt, abgleich, vorlageLaden, word, pad, _test: { zeilen, adresse } };
 })();

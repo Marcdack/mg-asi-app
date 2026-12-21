@@ -1,0 +1,781 @@
+// Regal- und Leiterprüfung (Modul 06, Marco 21.12.2026). Für ASD- und Individual-Kunden.
+// Je Prüfung ein Teil: Regal (Prüfliste nach Vorlage „Regalprüfung Rev02“ vom 04.12.2026, Ampel nach DIN EN 15635 /
+// DGUV Information 208-043) oder Leiter (Organisation einmal je Termin + Liste je Leiter, DGUV Information 208-016).
+// Vor Ort: ankreuzen, Bemerkung, Fotos direkt am Prüfpunkt oder frei. Beim Abgleich entstehen in
+// <Kundenordner>/200_Regal und Leiterprüfungen/<Datum>_<Regal|Leiter>/ Fotos, Erfassungsdatei (JSON) und ein
+// Prüfprotokoll als Word und PDF (ENTWURF). Dazu ein Auftrag an Claude (freie Fotos zuordnen, Texte, Endfassung).
+// Die App schreibt nie nach myASI. Eine Leistungsnummer ist optional und wird nur mitgeschrieben.
+const Pr = (() => {
+  let api;
+  const ORDNER = '200_Regal und Leiterprüfungen';
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const TEIL = { regal: 'Regalprüfung', leiter: 'Leiterprüfung' };
+  const KURZ = { regal: 'Regal', leiter: 'Leiter' };
+  const STATUS = { erfassung: 'in Erfassung', abgeschlossen: 'abgeschlossen, wartet auf Abgleich', synchronisiert: 'in Drive' };
+  const PRUEFER = 'Marco Guddack';
+
+  // ---------- Regal: Prüfliste nach Rev02 ----------
+  const R_ARTEN = ['Palettenregal', 'Fachbodenregal', 'Kragarmregal', 'Weitspannregal', 'Durchlaufregal', 'Einfahrregal', 'Verschieberegal', 'Sonstiges'];
+  const R_STAMM = [
+    { k: 'bereich', t: 'Gebäude / Halle / Bereich' }, { k: 'prses', t: 'Regalverantwortliche Person (PRSES)' },
+    { k: 'art', t: 'Regalart', opt: R_ARTEN }, { k: 'hersteller', t: 'Hersteller' }, { k: 'typ', t: 'Regaltyp / System' },
+    { k: 'baujahr', t: 'Baujahr / Kommissions-Nr.' }, { k: 'umfang', t: 'Umfang (Regalzeilen / Felder / Ebenen)' },
+    { k: 'fachlast', t: 'Max. Fachlast laut Belastungsschild [kg]', num: 1 }, { k: 'feldlast', t: 'Max. Feldlast laut Belastungsschild [kg]', num: 1 },
+    { k: 'ladeeinheit', t: 'Max. Last je Ladeeinheit [kg]', num: 1 }, { k: 'anleitung', t: 'Montage- und Betriebsanleitung vorhanden', opt: ['ja', 'nein', 'nicht bekannt'] },
+    { k: 'foerder', t: 'Eingesetzte Fördermittel (z. B. Stapler, Hand)' }
+  ];
+  const R = [
+    { g: '1 Lagerumgebung', p: [
+      { id: '1.1', q: 'Beleuchtung der Lagerfläche und Regalgänge ausreichend', kr: 'Gänge und Beschriftungen gut erkennbar, keine Blendung, Leuchten funktionsfähig', gr: 'ASR A3.4' },
+      { id: '1.2', q: 'Breite der Verkehrswege mit Flurförderzeugen', kr: 'Fahrzeug- bzw. Ladungsbreite + Randzuschlag 2 × 0,50 m (bei < 20 km/h); bei gemeinsamem Fußgänger- und Fahrzeugverkehr 2 × 0,75 m', gr: 'ASR A1.8 Abschn. 4.3, Tab. 3' },
+      { id: '1.3', q: 'Gangbreiten zwischen Lagereinrichtungen', kr: 'Wege zwischen Lagereinrichtungen ≥ 1,25 m; Nebengänge nur für Be- und Entladen von Hand ≥ 0,75 m', gr: 'ASR A1.8 Tab. 2 Nr. 10, 11' },
+      { id: '1.4', q: 'Ordnung und Sauberkeit, Verkehrswege frei', kr: 'Keine abgestellten Paletten, Reifen oder Ware in Gängen; kein verschüttetes Lagergut; Fluchtwege frei', gr: 'ASR A1.8, ASR A2.3' },
+      { id: '1.5', q: 'Zustand des Hallenbodens', kr: 'Keine Risse, Absenkungen oder Ausbrüche an Fußplatten; Stützen nicht eingesunken', gr: 'DIN EN 15635; DGUV FAQ Lagereinrichtungen' }] },
+    { g: '2 Dokumentation und Kennzeichnung', p: [
+      { id: '2.1', q: 'Montage- und Betriebsanleitung vorhanden; Aufbau entspricht Anleitung', kr: 'Fachhöhen, Feldaufteilung, Verbände und Zubehör unverändert oder Änderung vom Hersteller freigegeben', gr: 'DGUV I 208-043 Ziff. 4.1' },
+      { id: '2.2', q: 'Belastungsschild vorhanden, lesbar, aktuell', kr: 'Hersteller/Einführer, Typ, Baujahr oder Kommissions-Nr., zulässige Fach- und Feldlasten, max. Last der Ladeeinheit; dauerhaft und gut sichtbar', gr: 'DGUV I 208-061 Ziff. 4.2.7.1' },
+      { id: '2.3', q: 'Kragarmregale: Belastungsangaben je Kragarm und Stütze', kr: 'Zulässige Last je Kragarm und je Stütze angegeben', gr: 'DGUV I 208-061 Ziff. 4.2.7.2' },
+      { id: '2.4', q: 'Mängel aus der letzten Prüfung beseitigt', kr: 'Vorheriger Prüfbericht liegt vor, Maßnahmen als erledigt dokumentiert', gr: '§ 14 Abs. 7 BetrSichV' },
+      { id: '2.5', q: 'Regelmäßige Sichtkontrollen durchgeführt und dokumentiert', kr: 'Regalverantwortliche Person benannt; Kontrollnachweise lückenlos', gr: 'DIN EN 15635; DGUV I 208-043' }] },
+    { g: '3 Ladungsträger und Ladeeinheiten', p: [
+      { id: '3.1', q: 'Ladungsträger unbeschädigt', kr: 'Paletten ohne gebrochene oder fehlende Bretter, Klötze; Gitterboxen ohne verbogene Rahmen, Füße oder Gitter', gr: 'DGUV I 208-061 Anhang 3' },
+      { id: '3.2', q: 'Ladeeinheiten stabil und gesichert', kr: 'Ladung gestretcht/umreift, keine Überstände, Lagergut kann nicht herabfallen', gr: 'DGUV I 208-043; DIN EN 15635' },
+      { id: '3.3', q: 'Maximalmaße und -gewichte der Ladeeinheiten eingehalten', kr: 'Abmessungen und Gewicht entsprechen Auslegung und Belastungsschild', gr: 'DGUV I 208-043' },
+      { id: '3.4', q: 'Lage der Ladeeinheiten im Regal', kr: 'Zentrisch auf den Trägern, Palettenkufen quer zu den Trägern, ausreichende Freiräume zu Stützen und Nachbarladung', gr: 'DIN EN 15635; DIN EN 15620' }] },
+    { g: '4 Regalkonstruktion', p: [
+      { id: '4.1', q: 'Stützen: Schäden durch Anfahren', kr: 'Grün ≤ 5 mm in Gassenrichtung und ≤ 3 mm quer je 1000 mm Messlänge; orange bis zum Doppelten; rot darüber. Risse oder Knicke stets rot.', gr: 'DIN EN 15635 Abschn. 9; DGUV I 208-043 Abschn. 4.2' },
+      { id: '4.2', q: 'Aussteifungen (Diagonalen, Horizontalen)', kr: 'Vollständig, richtig angeordnet; Verformung grün ≤ 10 mm/m, orange bis 20 mm/m, rot darüber', gr: 'DIN EN 15635; DGUV I 208-043 Abschn. 4.2' },
+      { id: '4.3', q: 'Traversen / Längsträger', kr: 'Bleibende vertikale Verformung (unbelastet) ≤ L/1000; Durchbiegung unter Nennlast ≤ L/200; Anschlüsse und Haken unbeschädigt', gr: 'DIN EN 15635; DGUV I 208-043 Abschn. 4.4' },
+      { id: '4.4', q: 'Kragarme und Kragarmstützen', kr: 'Keine bleibende Verformung; Durchbiegung innerhalb der Herstellerangabe; Arme vollständig gesichert', gr: 'Herstellerangabe; DGUV I 208-061 Ziff. 4.3.1' },
+      { id: '4.5', q: 'Lotrechter Stand der Stützen', kr: 'Schiefstellung ≤ 0,5 % der Höhe (H/200), sofern der Hersteller keine engeren Werte vorgibt; Messung mit 1-m-Wasserwaage', gr: 'DIN EN 15635; DGUV I 208-043 Abschn. 4.5' },
+      { id: '4.6', q: 'Risse, Korrosion, Schweißnähte', kr: 'Keine Risse im Grundmaterial oder in Schweißnähten; keine tragfähigkeitsmindernde Korrosion', gr: 'DGUV I 208-043' },
+      { id: '4.7', q: 'Fußplatten und Bodenverankerung', kr: 'Fußplatten vorhanden und vollflächig aufliegend; Anker vollständig und fest; Unterlegplatten nach Anleitung', gr: 'DGUV I 208-061 Ziff. 4.2.1; Herstellerangabe' },
+      { id: '4.8', q: 'Aushebesicherungen der Traversen', kr: 'An jedem Trägeranschluss vorhanden und wirksam', gr: 'DGUV I 208-061 Ziff. 4.2.3.3' },
+      { id: '4.9', q: 'Anfahrschutz an Eckbereichen und Durchfahrten', kr: 'Vorhanden bei Beschickung mit nicht leitliniengeführten Fördermitteln; nicht mit dem Regal verbunden; gelb-schwarz; unbeschädigt', gr: 'DGUV I 208-061 Ziff. 4.2.5; ASR A1.3' },
+      { id: '4.10', q: 'Durchschiebesicherung bei Doppelregalen', kr: 'Bei beidseitiger Beschickung mit Fördermitteln wirksam oder ausreichender Sicherheitsabstand zwischen den Ladeeinheiten', gr: 'DGUV I 208-061 Ziff. 4.2.4.3/4.2.4.4' },
+      { id: '4.11', q: 'Sicherung gegen Herabfallen', kr: 'Nicht beschickte Seiten und Bereiche über Durchgängen gegen Herabfallen von Ladeeinheiten und Lagergut gesichert', gr: 'DGUV I 208-061 Ziff. 4.2.4.1/4.2.4.2' },
+      { id: '4.12', q: 'Auflagen, Fachböden, Gitterroste', kr: 'Vollständig, richtig eingelegt und gesichert; Tiefenauflagen bei Bedarf vorhanden', gr: 'DGUV I 208-061 Ziff. 4.2.3' },
+      { id: '4.13', q: 'Belastung der Fächer und Felder', kr: 'Keine Überlastung gegenüber Belastungsschild; Punktlasten berücksichtigt', gr: 'DGUV I 208-043; DIN EN 15635' },
+      { id: '4.14', q: 'Verbindungen, Abstandhalter, Wandanker', kr: 'Doppelregal-Abstandhalter und Wandverbindungen nach Montageanleitung vorhanden und fest', gr: 'Montageanleitung' }] }
+  ];
+  const R_PUNKTE = R.flatMap(g => g.p);
+  const R_WERTE = [['io', 'i. O.'], ['gruen', 'grün'], ['orange', 'orange'], ['rot', 'rot'], ['nz', 'n. z.'], ['ng', 'n. g.']];
+  const BEFUND = new Set(['gruen', 'orange', 'rot']);
+  const FRIST = { gruen: 'bis zur nächsten Prüfung beobachten', orange: 'zeitnah, Vorschlag 4 Wochen', rot: 'sofort entladen und sperren' };
+  const CODES = [['i', 'instand setzen'], ['m', 'montieren/ergänzen'], ['e', 'ersetzen'], ['z', 'zentrisch einlagern'], ['s', 'entladen und sperren'], ['u', 'umlagern/Last reduzieren']];
+  const PRUEFARTEN = ['Experteninspektion (wiederkehrend)', 'Prüfung nach Montage, vor erster Verwendung', 'Prüfung nach Änderung oder Schadensereignis'];
+
+  // ---------- Leiter: Organisation (einmal je Termin) und Zustand je Leiter ----------
+  const L_ARTEN = [['anlege', 'Anlegeleiter'], ['steh', 'Stehleiter'], ['mehrzweck', 'Mehrzweckleiter'], ['schiebe', 'Schiebeleiter'], ['podest', 'Podestleiter'], ['tritt', 'Tritt'], ['roll', 'Rollleiter (Regalleiter)'], ['sonst', 'Sonstige']];
+  const L_WERKSTOFF = ['Aluminium', 'Holz', 'GFK', 'Stahl', 'Kunststoff'];
+  const L_ORG = [
+    { id: 'L0.1', q: 'Leitern und Tritte nummeriert oder anders eindeutig gekennzeichnet, sodass bei Prüfungen jede erfasst wird' },
+    { id: 'L0.2', q: 'Geeignete Leitern in ausreichender Zahl bereitgestellt und am Einsatzort leicht erreichbar' },
+    { id: 'L0.3', q: 'Nicht benutzte Leitern geschützt aufbewahrt (mechanische Beschädigung, Nässe, Austrocknung)' },
+    { id: 'L0.4', q: 'Leitern mit Schäden sofort aus dem Verkehr gezogen; nicht instandsetzbare unbrauchbar gemacht' },
+    { id: 'L0.5', q: 'Für ausgesonderte Leitern Ersatz bereitgestellt' },
+    { id: 'L0.6', q: 'Gefährdungsbeurteilung berücksichtigt Arbeiten mit Leitern (TRBS 2121 Teil 2); Beschäftigte unterwiesen' },
+    { id: 'L0.7', q: 'Benutzer führen vor jeder Benutzung eine Sichtkontrolle durch; Mängel werden gemeldet' }
+  ];
+  const L_ZU = [
+    { id: 'L2.1', q: 'Holme/Wangen ohne Risse, Brüche, Verformung; nicht behelfsmäßig verlängert' },
+    { id: 'L2.2', q: 'Sprossen/Stufen vollzählig, fest verbunden, ohne Behelfsreparatur (Draht, aufgenagelte Latten, Rundeisen)' },
+    { id: 'L2.3', q: 'Fußpunkte: Rutschsicherung (Gummifüße, Spitzen, Traverse) vorhanden und intakt' },
+    { id: 'L2.4', q: 'Gelenke, Spreizsicherung, Beschläge und Verriegelungen funktionsfähig' },
+    { id: 'L2.5', q: 'Kennzeichnung und Benutzungshinweise vorhanden und lesbar' },
+    { id: 'L2.6', q: 'Ausreichend lang: Anlegeleiter ragt beim Übersteigen 1 m über die Austrittsstelle', arten: ['anlege', 'mehrzweck', 'schiebe'] },
+    { id: 'L2.7', q: 'Stufenanlegeleiter: Aufsetz-/Einhakvorrichtung so angebracht, dass die Stufen waagerecht stehen', arten: ['anlege'] },
+    { id: 'L2.8', q: 'Stehleiter: keine Widerlager an den Holmenden; Stufen/Plattform eben und fest', arten: ['steh', 'mehrzweck', 'podest'] },
+    { id: 'L2.9', q: 'Rollleiter: beim Betreten selbsttätig gegen Verschieben gesichert, Kopfrollen gegen Aushängen gesichert, Endanschläge der Laufschienen in Ordnung', arten: ['roll'] },
+    { id: 'L2.10', q: 'Haltebügel/Geländer fest; Rollen bei Belastung arretiert', arten: ['podest', 'tritt'] }
+  ];
+  const L_WERTE = [['io', 'i. O.'], ['mangel', 'Mangel'], ['nz', 'n. z.']];
+  const O_WERTE = [['io', 'ja'], ['mangel', 'nein'], ['nz', 'n. z.']];
+  const L_ERG = [['io', 'i. O., Plakette'], ['mangel', 'Mangel, instand setzen'], ['aus', 'ausgesondert']];
+
+  const GRUNDLAGEN = {
+    regal: ['Betriebssicherheitsverordnung (BetrSichV) §§ 3, 4, 14', 'TRBS 1201 Prüfungen und Kontrollen von Arbeitsmitteln', 'TRBS 1203 Zur Prüfung befähigte Personen',
+      'DGUV Information 208-061 Lagereinrichtungen und Ladungsträger (11/2023, aktualisiert 07/2024; ersetzt die zurückgezogene DGUV Regel 108-007)',
+      'DGUV Information 208-043 Sicherheit von Regalen (06/2020)', 'DIN EN 15635:2009-08 Ortsfeste Regalsysteme aus Stahl, Anwendung und Wartung', 'DIN EN 15620 Verstellbare Palettenregale, Grenzabweichungen',
+      'ASR A1.8 Verkehrswege, ASR A1.3 Sicherheitskennzeichnung, ASR A3.4 Beleuchtung'],
+    leiter: ['Betriebssicherheitsverordnung (BetrSichV) §§ 3, 4, 14', 'TRBS 1201 Prüfungen und Kontrollen von Arbeitsmitteln', 'TRBS 1203 Zur Prüfung befähigte Personen',
+      'TRBS 2121 Teil 2 Gefährdung von Beschäftigten bei der Verwendung von Leitern', 'DGUV Information 208-016 Die Verwendung von Leitern und Tritten (08/2022)',
+      'DIN EN 131 (Reihe) Leitern; DIN EN 14183 Tritte']
+  };
+  const HINWEISE = {
+    regal: 'Regale sind Arbeitsmittel nach BetrSichV. Art, Umfang und Fristen der Prüfungen legt der Arbeitgeber in der Gefährdungsbeurteilung fest (§ 3 Abs. 6 BetrSichV). Die Experteninspektion durch eine zur Prüfung befähigte Person erfolgt in Abständen von höchstens 12 Monaten; dazwischen führt die regalverantwortliche Person regelmäßige Sichtkontrollen durch (üblich wöchentlich, Intervall nach Gefährdungsbeurteilung). Beschäftigte melden Schäden sofort. Schäden werden nach dem Ampelsystem der DIN EN 15635 bewertet: Rot: betroffenen Bereich sofort entladen und bis zur Instandsetzung sperren. Orange: gefährlicher Schaden, zeitnah instand setzen, bis dahin die betroffenen Felder nach Entnahme nicht wieder beladen. Grün: beobachten, bei der nächsten Prüfung erneut bewerten; beschädigte Bauteile kennzeichnen. Instandsetzung nur mit Originalteilen oder vom Hersteller freigegebenen Teilen; beschädigte Stützen werden ersetzt, nicht gerichtet. Prüfergebnisse sind mindestens bis zur nächsten Prüfung aufzubewahren (§ 14 Abs. 7 BetrSichV).',
+    leiter: 'Leitern und Tritte sind Arbeitsmittel nach BetrSichV. Art, Umfang und Fristen der wiederkehrenden Prüfung legt der Arbeitgeber in der Gefährdungsbeurteilung fest; die DGUV Information 208-016 empfiehlt mindestens eine jährliche Prüfung durch eine zur Prüfung befähigte Person. Zusätzlich prüft der Benutzer vor jeder Benutzung den ordnungsgemäßen Zustand. Leitern mit Mängeln sind sofort zu kennzeichnen und der Benutzung zu entziehen; nicht instandsetzbare Leitern unbrauchbar machen. Nach einer Instandsetzung prüft eine befähigte Person den sicheren Zustand. Prüfergebnisse sind mindestens bis zur nächsten Prüfung aufzubewahren (§ 14 Abs. 7 BetrSichV).'
+  };
+
+  const e = s => api.e(s);
+  const san = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
+  const hhmm = iso => iso ? new Date(iso).toTimeString().slice(0, 5) : '';
+  const zeitAus = (datum, hm) => hm ? new Date(`${datum}T${hm}:00`).toISOString() : null;
+  const monatPlus = (datum, n) => { const d = new Date(datum + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 7); };
+  const monatDE = ym => ym ? ym.split('-').reverse().join('/') : '';
+  const wertTxt = (liste, w) => (liste.find(x => x[0] === w) || [, ''])[1];
+  const leiterZu = l => L_ZU.filter(p => !p.arten || !l.art || p.arten.includes(l.art));
+  const domId = s => 'pp_' + String(s).replace(/[^\w]/g, '_');
+  // Prüfpunkt-Nummern enthalten Punkte (4.1); in Pfaden daher als 4_1 geschrieben
+  const pp = id => String(id).replace(/\./g, '_');
+  function zerlegen(s) {
+    const t = String(s).split('.');
+    if (t[0] === 'o' && t[1]) t[1] = t[1].replace(/_/g, '.');
+    if ((t[0] === 'a' || t[0] === 'l') && t[2] === 'p' && t[3]) t[3] = t[3].replace(/_/g, '.');
+    return t;
+  }
+
+  // ---------- Daten ----------
+  function neueAnlage(datum) { return { id: DB.id('an'), stamm: {}, punkte: {}, plakette: { an: false, bis: monatPlus(datum, 12) } }; }
+  function neueLeiter(datum, vorlage) {
+    const l = { id: DB.id('le'), nr: '', art: '', werkstoff: '', standort: '', typ: '', norm: '', punkte: {}, erg: '', bis: monatPlus(datum, 12), n: '' };
+    if (vorlage) Object.assign(l, { art: vorlage.art, werkstoff: vorlage.werkstoff, standort: vorlage.standort, typ: vorlage.typ, norm: vorlage.norm });
+    return l;
+  }
+  async function neu(kundeId, teil) {
+    const k = await DB.get('kunden', kundeId);
+    if (!k) throw new Error('Kunde nicht gefunden.');
+    if (!TEIL[teil]) throw new Error('Unbekannter Prüfteil.');
+    const datum = new Date().toLocaleDateString('sv-SE');
+    const p = { id: DB.id('pr'), kundeId, teil, status: 'erfassung', datum, beginn: new Date().toISOString(), ende: null,
+      pruefart: PRUEFARTEN[0], bemerkung: '', leistung: { nr: '' }, kundeName: '', fotoNr: 0, erstellt: new Date().toISOString() };
+    if (teil === 'regal') p.anlagen = [neueAnlage(datum)];
+    else { p.org = {}; p.leitern = [neueLeiter(datum)]; }
+    await DB.put('pruefungen', p);
+    return p;
+  }
+  let kette = Promise.resolve();
+  function aendern(id, fn) {
+    const lauf = kette.then(async () => {
+      const p = await DB.get('pruefungen', id);
+      if (!p) throw new Error('Prüfung nicht gefunden.');
+      fn(p); p.geaendert = new Date().toISOString();
+      await DB.put('pruefungen', p);
+      return p;
+    });
+    kette = lauf.catch(() => {});
+    return lauf;
+  }
+  // Pfad-Ziel im Datensatz: a.<anlage>.p.<punkt> | a.<anlage>.stamm | a.<anlage>.plakette | o.<punkt> | l.<leiter> | l.<leiter>.p.<punkt>
+  function ziel(p, pfad, anlegen) {
+    const t = zerlegen(pfad);
+    if (t[0] === 'a') {
+      const a = p.anlagen.find(x => x.id === t[1]); if (!a) return null;
+      if (t[2] === 'p') return a.punkte[t[3]] || (anlegen ? (a.punkte[t[3]] = {}) : null);
+      if (t[2] === 'stamm') return a.stamm;
+      if (t[2] === 'plakette') return a.plakette;
+      return a;
+    }
+    if (t[0] === 'o') return p.org[t[1]] || (anlegen ? (p.org[t[1]] = {}) : null);
+    if (t[0] === 'l') {
+      const l = p.leitern.find(x => x.id === t[1]); if (!l) return null;
+      if (t[2] === 'p') return l.punkte[t[3]] || (anlegen ? (l.punkte[t[3]] = {}) : null);
+      return l;
+    }
+    if (t[0] === 'leistung') return p.leistung;
+    return p;
+  }
+  // Bezeichnung einer Foto-Zuordnung für Liste, Dateiname und Bericht
+  function refText(p, ref, kurz) {
+    if (!ref) return kurz ? 'frei' : 'ohne Zuordnung';
+    const t = zerlegen(ref);
+    if (t[0] === 'a') {
+      const i = p.anlagen.findIndex(x => x.id === t[1]); if (i < 0) return '?';
+      const a = p.anlagen[i], an = `Anlage ${i + 1}${a.stamm.bereich && !kurz ? ' (' + a.stamm.bereich + ')' : ''}`;
+      if (t[2] !== 'p') return kurz ? `A${i + 1}` : an;
+      const pk = R_PUNKTE.find(x => x.id === t[3]);
+      return kurz ? `A${i + 1}_${t[3]}` : `${an}, ${t[3]} ${pk ? pk.q : ''}`;
+    }
+    if (t[0] === 'o') { const pk = L_ORG.find(x => x.id === t[1]); return kurz ? t[1] : `${t[1]} ${pk ? pk.q : ''}`; }
+    if (t[0] === 'l') {
+      const i = p.leitern.findIndex(x => x.id === t[1]); if (i < 0) return '?';
+      const l = p.leitern[i], ln = `Leiter ${l.nr || i + 1}`;
+      if (t[2] !== 'p') return kurz ? `L${i + 1}` : ln;
+      const pk = L_ZU.find(x => x.id === t[3]);
+      return kurz ? `L${i + 1}_${t[3]}` : `${ln}, ${t[3]} ${pk ? pk.q : ''}`;
+    }
+    return '?';
+  }
+  // Zusammenfassung je Anlage (Ampel) bzw. Leiter
+  function anlageStand(a) {
+    const z = { gruen: 0, orange: 0, rot: 0, ng: 0, offen: 0 };
+    for (const pk of R_PUNKTE) {
+      const w = (a.punkte[pk.id] || {}).w;
+      if (!w) z.offen++; else if (z[w] !== undefined) z[w]++;
+    }
+    z.ergebnis = z.rot ? 'Befund ROT: betroffene Bereiche sofort entladen und sperren' : (z.orange || z.gruen) ? 'mit Befunden' : (z.ng || z.offen) ? 'Prüfung unvollständig' : 'ohne Befund';
+    return z;
+  }
+  function leiterStand(p) {
+    const z = { io: 0, mangel: 0, aus: 0, offen: 0 };
+    for (const l of p.leitern) { if (z[l.erg] !== undefined) z[l.erg]++; else z.offen++; }
+    return z;
+  }
+  async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'prfoto').sort((a, b) => a.nr - b.nr); }
+
+  // ---------- Ansichten ----------
+  const segBtns = (pfad, liste, w, dis, klasse) => `<div class="seg prw ${klasse || ''}" role="group">${liste.map(([v, t]) =>
+    `<button type="button" data-act="prw" data-pfad="${e(pfad)}" data-v="${v}" aria-pressed="${w === v}" ${dis}>${e(t)}</button>`).join('')}</div>`;
+  const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam" title="Foto zu diesem Punkt">Foto<input type="file" accept="image/*" capture="environment" hidden data-prfoto="${e(ref)}" data-kamera="1"></label>`;
+  const daumen = (fotos, ref) => { const f = fotos.filter(x => (x.ref || '') === ref); return f.length ? `<div class="prthumbs">${f.map(x => `<img data-prthumb="${e(x.id)}" alt="Foto ${x.nr}" title="Foto ${x.nr}">`).join('')}</div>` : ''; };
+
+  function regalPunkt(p, a, pk, fotos, dis) {
+    const pfad = `a.${a.id}.p.${pp(pk.id)}`, v = a.punkte[pk.id] || {};
+    return `<div class="ck pp" id="${domId(pfad)}">
+      <div class="q"><b>${e(pk.id)}</b> ${e(pk.q)}</div>
+      <div class="mut prkr">${e(pk.kr)} <i>(${e(pk.gr)})</i></div>
+      ${segBtns(pfad, R_WERTE, v.w, dis, 'ampel')}
+      ${BEFUND.has(v.w) ? `<div class="prbef">
+        <div class="row"><label class="f grow"><span>Ort (Gang/Feld/Ebene)</span><input type="text" data-prf="${pfad}.ort" value="${e(v.ort || '')}" ${dis}></label>
+          <label class="f grow"><span>Bauteil</span><input type="text" data-prf="${pfad}.bauteil" value="${e(v.bauteil || '')}" ${dis}></label></div>
+        <div class="row"><label class="f grow"><span>Maßnahme</span><select data-prf="${pfad}.code" ${dis}><option value="">wählen</option>${CODES.map(([c, t]) => `<option value="${c}" ${v.code === c ? 'selected' : ''}>${c}: ${e(t)}</option>`).join('')}</select></label>
+          <label class="f grow"><span>Frist</span><input type="text" data-prf="${pfad}.frist" value="${e(v.frist || '')}" ${dis}></label></div></div>` : ''}
+      <div class="row prnote"><input type="text" class="grow" placeholder="${BEFUND.has(v.w) ? 'Befund / Art der Abweichung' : 'Bemerkung'}" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
+      ${daumen(fotos, pfad)}
+    </div>`;
+  }
+  function orgPunkt(p, pk, fotos, dis) {
+    const pfad = `o.${pp(pk.id)}`, v = p.org[pk.id] || {};
+    return `<div class="ck pp" id="${domId(pfad)}"><div class="q"><b>${e(pk.id)}</b> ${e(pk.q)}</div>
+      ${segBtns(pfad, O_WERTE, v.w, dis)}
+      <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
+      ${daumen(fotos, pfad)}</div>`;
+  }
+  function leiterPunkt(l, pk, fotos, dis) {
+    const pfad = `l.${l.id}.p.${pp(pk.id)}`, v = l.punkte[pk.id] || {};
+    return `<div class="ck pp" id="${domId(pfad)}"><div class="q"><b>${e(pk.id)}</b> ${e(pk.q)}</div>
+      ${segBtns(pfad, L_WERTE, v.w, dis, 'lw')}
+      <div class="row prnote"><input type="text" class="grow" placeholder="${v.w === 'mangel' ? 'Mangel beschreiben' : 'Bemerkung'}" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
+      ${daumen(fotos, pfad)}</div>`;
+  }
+  function anlageHtml(p, a, i, fotos, dis) {
+    const z = anlageStand(a);
+    const feld = f => f.opt
+      ? `<label class="f"><span>${e(f.t)}</span><select data-prf="a.${a.id}.stamm.${f.k}" ${dis}><option value=""></option>${f.opt.map(o => `<option ${a.stamm[f.k] === o ? 'selected' : ''}>${e(o)}</option>`).join('')}</select></label>`
+      : `<label class="f"><span>${e(f.t)}</span><input type="text" ${f.num ? 'inputmode="numeric"' : ''} data-prf="a.${a.id}.stamm.${f.k}" value="${e(a.stamm[f.k] || '')}" ${dis}></label>`;
+    return `<details class="card pran" id="an_${e(a.id)}" ${i === 0 || !a.stamm.bereich ? 'open' : ''}>
+      <summary><b>Anlage ${i + 1}${a.stamm.bereich ? ': ' + e(a.stamm.bereich) : ''}</b> <span class="badge ${z.rot ? 'warn' : ''}">${e(z.ergebnis)}</span>
+        <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span></summary>
+      <div class="row">${R_STAMM.filter(f => ['bereich', 'art'].includes(f.k)).map(f => `<div class="grow">${feld(f)}</div>`).join('')}</div>
+      <details class="sec"><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
+        <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}</div></details>
+      ${R.map(g => `<h3 class="prg">${e(g.g)}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
+      <h3 class="prg">Prüfplakette</h3>
+      <div class="row"><label class="chk"><input type="checkbox" data-prf="a.${a.id}.plakette.an" ${a.plakette.an ? 'checked' : ''} ${dis}> Prüfplakette angebracht</label>
+        <label class="f"><span>nächste Prüfung (Monat/Jahr)</span><input type="month" data-prf="a.${a.id}.plakette.bis" value="${e(a.plakette.bis || '')}" ${dis}></label></div>
+      ${z.rot ? '<div class="hint">Befund rot: Plakette nur nach Instandsetzung bzw. betroffene Bereiche gesperrt kennzeichnen.</div>' : ''}
+      ${!dis && p.anlagen.length > 1 ? `<p><button type="button" class="btn del" data-act="prAnlageWeg" data-aid="${e(a.id)}">Anlage entfernen</button></p>` : ''}
+    </details>`;
+  }
+  function leiterHtml(p, l, i, fotos, dis) {
+    const sel = (k, liste, leer) => `<select data-prf="l.${l.id}.${k}" ${dis}><option value="">${leer || ''}</option>${liste.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${e(v)}" ${l[k] === v ? 'selected' : ''}>${e(t)}</option>`; }).join('')}</select>`;
+    const nM = Object.values(l.punkte).filter(v => v.w === 'mangel').length;
+    return `<details class="card prle" id="le_${e(l.id)}" ${!l.erg || i === p.leitern.length - 1 || l.id === p._neu ? 'open' : ''}>
+      <summary><b>Leiter ${e(l.nr || i + 1)}</b> ${l.art ? e(wertTxt(L_ARTEN, l.art)) : ''} ${l.erg ? `<span class="badge ${l.erg === 'io' ? 'ok' : 'warn'}">${e(wertTxt(L_ERG, l.erg))}</span>` : '<span class="badge">offen</span>'}${nM ? ` <span class="mut">${nM} Mangel</span>` : ''}</summary>
+      <div class="row"><label class="f grow"><span>Nr. beim Kunden</span><input type="text" data-prf="l.${l.id}.nr" value="${e(l.nr)}" ${dis}></label>
+        <label class="f grow"><span>Art</span>${sel('art', L_ARTEN)}</label></div>
+      <div class="row"><label class="f grow"><span>Werkstoff</span>${sel('werkstoff', L_WERKSTOFF)}</label>
+        <label class="f grow"><span>Standort</span><input type="text" data-prf="l.${l.id}.standort" value="${e(l.standort)}" ${dis}></label></div>
+      <div class="row"><label class="f grow"><span>Hersteller, Typ, Sprossen/Stufen</span><input type="text" data-prf="l.${l.id}.typ" value="${e(l.typ)}" ${dis}></label>
+        <label class="f grow"><span>Normkennzeichnung (EN 131 / EN 14183)</span>${sel('norm', ['vorhanden', 'fehlt', 'nicht lesbar'])}</label></div>
+      ${leiterZu(l).map(pk => leiterPunkt(l, pk, fotos, dis)).join('')}
+      <div class="row" style="margin-top:8px"><label class="f grow"><span>Ergebnis</span>${sel('erg', L_ERG, 'wählen')}</label>
+        <label class="f grow"><span>Plakette bis (Monat/Jahr)</span><input type="month" data-prf="l.${l.id}.bis" value="${e(l.bis || '')}" ${dis || l.erg === 'aus' ? 'disabled' : ''}></label></div>
+      <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung zur Leiter" data-prf="l.${l.id}.n" value="${e(l.n || '')}" ${dis}>${kamera(`l.${l.id}`, dis)}</div>
+      ${daumen(fotos, `l.${l.id}`)}
+      ${!dis ? `<p><button type="button" class="btn" data-act="prLeiterKopie" data-lid="${e(l.id)}">Kopieren (gleicher Typ)</button>${p.leitern.length > 1 ? ` <button type="button" class="btn del" data-act="prLeiterWeg" data-lid="${e(l.id)}">Entfernen</button>` : ''}</p>` : ''}
+    </details>`;
+  }
+  // Auswahlliste für die Zuordnung freier Fotos
+  function refOptionen(p, akt) {
+    const o = [['', 'ohne Zuordnung']];
+    if (p.teil === 'regal') p.anlagen.forEach((a, i) => { o.push([`a.${a.id}`, `Anlage ${i + 1} allgemein`]); R_PUNKTE.forEach(pk => o.push([`a.${a.id}.p.${pp(pk.id)}`, `A${i + 1} ${pk.id} ${pk.q}`])); });
+    else { L_ORG.forEach(pk => o.push([`o.${pp(pk.id)}`, `${pk.id} ${pk.q}`])); p.leitern.forEach((l, i) => { o.push([`l.${l.id}`, `Leiter ${l.nr || i + 1} allgemein`]); leiterZu(l).forEach(pk => o.push([`l.${l.id}.p.${pp(pk.id)}`, `Leiter ${l.nr || i + 1} ${pk.id} ${pk.q}`])); }); }
+    return o.map(([v, t]) => `<option value="${e(v)}" ${v === (akt || '') ? 'selected' : ''}>${e(t.length > 70 ? t.slice(0, 69) + '…' : t)}</option>`).join('');
+  }
+
+  const views = {
+    async pr(arg) {
+      if (!arg) return liste();
+      if (arg.startsWith('neu~')) {
+        const [, kid, teil] = arg.split('~');
+        const p = await neu(kid, teil);
+        location.replace('#pr/' + p.id);
+        return '<p class="mut">Wird angelegt …</p>';
+      }
+      const p = await DB.get('pruefungen', arg);
+      if (!p) return '<p>Prüfung nicht gefunden.</p>';
+      const k = await DB.get('kunden', p.kundeId) || {};
+      const fotos = await fotosVon(p.id);
+      const zu = p.status !== 'erfassung', dis = zu ? 'disabled' : '';
+      const frei = fotos.filter(f => !f.ref);
+      let inhalt;
+      if (p.teil === 'regal') {
+        inhalt = `${p.anlagen.map((a, i) => anlageHtml(p, a, i, fotos, dis)).join('')}
+          ${!zu ? '<p><button type="button" class="btn" data-act="prAnlageNeu">+ Weitere Regalanlage</button></p>' : ''}`;
+      } else {
+        const z = leiterStand(p);
+        inhalt = `<details class="card" open><summary><b>Organisation (einmal je Termin)</b></summary>${L_ORG.map(pk => orgPunkt(p, pk, fotos, dis)).join('')}</details>
+          <h3>Leitern und Tritte (${p.leitern.length}) <span class="mut">${z.io} i. O. · ${z.mangel} Mangel · ${z.aus} ausgesondert${z.offen ? ' · ' + z.offen + ' offen' : ''}</span></h3>
+          ${p.leitern.map((l, i) => leiterHtml(p, l, i, fotos, dis)).join('')}
+          ${!zu ? '<p><button type="button" class="btn" data-act="prLeiterNeu">+ Weitere Leiter</button></p>' : ''}`;
+      }
+      return `<h2>${TEIL[p.teil]}</h2>
+        <p class="mut">${e(k.name || '')} · ${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</p>
+        <div class="card">
+          <div class="row"><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></div>
+          <div class="row" style="margin-top:8px">
+            <label class="f grow"><span>Datum</span><input type="date" data-prf="datum" value="${e(p.datum)}" ${dis}></label>
+            <label class="f grow"><span>Beginn</span><input type="time" data-prf="beginn" value="${e(hhmm(p.beginn))}" ${dis}></label>
+            <label class="f grow"><span>Ende</span><input type="time" data-prf="ende" value="${e(hhmm(p.ende))}" ${dis}></label>
+          </div>
+          ${p.teil === 'regal' ? `<label class="f"><span>Prüfart</span><select data-prf="pruefart" ${dis}>${PRUEFARTEN.map(x => `<option ${p.pruefart === x ? 'selected' : ''}>${e(x)}</option>`).join('')}</select></label>` : ''}
+          ${k.typ === 'asd' ? `<label class="f"><span>Leistungsnummer ASD (optional)</span><input type="text" inputmode="numeric" data-prf="leistung.nr" value="${e(p.leistung.nr || '')}" ${dis}></label>
+            <p class="mut">Wird nur mitgeschrieben, nichts geht nach myASI. Nummer vorher gegen den Leistungskatalog prüfen; eine eigene Nummer für Regal-/Leiterprüfung ist bisher nicht bekannt.</p>` : ''}
+        </div>
+        <div class="hint">Bewertung: ${p.teil === 'regal' ? 'i. O. ohne Befund · grün/orange/rot Schaden nach Ampel DIN EN 15635 · n. z. nicht zutreffend · n. g. nicht geprüft' : 'i. O. · Mangel · n. z. nicht zutreffend'}. Fotos am Prüfpunkt werden direkt zugeordnet, freie Fotos unten.</div>
+        ${inhalt}
+        <div class="card"><h3>Weitere Fotos (ohne Zuordnung)</h3>
+          ${!zu ? `<p><label class="btn ye">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-prfoto="" data-kamera="1"></label>
+            <label class="btn">Aus Galerie<input type="file" accept="image/*" multiple hidden data-prfoto=""></label></p>` : ''}
+          ${fotos.length ? `<div class="prfotoliste">${fotos.map(f => `<div class="prfz"><img data-prthumb="${e(f.id)}" alt="Foto ${f.nr}"><div class="grow"><b>Foto ${f.nr}</b>
+            <select data-prref="${e(f.id)}" ${dis}>${refOptionen(p, f.ref)}</select></div>${!zu ? `<button type="button" class="btn del" data-act="prFotoWeg" data-fid="${e(f.id)}" aria-label="Foto löschen">×</button>` : ''}</div>`).join('')}</div>` : '<p class="mut">keine Fotos</p>'}
+          ${frei.length ? `<p class="mut">${frei.length} Foto(s) ohne Zuordnung: Claude ordnet sie bei der Auswertung per Bildanalyse zu (als Vorschlag gekennzeichnet). Du kannst sie hier auch selbst zuordnen.</p>` : ''}
+        </div>
+        <div class="card"><h3>Bemerkungen des Prüfers</h3><textarea data-prf="bemerkung" rows="4" ${dis}>${e(p.bemerkung || '')}</textarea></div>
+        <div class="card"><h3>Abschluss</h3>
+          ${p.status === 'erfassung' ? `<p><button type="button" class="btn ye" data-act="prAbschluss">Prüfung abschließen</button></p>
+            <p class="mut">Danach ist die Erfassung gesperrt. Beim Abgleich entstehen Fotos, Erfassungsdatei und Prüfprotokoll (Word und PDF, ENTWURF) in ${e(ORDNER)}.</p>` : ''}
+          ${p.status !== 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}" ${p.status === 'synchronisiert' && p.sig ? 'disabled' : ''}></label>
+            ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">`
+              : `<p><button type="button" class="btn" data-act="prUnterschrift">Vom Auftraggeber unterschreiben lassen (optional)</button></p>`}
+            <p><button type="button" class="btn" data-act="prOeffnen">Wieder öffnen und bearbeiten</button></p>` : ''}
+          ${p.ablage ? `<p>Ablage: ${e(p.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(p.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>
+            ${p.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(p.docxId)}/view" target="_blank" rel="noopener">Protokoll (Word)</a>${p.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(p.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}
+            ${p.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(p.pdfFehler)}</p>` : ''}` : ''}
+          <p><button type="button" class="btn" data-act="prWord">Protokoll-Vorschau (Word) herunterladen</button>
+            ${p.status !== 'synchronisiert' ? `<button type="button" class="btn del" data-act="prLoeschen" style="margin-left:8px">Löschen (nur Gerät)</button>` : ''}</p>
+        </div>`;
+    }
+  };
+  async function liste() {
+    const alle = (await DB.all('pruefungen')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
+    const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
+    return `<h2>Regal- und Leiterprüfung</h2>
+      <div class="hint">Neue Prüfung: Kunde öffnen (ASD oder Individual), dort „Neue Regalprüfung“ oder „Neue Leiterprüfung“. <a href="#kunden">Kunden</a></div>
+      <div class="list card">${alle.map(p => `<a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
+      <p class="mut">Grundlagen: Regal nach Vorlage Rev02 (DIN EN 15635, DGUV Information 208-043 und 208-061), Leiter nach DGUV Information 208-016 und TRBS 2121 Teil 2. Wissensbasis in Drive: myASI/_Module/06_Regal_und_Leiterpruefung.</p>`;
+  }
+  async function kundenBlock(k) {
+    if (!k) return '';
+    const l = (await DB.byIndex('pruefungen', 'kunde', k.id)).sort((a, b) => b.datum.localeCompare(a.datum));
+    return `<details class="card" id="kPr"><summary class="btn"><b>Regal- und Leiterprüfungen (${l.length})</b></summary>
+      <div class="list card">${l.map(p => `<a href="#pr/${e(p.id)}"><span class="grow">${api.datumDE(p.datum)} · ${TEIL[p.teil]}</span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>`).join('') || '<span class="mut">keine in diesem Gerät</span>'}</div>
+      <p><a class="btn pri" href="#pr/neu~${e(k.id)}~regal">Neue Regalprüfung</a> <a class="btn pri" href="#pr/neu~${e(k.id)}~leiter" style="margin-left:8px">Neue Leiterprüfung</a></p>
+    </details>`;
+  }
+
+  // ---------- Eingaben ----------
+  async function eingabe(el) {
+    const id = api.aktuell().arg;
+    if (el.dataset.prref !== undefined) {
+      const f = await DB.get('dateien', el.dataset.prref); if (!f) return;
+      f.ref = el.value; await DB.put('dateien', f); api.toast('Zuordnung gespeichert.'); return;
+    }
+    const pfad = el.dataset.prf, t = pfad.split('.'), feld = t.pop();
+    const wert = el.type === 'checkbox' ? el.checked : el.value;
+    const p = await aendern(id, x => {
+      if (['beginn', 'ende'].includes(pfad)) { x[pfad] = zeitAus(x.datum, wert); return; }
+      if (pfad === 'datum') { const b = hhmm(x.beginn), en = hhmm(x.ende); x.datum = wert; x.beginn = zeitAus(wert, b); x.ende = zeitAus(wert, en); return; }
+      const z = t.length ? ziel(x, t.join('.'), true) : x;
+      if (z) z[feld] = wert;
+    });
+    // Zusammenfassungen (Kopfzeile Anlage/Leiter) nachziehen, wenn sich Art oder Ergebnis ändert
+    if (['art', 'erg', 'bereich'].includes(feld)) { api.render(); return; }
+    return p;
+  }
+  async function fotoAufnahme(el) {
+    const files = [...el.files]; el.value = '';
+    const id = api.aktuell().arg, ref = el.dataset.prfoto || '';
+    for (const file of files) {
+      const zeit = await api.aufnahmezeit(file);
+      const blob = await api.verkleinern(file, CONFIG.foto.maxKante, CONFIG.foto.qualitaet);
+      const thumb = await api.verkleinern(blob, 320, 0.7);
+      const p = await aendern(id, x => { x.fotoNr = (x.fotoNr || 0) + 1; });
+      await DB.put('dateien', { id: DB.id('pf'), besuchId: p.id, art: 'prfoto', nr: p.fotoNr, ref, aufgenommen: zeit, blob, thumb, mime: 'image/jpeg', driveId: null });
+      if (el.dataset.kamera && (await DB.setting('fotoKopie')) !== false) {
+        const k = await DB.get('kunden', p.kundeId);
+        api.speichern(file, `MG-ASI_${p.datum}_${KURZ[p.teil]}_${san(k ? k.name : 'Kunde').replace(/\s+/g, '_')}_${String(p.fotoNr).padStart(3, '0')}.jpg`);
+      }
+    }
+    api.toast(files.length > 1 ? `${files.length} Fotos gespeichert.` : 'Foto gespeichert.');
+    api.render();
+  }
+  async function punktNeuZeichnen(pfad) {
+    const p = await DB.get('pruefungen', api.aktuell().arg);
+    const el = document.getElementById(domId(pfad)); if (!p || !el) return api.render();
+    const fotos = await fotosVon(p.id), dis = p.status !== 'erfassung' ? 'disabled' : '';
+    const t = zerlegen(pfad);
+    let html = '';
+    if (t[0] === 'a') { const a = p.anlagen.find(x => x.id === t[1]); html = regalPunkt(p, a, R_PUNKTE.find(x => x.id === t[3]), fotos, dis); }
+    else if (t[0] === 'o') html = orgPunkt(p, L_ORG.find(x => x.id === t[1]), fotos, dis);
+    else { const l = p.leitern.find(x => x.id === t[1]); html = leiterPunkt(l, L_ZU.find(x => x.id === t[3]), fotos, dis); }
+    el.outerHTML = html;
+    // Kopf der Anlage (Zähler) aktualisieren
+    if (t[0] === 'a') {
+      const a = p.anlagen.find(x => x.id === t[1]), z = anlageStand(a), s = document.querySelector(`#an_${CSS.escape(a.id)} > summary`);
+      if (s) s.innerHTML = `<b>Anlage ${p.anlagen.indexOf(a) + 1}${a.stamm.bereich ? ': ' + e(a.stamm.bereich) : ''}</b> <span class="badge ${z.rot ? 'warn' : ''}">${e(z.ergebnis)}</span> <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span>`;
+    }
+    nachRender();
+  }
+
+  // ---------- Knöpfe ----------
+  async function aktion(t) {
+    const id = api.aktuell().arg;
+    switch (t.dataset.act) {
+      case 'prw': {
+        const pfad = t.dataset.pfad, v = t.dataset.v;
+        await aendern(id, x => {
+          const z = ziel(x, pfad, true);
+          z.w = z.w === v ? '' : v;   // erneutes Tippen hebt die Auswahl auf
+          if (BEFUND.has(z.w) && (!z.frist || Object.values(FRIST).includes(z.frist))) z.frist = FRIST[z.w];
+          if (z.w === 'rot' && !z.code) z.code = 's';
+        });
+        await punktNeuZeichnen(pfad);
+        return true;
+      }
+      case 'prAnlageNeu': { const p = await aendern(id, x => x.anlagen.push(neueAnlage(x.datum))); api.render(); setTimeout(() => { const el = document.getElementById('an_' + p.anlagen[p.anlagen.length - 1].id); if (el) el.scrollIntoView(); }, 300); return true; }
+      case 'prAnlageWeg': {
+        if (!confirm('Diese Regalanlage mit allen Eintragungen entfernen? Fotos bleiben, werden aber „ohne Zuordnung“.')) return true;
+        await aendern(id, x => { x.anlagen = x.anlagen.filter(a => a.id !== t.dataset.aid); });
+        for (const f of await fotosVon(id)) if ((f.ref || '').startsWith(`a.${t.dataset.aid}`)) { f.ref = ''; await DB.put('dateien', f); }
+        api.render(); return true;
+      }
+      case 'prLeiterNeu': case 'prLeiterKopie': {
+        const p = await aendern(id, x => {
+          const v = t.dataset.lid && x.leitern.find(l => l.id === t.dataset.lid);
+          const n = neueLeiter(x.datum, v);
+          if (v) x.leitern.splice(x.leitern.indexOf(v) + 1, 0, n); else x.leitern.push(n);
+          x._neu = n.id;
+        });
+        api.render(); setTimeout(() => { const el = document.getElementById('le_' + p._neu); if (el) { el.scrollIntoView(); const i = el.querySelector('input'); if (i) i.focus(); } }, 300);
+        return true;
+      }
+      case 'prLeiterWeg': {
+        if (!confirm('Diese Leiter aus der Liste entfernen? Fotos bleiben, werden aber „ohne Zuordnung“.')) return true;
+        await aendern(id, x => { x.leitern = x.leitern.filter(l => l.id !== t.dataset.lid); });
+        for (const f of await fotosVon(id)) if ((f.ref || '').startsWith(`l.${t.dataset.lid}`)) { f.ref = ''; await DB.put('dateien', f); }
+        api.render(); return true;
+      }
+      case 'prFotoWeg': {
+        if (!confirm('Foto aus dem Gerät löschen?')) return true;
+        await DB.del('dateien', t.dataset.fid); api.render(); return true;
+      }
+      case 'prAbschluss': {
+        const p = await DB.get('pruefungen', id);
+        const fotos = await fotosVon(id);
+        const warn = pruefen(p, fotos);
+        let ende = p.ende;
+        if (!ende) {
+          const j = new Date();
+          if (!confirm(`Es ist kein Ende eingetragen. Ende auf jetzt (${hhmm(j.toISOString())} Uhr) setzen?\n\nAbbrechen: Ende selbst eintragen.`)) return true;
+          ende = j.toISOString();
+        }
+        if (p.beginn && new Date(ende) <= new Date(p.beginn)) { api.toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return true; }
+        if (warn.length && !confirm('Hinweise:\n- ' + warn.join('\n- ') + '\n\nTrotzdem abschließen?')) return true;
+        await aendern(id, x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
+        api.toast('Abgeschlossen. Wird beim nächsten Abgleich übertragen.', 5000);
+        if (navigator.onLine && Drive.angemeldet) api.sync(); else api.render();
+        return true;
+      }
+      case 'prUnterschrift': {
+        const p = await DB.get('pruefungen', id);
+        const k = await DB.get('kunden', p.kundeId) || {};
+        Busy.aus();
+        const png = await Bn.pad(`<b>${e(TEIL[p.teil])}</b> · ${e(k.name || '')} · ${api.datumDE(p.datum)}<br><span>Kenntnisnahme des Prüfergebnisses durch den Auftraggeber</span>`,
+          `Unterschrift (Auftraggeber)${p.kundeName ? ': ' + e(p.kundeName) : ''}`);
+        if (!png) return true;
+        await aendern(id, x => { x.sig = png; x.sigAm = new Date().toISOString(); if (x.status === 'synchronisiert') x.status = 'abgeschlossen'; });
+        api.toast('Unterschrift gespeichert. Das Protokoll wird beim nächsten Abgleich neu erzeugt.', 5000);
+        if (navigator.onLine && Drive.angemeldet) api.sync(); else api.render();
+        return true;
+      }
+      case 'prOeffnen': {
+        const p = await DB.get('pruefungen', id);
+        if (!confirm((p.sig ? 'Die Unterschrift des Auftraggebers wird verworfen. ' : '') + (p.status === 'synchronisiert' ? 'Nach erneutem Abschluss ersetzt der Abgleich die Dateien in Drive. ' : '') + 'Fortfahren?')) return true;
+        await aendern(id, x => { x.status = 'erfassung'; x.sig = null; x.sigAm = null; });
+        api.render(); return true;
+      }
+      case 'prWord': {
+        const p = await DB.get('pruefungen', id);
+        const blob = await protokoll(p, await DB.get('kunden', p.kundeId) || {}, await fotosVon(id));
+        api.speichern(blob, 'VORSCHAU_' + dateiname(p, 'docx'));
+        return true;
+      }
+      case 'prLoeschen': {
+        const p = await DB.get('pruefungen', id);
+        if (!confirm('Diese Prüfung mit allen Fotos aus dem Gerät löschen?' + (p.sig ? ' Die Unterschrift geht verloren.' : ''))) return true;
+        for (const f of await fotosVon(id)) await DB.del('dateien', f.id);
+        await DB.del('pruefungen', id);
+        location.hash = 'kunde/' + p.kundeId; return true;
+      }
+    }
+    return false;
+  }
+  // Hinweise vor dem Abschluss (nicht blockierend)
+  function pruefen(p, fotos) {
+    const w = [];
+    const mitFoto = new Set(fotos.map(f => f.ref || ''));
+    if (p.teil === 'regal') {
+      p.anlagen.forEach((a, i) => {
+        const z = anlageStand(a);
+        if (z.offen) w.push(`Anlage ${i + 1}: ${z.offen} Prüfpunkt(e) ohne Eintrag`);
+        if (!a.stamm.bereich) w.push(`Anlage ${i + 1}: Bereich/Halle fehlt`);
+        const ohne = R_PUNKTE.filter(pk => BEFUND.has((a.punkte[pk.id] || {}).w) && (!mitFoto.has(`a.${a.id}.p.${pp(pk.id)}`) || !(a.punkte[pk.id].ort || '').trim()));
+        if (ohne.length) w.push(`Anlage ${i + 1}: Befund ohne Foto oder Ort bei ${ohne.map(x => x.id).join(', ')}`);
+      });
+    } else {
+      const oOffen = L_ORG.filter(pk => !(p.org[pk.id] || {}).w).length;
+      if (oOffen) w.push(`Organisation: ${oOffen} Punkt(e) ohne Eintrag`);
+      p.leitern.forEach((l, i) => {
+        if (!l.erg) w.push(`Leiter ${l.nr || i + 1}: kein Ergebnis`);
+        if (!l.art) w.push(`Leiter ${l.nr || i + 1}: Art fehlt`);
+        if (l.erg === 'io' && Object.values(l.punkte).some(v => v.w === 'mangel')) w.push(`Leiter ${l.nr || i + 1}: Ergebnis i. O., aber Mangel angekreuzt`);
+      });
+    }
+    return w;
+  }
+
+  // ---------- Prüfprotokoll als Word (ohne Vorlage, Arial 10 pt) ----------
+  const x = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}${o.sz ? `<w:sz w:val="${o.sz}"/><w:szCs w:val="${o.sz}"/>` : ''}</w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+  const par = (inhalt, o = {}) => `<w:p><w:pPr>${o.keep ? '<w:keepNext/>' : ''}${o.brk ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="${o.before || 0}" w:after="${o.after ?? 60}"/>${o.jc ? `<w:jc w:val="${o.jc}"/>` : ''}</w:pPr>${inhalt}</w:p>`;
+  const txt = (t, o = {}) => par(run(t, o), o);
+  const titel = (t, o = {}) => par(run(t, { b: 1, sz: o.sz || 24 }), { before: o.before ?? 200, after: 80, keep: 1, brk: o.brk });
+  const FARBE = { gruen: '92D050', orange: 'FFC000', rot: 'FF4B4B', io: 'E2EFDA', mangel: 'FFC7C7', aus: 'FF4B4B' };
+  // zeilen: [[zelle,...]], zelle = string | {t, b, fill, xml}
+  function tabelle(breiten, kopf, zeilen) {
+    const zelle = (z, w, kopfZ) => {
+      const o = typeof z === 'object' && z ? z : { t: z };
+      const fill = o.fill || (kopfZ ? 'D9E2E3' : '');
+      const inhalt = o.xml || String(o.t ?? '').split('\n').map(l => par(run(l, { b: o.b || kopfZ }), { after: 0 })).join('');
+      return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.span > 1 ? `<w:gridSpan w:val="${o.span}"/>` : ''}${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ''}</w:tcPr>${inhalt || '<w:p/>'}</w:tc>`;
+    };
+    const b = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="8C9A9C"/>`).join('');
+    return `<w:tbl><w:tblPr><w:tblW w:w="${breiten.reduce((a, c) => a + c, 0)}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${b}</w:tblBorders><w:tblCellMar><w:top w:w="30" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:bottom w:w="30" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr>
+      <w:tblGrid>${breiten.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>
+      ${kopf ? `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${kopf.map((z, i) => zelle(z, breiten[i], true)).join('')}</w:tr>` : ''}
+      ${zeilen.map(r => { let c = 0; return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map(z => { const n = (z && z.span) || 1, w = breiten.slice(c, c + n).reduce((a, v) => a + v, 0); c += n; return zelle(z, w); }).join('')}</w:tr>`; }).join('')}</w:tbl>`;
+  }
+  const kv = zeilen => tabelle([3200, 6438], null, zeilen.map(([a, b]) => [{ t: a, b: 1, fill: 'EEF3F3' }, b]));
+
+  async function protokoll(p, k, fotos, mitFotos = true) {
+    const bilder = [];
+    const bild = (blob, w, h, maxB, maxH, name) => {
+      const f = Math.min(maxB / w, maxH / h), cx = Math.round(w * f), cy = Math.round(h * f), nr = bilder.length + 1;
+      const rid = `rIdBild${nr}`;
+      bilder.push({ rid, datei: `media/bild${nr}.${blob.type === 'image/png' ? 'png' : 'jpg'}`, blob });
+      return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${nr}" name="${x(name)}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${nr}" name="${x(name)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    };
+    const masse = async b => { const m = await createImageBitmap(b); const r = { w: m.width, h: m.height }; if (m.close) m.close(); return r; };
+    const fotoNr = new Map(fotos.map(f => [f.id, f.nr]));
+    const fotosZu = ref => fotos.filter(f => (f.ref || '') === ref).map(f => fotoNr.get(f.id)).join(', ');
+    const adr = [k.anschrift, [k.plz, k.ort && !(k.anschrift || '').includes(k.ort) ? k.ort : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    const B = [];
+    B.push(par(run(`Prüfprotokoll ${p.teil === 'regal' ? 'Regalinspektion' : 'Leitern und Tritte'}`, { b: 1, sz: 32 }), { after: 40 }));
+    B.push(txt(p.teil === 'regal' ? 'Prüfung von Lagereinrichtungen nach § 14 BetrSichV i. V. m. DIN EN 15635, DGUV Information 208-043 und DGUV Information 208-061'
+      : 'Prüfung von Leitern und Tritten nach § 14 BetrSichV i. V. m. TRBS 2121 Teil 2 und DGUV Information 208-016', { i: 1 }));
+    B.push(txt(`ENTWURF, erzeugt von der App am ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Prüfer.`, { c: 'C62F22', sz: 18, after: 160 }));
+    B.push(titel('Auftraggeber und Prüfdaten', { before: 0 }));
+    const z = [['Auftraggeber / Firma', `${k.name || ''}${k.typ === 'asd' && k.nr ? ' (ASD ' + k.nr + ')' : ''}`], ['Anschrift Standort', adr],
+      ['Datum der Prüfung', api.datumDE(p.datum)], ['Zeit', `${hhmm(p.beginn)} bis ${hhmm(p.ende) || 'offen'} Uhr`]];
+    if (p.teil === 'regal') z.push(['Prüfart', p.pruefart || '']);
+    z.push(['Prüfer', `${PRUEFER}, zur Prüfung befähigte Person nach TRBS 1203`]);
+    if (p.leistung && p.leistung.nr) z.push(['Leistungsnummer ASD', p.leistung.nr]);
+    B.push(kv(z));
+
+    if (p.teil === 'regal') {
+      B.push(titel('Ergebnis der Prüfung'));
+      B.push(tabelle([600, 2700, 1000, 1000, 1000, 1000, 2338], ['Nr.', 'Anlage / Bereich', 'rot', 'orange', 'grün', 'n. g. / offen', 'Ergebnis, Plakette'],
+        p.anlagen.map((a, i) => { const s = anlageStand(a); return [String(i + 1), [a.stamm.bereich, a.stamm.art].filter(Boolean).join(', '),
+          { t: s.rot, fill: s.rot ? FARBE.rot : '' }, { t: s.orange, fill: s.orange ? FARBE.orange : '' }, { t: s.gruen, fill: s.gruen ? FARBE.gruen : '' }, `${s.ng} / ${s.offen}`,
+          `${s.ergebnis}\n${a.plakette.an ? 'Plakette angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'keine Plakette angebracht'}`]; })));
+      // Mängel und Maßnahmen
+      const m = [];
+      p.anlagen.forEach((a, i) => R_PUNKTE.forEach(pk => { const v = a.punkte[pk.id] || {}; if (BEFUND.has(v.w)) m.push({ a, i, pk, v }); }));
+      B.push(titel('Mängel und Maßnahmen'));
+      B.push(m.length ? tabelle([500, 1500, 1900, 2300, 900, 1500, 1038], ['Nr.', 'Anlage, Ort', 'Prüfpunkt, Bauteil', 'Befund', 'Ampel', 'Maßnahme, Frist', 'Foto'],
+        m.map((r, j) => [String(j + 1), `A${r.i + 1}${r.v.ort ? ', ' + r.v.ort : ''}`, `${r.pk.id} ${r.pk.q}${r.v.bauteil ? '\n' + r.v.bauteil : ''}`, r.v.n || '',
+          { t: wertTxt(R_WERTE, r.v.w), fill: FARBE[r.v.w], b: 1 }, `${r.v.code ? r.v.code + ': ' + wertTxt(CODES, r.v.code) : ''}${r.v.frist ? '\n' + r.v.frist : ''}`, fotosZu(`a.${r.a.id}.p.${pp(r.pk.id)}`)]))
+        : txt('Zum Zeitpunkt der Prüfung wurden keine Schäden festgestellt.'));
+      B.push(txt('Maßnahmen-Code: i instand setzen, m montieren/ergänzen, e ersetzen, z zentrisch einlagern, s entladen und sperren, u umlagern/Last reduzieren. Spalten „verantwortlich“ und „erledigt am“ führt der Betreiber.', { sz: 18, before: 60 }));
+      // Je Anlage: Stammdaten und Prüfliste
+      p.anlagen.forEach((a, i) => {
+        B.push(titel(`Anlage ${i + 1}${a.stamm.bereich ? ': ' + a.stamm.bereich : ''}`, { brk: 1, before: 0 }));
+        B.push(kv(R_STAMM.map(f => [f.t, a.stamm[f.k] || '']).concat([['Prüfplakette', a.plakette.an ? 'angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'nicht angebracht']])));
+        B.push(par('', { after: 80 }));
+        B.push(tabelle([550, 3300, 1000, 3688, 1100], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Ort, Befund / Bemerkung', 'Foto'],
+          R.flatMap(g => [[{ t: g.g, b: 1, fill: 'EEF3F3', span: 5 }],
+            ...g.p.map(pk => { const v = a.punkte[pk.id] || {}; return [pk.id, `${pk.q}\n(${pk.gr})`, { t: wertTxt(R_WERTE, v.w) || 'offen', fill: FARBE[v.w] || '' },
+              [v.ort, v.bauteil, v.n].filter(Boolean).join('; '), fotosZu(`a.${a.id}.p.${pp(pk.id)}`)]; })])));
+      });
+    } else {
+      const s = leiterStand(p);
+      B.push(titel('Ergebnis der Prüfung'));
+      B.push(txt(`${p.leitern.length} Leiter(n) und Tritt(e) geprüft: ${s.io} ohne Mangel, ${s.mangel} mit Mangel (instand setzen), ${s.aus} ausgesondert${s.offen ? ', ' + s.offen + ' ohne Ergebnis' : ''}.`));
+      B.push(tabelle([800, 1700, 1200, 1900, 1800, 1100, 1138], ['Nr.', 'Art', 'Werkstoff', 'Standort', 'Ergebnis', 'Plakette bis', 'Foto'],
+        p.leitern.map((l, i) => [l.nr || String(i + 1), wertTxt(L_ARTEN, l.art), l.werkstoff, l.standort, { t: wertTxt(L_ERG, l.erg) || 'offen', fill: FARBE[l.erg] || '' },
+          l.erg === 'aus' ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')])));
+      const m = [];
+      p.leitern.forEach((l, i) => { leiterZu(l).forEach(pk => { const v = l.punkte[pk.id] || {}; if (v.w === 'mangel') m.push([l.nr || String(i + 1), `${pk.id} ${pk.q}`, v.n || '', wertTxt(L_ERG, l.erg), fotosZu(`l.${l.id}.p.${pp(pk.id)}`)]); });
+        if (l.n) m.push([l.nr || String(i + 1), 'Bemerkung', l.n, wertTxt(L_ERG, l.erg), fotosZu(`l.${l.id}`)]); });
+      B.push(titel('Mängel je Leiter'));
+      B.push(m.length ? tabelle([800, 3300, 2700, 1800, 1038], ['Leiter', 'Prüfpunkt', 'Befund / Bemerkung', 'Maßnahme', 'Foto'], m) : txt('Keine Mängel festgestellt.'));
+      B.push(titel('Organisation'));
+      B.push(tabelle([650, 4850, 1100, 2238, 800], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung', 'Foto'],
+        L_ORG.map(pk => { const v = p.org[pk.id] || {}; return [pk.id, pk.q, { t: wertTxt(O_WERTE, v.w) || 'offen', fill: v.w === 'mangel' ? FARBE.mangel : '' }, v.n || '', fotosZu(`o.${pp(pk.id)}`)]; })));
+    }
+    if ((p.bemerkung || '').trim()) { B.push(titel('Bemerkungen des Prüfers')); String(p.bemerkung).split('\n').forEach(l => B.push(txt(l))); }
+
+    // Fotodokumentation: zwei Fotos je Zeile
+    if (mitFotos && fotos.length) {
+      B.push(titel('Fotodokumentation', { brk: 1, before: 0 }));
+      const zellen = [];
+      for (const f of fotos) {
+        const kl = await api.verkleinern(f.blob, 1400, 0.8), mm = await masse(kl);
+        const v = refWert(p, f.ref);
+        zellen.push({ xml: par(bild(kl, mm.w, mm.h, 8.1 * 360000, 6.6 * 360000, `Foto ${f.nr}`), { after: 40, jc: 'center' }) +
+          par(run(`Foto ${f.nr}: `, { b: 1, sz: 18 }) + run(refText(p, f.ref) + (v ? '. ' + v : ''), { sz: 18 }), { after: 0 }) });
+      }
+      const reihen = [];
+      for (let i = 0; i < zellen.length; i += 2) reihen.push([zellen[i], zellen[i + 1] || '']);
+      B.push(tabelle([4819, 4819], null, reihen));
+    }
+    // Hinweise, Grundlagen, Unterschriften
+    B.push(titel('Grundsätzliche Hinweise', { brk: !(mitFotos && fotos.length) ? 0 : 0 }));
+    B.push(txt(HINWEISE[p.teil]));
+    B.push(titel('Rechtsgrundlagen und Regelwerke'));
+    GRUNDLAGEN[p.teil].forEach(g => B.push(txt('• ' + g, { after: 20 })));
+    B.push(txt('Gesetze und Verordnungen sind verbindlich; Technische Regeln lösen bei Einhaltung die Vermutungswirkung aus; DGUV Informationen und DIN-Normen sind Erkenntnisquellen. Herstellerangaben haben Vorrang, wenn sie strenger sind.', { sz: 18, before: 60 }));
+    const v = await DB.setting('bnVorlage');
+    const sigSifa = v && v.sifa ? bild(v.sifa, ...(await (async () => { const m = await masse(v.sifa); return [m.w, m.h]; })()), 5 * 360000, 1.3 * 360000, 'Unterschrift Prüfer') : '';
+    const sigKunde = p.sig ? bild(p.sig, ...(await (async () => { const m = await masse(p.sig); return [m.w, m.h]; })()), 5 * 360000, 1.3 * 360000, 'Unterschrift Auftraggeber') : '';
+    B.push(titel('Unterschriften'));
+    B.push(tabelle([4819, 4819], null, [[{ xml: par(sigSifa || run(' '), { after: 0 }) }, { xml: par(sigKunde || run(' '), { after: 0 }) }],
+      [`${api.datumDE(p.datum)}, ${PRUEFER}\nPrüfer, zur Prüfung befähigte Person`, `${p.sigAm ? api.datumDE(p.sigAm.slice(0, 10)) + ', ' : ''}${p.kundeName || ''}\nAuftraggeber (Kenntnisnahme)`]]));
+
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+    const fuss = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run(`${TEIL[p.teil]} ${k.name || ''}, ${api.datumDE(p.datum)} · Seite `, { sz: 16, c: '566A6C' })}<w:r><w:rPr><w:sz w:val="16"/><w:color w:val="566A6C"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="566A6C"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="566A6C"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="566A6C"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/><w:color w:val="566A6C"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${B.join('')}<w:sectPr><w:footerReference w:type="default" r:id="rIdFuss"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="de-DE"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="60" w:line="252" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`;
+    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdFuss" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>${bilder.map(b => `<Relationship Id="${b.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${b.datei}"/>`).join('')}</Relationships>`;
+    const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
+    const root = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+    const ein = [{ name: '[Content_Types].xml', data: ct }, { name: '_rels/.rels', data: root }, { name: 'word/_rels/document.xml.rels', data: rels },
+      { name: 'word/document.xml', data: doc }, { name: 'word/styles.xml', data: styles }, { name: 'word/footer1.xml', data: fuss }];
+    for (const b of bilder) ein.push({ name: 'word/' + b.datei, data: new Uint8Array(await b.blob.arrayBuffer()) });
+    return Zip.schreiben(ein);
+  }
+  // Kurztext zum Foto aus dem zugeordneten Punkt (Ampel/Ergebnis, Ort, Befund)
+  function refWert(p, ref) {
+    if (!ref) return '';
+    const t = zerlegen(ref);
+    let v = null, liste = R_WERTE;
+    if (t[0] === 'a' && t[2] === 'p') { const a = p.anlagen.find(q => q.id === t[1]); v = a && a.punkte[t[3]]; }
+    else if (t[0] === 'o') { v = p.org[t[1]]; liste = O_WERTE; }
+    else if (t[0] === 'l' && t[2] === 'p') { const l = p.leitern.find(q => q.id === t[1]); v = l && l.punkte[t[3]]; liste = L_WERTE; }
+    if (!v) return '';
+    return [wertTxt(liste, v.w), v.ort, v.bauteil, v.n].filter(Boolean).join(', ');
+  }
+  const dateiname = (p, ext) => `${p.teil === 'regal' ? 'Regalpruefung' : 'Leiterpruefung'}_${p.datum}_${hhmm(p.beginn).replace(':', '') || '0000'}${ext === 'json' ? '' : '_ENTWURF'}.${ext}`;
+
+  // ---------- Abgleich (aus app.js sync) ----------
+  async function abgleich(kundenOrdner, appDir) {
+    let anzahl = 0;
+    const offen = (await DB.all('pruefungen')).filter(p => p.status === 'abgeschlossen');
+    let i = 0;
+    for (const p of offen) {
+      i++;
+      const k = await DB.get('kunden', p.kundeId);
+      if (!k) continue;
+      Busy.text(`Abgleich: ${TEIL[p.teil]} ${i} von ${offen.length} …`);
+      const kid = await kundenOrdner(k);
+      const dir = await Drive.ensureFolder(`${p.datum}_${KURZ[p.teil]}`, await Drive.ensureFolder(ORDNER, kid));
+      const fotos = await fotosVon(p.id);
+      let fDir = null, fN = 0;
+      for (const f of fotos) {
+        fN++;
+        const name = `Foto_${String(f.nr).padStart(3, '0')}_${san(refText(p, f.ref, true))}.jpg`;
+        if (f.driveId && f.dateiname === name) continue;
+        Busy.text(`Abgleich: ${TEIL[p.teil]} ${i} von ${offen.length}, Foto ${fN} von ${fotos.length} …`);
+        fDir = fDir || await Drive.ensureFolder('Fotos', dir);
+        f.driveId = await Drive.upload(name, 'image/jpeg', f.blob, fDir, f.driveId || undefined);
+        f.dateiname = name; await DB.put('dateien', f); anzahl++;
+      }
+      // Erfassungsdatei für Claude und andere Geräte
+      const daten = {
+        format: 'mg-asi-pruefung/1', app: CONFIG.appVersion, teil: p.teil, vorlage: p.teil === 'regal' ? 'Regalprüfung Rev02 (04.12.2026)' : 'Leiterprüfung DGUV I 208-016 (App 21.12.2026)',
+        kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
+        datum: p.datum, beginn: p.beginn, ende: p.ende, pruefart: p.pruefart || '', pruefer: PRUEFER, leistung: k.typ === 'asd' ? p.leistung : null,
+        bemerkung: p.bemerkung || '', kundeName: p.kundeName || '', unterschriebenAm: p.sigAm || null,
+        anlagen: p.teil === 'regal' ? p.anlagen.map((a, j) => ({ nr: j + 1, stamm: a.stamm, plakette: a.plakette, stand: anlageStand(a),
+          punkte: R_PUNKTE.map(pk => ({ id: pk.id, frage: pk.q, kriterium: pk.kr, grundlage: pk.gr, ...(a.punkte[pk.id] || {}) })) })) : undefined,
+        organisation: p.teil === 'leiter' ? L_ORG.map(pk => ({ id: pk.id, frage: pk.q, ...(p.org[pk.id] || {}) })) : undefined,
+        leitern: p.teil === 'leiter' ? p.leitern.map((l, j) => ({ nr: l.nr || String(j + 1), art: wertTxt(L_ARTEN, l.art), werkstoff: l.werkstoff, standort: l.standort, typ: l.typ, norm: l.norm,
+          ergebnis: wertTxt(L_ERG, l.erg), plaketteBis: l.erg === 'aus' ? null : l.bis, bemerkung: l.n || '',
+          punkte: leiterZu(l).map(pk => ({ id: pk.id, frage: pk.q, ...(l.punkte[pk.id] || {}) })) })) : undefined,
+        fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: f.ref || null, zuordnungText: refText(p, f.ref), aufgenommen: f.aufgenommen })),
+        uebertragen: new Date().toISOString()
+      };
+      const wurzel = k.typ === 'ind' ? `myASI/${CONFIG.indFolder}` : `myASI/${CONFIG.asdFolder}`;
+      const pfad = `${wurzel}/${k.driveFolderName || (k.typ === 'ind' ? san(k.name) : k.nr + '_' + san(k.name))}/${ORDNER}/${p.datum}_${KURZ[p.teil]}`;
+      daten.ablage = { pfad, ordnerId: dir, kundenordnerId: kid };
+      Busy.text(`Abgleich: ${TEIL[p.teil]} ${i} von ${offen.length}, Protokoll erzeugen …`);
+      p.docxId = await Drive.upload(dateiname(p, 'docx'), DOCX, await protokoll(p, k, fotos), dir, p.docxId || undefined);
+      try {
+        const pdf = await Drive.pdfAusWord(p.docxId, appDir || dir);
+        p.pdfId = await Drive.upload(dateiname(p, 'pdf'), 'application/pdf', pdf, dir, p.pdfId || undefined);
+        p.pdfFehler = null;
+      } catch (err) { console.warn('PDF', err); p.pdfFehler = err.message || String(err); }
+      daten.protokoll = { docxId: p.docxId, pdfId: p.pdfId || null };
+      p.jsonId = await Drive.upload(dateiname(p, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, p.jsonId || undefined);
+      // Auftrag an Claude: freie Fotos zuordnen, Texte prüfen, Endfassung (Briefkopf) erzeugen. Nur einmal je Prüfung.
+      if (appDir && !p.auftragAngelegt) {
+        const frei = fotos.filter(f => !f.ref).length;
+        const jetzt = new Date().toISOString();
+        const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
+          pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId },
+          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf.`,
+          regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
+          ergebnis: null };
+        const auf = await Drive.ensureFolder('auftraege', appDir);
+        await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_pruefbericht_${san(k.nr || k.name)}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
+        p.auftragAngelegt = jetzt;
+      }
+      p.ablage = daten.ablage; p.status = 'synchronisiert'; p.syncAm = new Date().toISOString();
+      await DB.put('pruefungen', p); anzahl++;
+    }
+    return anzahl;
+  }
+
+  function nachRender() {
+    document.querySelectorAll('img[data-prthumb]:not([src])').forEach(async img => {
+      const f = await DB.get('dateien', img.dataset.prthumb);
+      if (f && (f.thumb || f.blob)) { const u = URL.createObjectURL(f.thumb || f.blob); img.src = u; img.onload = () => URL.revokeObjectURL(u); }
+    });
+    document.querySelectorAll('img[data-prsig]').forEach(async img => {
+      const p = await DB.get('pruefungen', img.dataset.prsig);
+      if (p && p.sig) { const u = URL.createObjectURL(p.sig); img.src = u; img.onload = () => URL.revokeObjectURL(u); }
+    });
+  }
+  function init(a) {
+    api = a;
+    document.addEventListener('change', ev => {
+      const el = ev.target;
+      if (!el.matches) return;
+      if (el.matches('input[data-prfoto]') && el.files && el.files.length) { Busy.lauf('Foto wird gespeichert …', fotoAufnahme(el)).catch(err => api.toast(err.message || String(err), 6000)); return; }
+      if (el.matches('[data-prf],[data-prref]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
+    });
+  }
+  return { views, aktion, init, nachRender, kundenBlock, abgleich, protokoll, _test: { R, R_PUNKTE, L_ORG, L_ZU, anlageStand, refText, pruefen } };
+})();

@@ -1,6 +1,6 @@
 // Lokaler Speicher (IndexedDB). Alles wird zuerst im Gerät gespeichert.
 const DB = (() => {
-  const NAME = 'mg-asi', VERSION = 2;   // 2: Betreuungsnachweise (0.6.14)
+  const NAME = 'mg-asi', VERSION = 3;   // 2: Betreuungsnachweise (0.6.14), 3: Regal-/Leiterprüfungen (0.6.16)
   let dbp;
   function open() {
     if (dbp) return dbp;
@@ -19,6 +19,10 @@ const DB = (() => {
         if (!d.objectStoreNames.contains('nachweise')) {   // Betreuungsnachweise mit Kundenunterschrift
           const n = d.createObjectStore('nachweise', { keyPath: 'id' });
           n.createIndex('kunde', 'kundeId');
+        }
+        if (!d.objectStoreNames.contains('pruefungen')) {  // Regal- und Leiterprüfungen; Fotos in „dateien“ (art prfoto)
+          const p = d.createObjectStore('pruefungen', { keyPath: 'id' });
+          p.createIndex('kunde', 'kundeId');
         }
       };
       r.onblocked = () => console.warn('Datenbank-Aktualisierung wartet: App ist in einem anderen Fenster noch offen.');
