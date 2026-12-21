@@ -1,4 +1,5 @@
-:root{color-scheme:light dark;--bg:light-dark(#f4f6f6,#0b1416);--card:light-dark(#fff,#132225);--ink:light-dark(#0f2426,#e6efef);--mut:light-dark(#566a6c,#9fb3b5);--line:light-dark(#d9e2e3,#24393c);--pe:light-dark(#0d5c63,#5fb3ba);--pe2:light-dark(#e3f0f1,#16353a);--ye:#ffd400;--red:light-dark(#c62f22,#ff7b6e);--amb:light-dark(#b86e00,#ffb547);--grn:light-dark(#1d7f45,#5fd08f)}
+/* Immer dunkel, unabhängig von der Geräteeinstellung (Marco 21.12.2026) */
+:root{color-scheme:dark;--bg:light-dark(#f4f6f6,#0b1416);--card:light-dark(#fff,#132225);--ink:light-dark(#0f2426,#e6efef);--mut:light-dark(#566a6c,#9fb3b5);--line:light-dark(#d9e2e3,#24393c);--pe:light-dark(#0d5c63,#5fb3ba);--pe2:light-dark(#e3f0f1,#16353a);--ye:#ffd400;--red:light-dark(#c62f22,#ff7b6e);--amb:light-dark(#b86e00,#ffb547);--grn:light-dark(#1d7f45,#5fd08f)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -8,6 +9,8 @@ h2{font-size:20px;margin:4px 0 12px}h3{font-size:17px;margin:0 0 8px}
 .plate{background:var(--ye);color:#1d1a00;font-weight:700;padding:6px 8px;border-radius:4px}
 .top h1{font-size:20px;margin:0;flex:1}
 .sync{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:16px;padding:4px 10px;font-size:13px}
+.alles{background:var(--ye);color:#1d1a00;border:0;border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;white-space:nowrap}.alles:disabled{opacity:.6}
+.alles .lang{display:none}.desk .alles .lang{display:inline}
 main{max-width:860px;margin:0 auto;padding:14px 14px 96px;outline:none}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav a{display:flex;align-items:center;justify-content:center;min-height:54px;font-size:14px;color:var(--mut);text-decoration:none}
@@ -55,8 +58,10 @@ details.sec .body{padding:0 14px 12px}
 .d-only{display:none!important}
 .desk .d-only{display:flex!important}
 .desk .m-only{display:none!important}
-.desk .nav{top:0;bottom:0;right:auto;width:200px;grid-template-columns:1fr;grid-auto-rows:min-content;padding-top:64px;border-top:0;border-right:1px solid var(--line);z-index:4}
-.desk .nav a{justify-content:flex-start;padding:0 18px;min-height:46px}
+.desk .nav{top:0;bottom:0;right:auto;width:200px;grid-template-columns:1fr;grid-auto-rows:min-content;padding-top:64px;border-top:0;border-right:1px solid var(--line);z-index:4;overflow-y:auto}
+.desk .nav a,.desk .nav .plan{justify-content:flex-start;padding:0 18px;min-height:40px}
+.nav .plan{align-items:center;gap:6px;white-space:nowrap;font-size:14px;color:var(--mut);opacity:.6}.nav .plan small{font-size:11px;margin-left:auto}
+.desk .nav a.sep{border-top:1px solid var(--line)}
 .desk .nav a[aria-current=page]{box-shadow:inset 4px 0 0 var(--ye)}
 .desk .nav a.ext{color:var(--pe);font-weight:600;margin-top:12px;border-top:1px solid var(--line)}
 .desk main{margin-left:200px;max-width:1200px;padding:20px 28px 40px}
@@ -140,3 +145,33 @@ table.kv tr.mangel td{background:light-dark(#fff4e5,#33270f)}
 .bn-pad-knoepfe{display:flex;gap:8px;justify-content:flex-end}
 .bn-pad-knoepfe .btn{min-width:110px}
 img.bn-sig{max-width:100%;max-height:120px;border:1px solid var(--line);border-radius:6px;background:#fff;padding:4px}
+
+/* Regal- und Leiterprüfung */
+.prkr{font-size:13px;margin-bottom:6px}
+.prw{flex-wrap:wrap}
+.prw button{flex:1 1 auto;min-width:56px;min-height:42px;padding:4px 6px;font-size:14px}
+.prw.ampel button[data-v=gruen][aria-pressed=true]{background:#2e8b3e;color:#fff}
+.prw.ampel button[data-v=orange][aria-pressed=true]{background:#e89400;color:#1d1a00}
+.prw.ampel button[data-v=rot][aria-pressed=true]{background:#c62f22;color:#fff}
+.prw.lw button[data-v=mangel][aria-pressed=true],.prw button[data-v=mangel][aria-pressed=true]{background:#c62f22;color:#fff}
+.prbef{margin-top:8px;padding:8px;border-left:4px solid var(--amb);background:var(--pe2);border-radius:4px}
+.prbef label.f{margin-bottom:6px}
+.prnote{margin-top:6px;flex-wrap:nowrap}
+.prcam{min-height:44px;padding:6px 10px;flex:0 0 auto}
+.prthumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.prthumbs img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--pe2)}
+h3.prg{margin:16px 0 4px;font-size:15px;color:var(--pe)}
+details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-style-position:inside}
+.prfotoliste{display:flex;flex-direction:column;gap:8px}
+.prfz{display:flex;gap:8px;align-items:center}
+.prfz img{width:72px;height:72px;object-fit:cover;border-radius:6px;background:var(--pe2);flex:0 0 auto}
+.prfz select{min-height:40px;margin-top:4px}
+/* Texterkennung Belastungsschild (v0.6.17) */
+.prschild { border: 1px solid #c9a227; background: #fffbea; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.prschildz { margin: 6px 0; }
+.prschildz input[type=text] { width: 100%; }
+.prschildt pre { white-space: pre-wrap; font-size: 12px; background: #f4f4f4; padding: 6px; border-radius: 6px; max-height: 240px; overflow: auto; }
+.badge.prschildb { background: #e8f0fe; color: #1a4fa0; font-size: 11px; }
+.f span.prschildb { display: inline-block; width: auto; padding: 1px 6px; margin-left: 6px; border-radius: 6px; }
+.prmehr { align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.prmehr input[type=number] { width: 4.5em; }
