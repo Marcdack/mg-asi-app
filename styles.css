@@ -168,3 +168,5 @@ details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-styl
 .prschildt pre { white-space: pre-wrap; font-size: 12px; background: #f4f4f4; padding: 6px; border-radius: 6px; max-height: 240px; overflow: auto; }
 .badge.prschildb { background: #e8f0fe; color: #1a4fa0; font-size: 11px; }
 .f span.prschildb { display: inline-block; width: auto; padding: 1px 6px; margin-left: 6px; border-radius: 6px; }
+.prmehr { align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.prmehr input[type=number] { width: 4.5em; }
