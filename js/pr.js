@@ -248,17 +248,41 @@ const Pr = (() => {
       <div class="row prnote"><input type="text" class="grow" placeholder="${v.w === 'mangel' ? 'Mangel beschreiben' : 'Bemerkung'}" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
       ${daumen(fotos, pfad)}</div>`;
   }
+  // Texterkennung Belastungsschild: Knopf, Vorschläge mit Bestätigung, erkannter Rohtext
+  let offenSchild = null;   // Anlage, deren Stammdaten nach dem Neuzeichnen offen bleiben
+  const SCHILD_FELDER = ['hersteller', 'typ', 'baujahr', 'fachlast', 'feldlast', 'ladeeinheit'];
+  function schildHtml(a, fotos, dis) {
+    const n = fotos.filter(x => x.ref === `a.${a.id}`).length, s = a.schild;
+    let h = '';
+    if (!dis && n) h += `<div class="row"><button type="button" class="btn" data-act="prSchild" data-aid="${e(a.id)}">Schild auslesen${n > 1 ? ` (${n} Fotos)` : ''}</button>
+      <span class="mut" data-ocrstatus></span></div>`;
+    else if (!dis) h += `<p class="mut">Foto vom Belastungsschild aufnehmen, dann „Schild auslesen“: die erkannten Werte erscheinen als Vorschlag. <span data-ocrstatus></span></p>`;
+    if (s && s.vorschlag && Object.keys(s.vorschlag).length && !dis) {
+      h += `<div class="prschild"><b>Vom Schild erkannt</b> <span class="mut">(Vorschlag, bitte mit dem Schild vergleichen${s.konfidenz < 70 ? `; Lesesicherheit nur ${s.konfidenz} %` : ''})</span>
+        ${SCHILD_FELDER.filter(k => s.vorschlag[k]).map(k => { const f = R_STAMM.find(x => x.k === k), v = s.vorschlag[k], alt = a.stamm[k] || '';
+          return `<div class="prschildz"><label class="chk"><input type="checkbox" data-schildk="${k}" ${!alt || alt === v.wert ? 'checked' : ''}> ${e(f.t)}</label>
+            <input type="text" data-schildv="${k}" value="${e(v.wert)}" ${f.num ? 'inputmode="numeric"' : ''}>
+            <div class="mut">gelesen: „${e(v.zeile || v.roh || '')}“${v.hinweis ? ` · berechnet aus ${e(v.hinweis)}` : ''}${alt && alt !== v.wert ? ` · bisher eingetragen: ${e(alt)}` : ''}</div></div>`; }).join('')}
+        <div class="row"><button type="button" class="btn ye" data-act="prSchildUebernehmen" data-aid="${e(a.id)}">Ausgewählte übernehmen</button>
+          <button type="button" class="btn" data-act="prSchildWeg" data-aid="${e(a.id)}">Verwerfen</button></div></div>`;
+    } else if (s && s.vorschlag && !Object.keys(s.vorschlag).length && !dis) {
+      h += `<div class="hint">Auf dem Schildfoto wurden keine Lastangaben erkannt. Bitte Werte von Hand eintragen oder ein schärferes, gerade aufgenommenes Foto ohne Spiegelung versuchen.</div>`;
+    }
+    if (s && s.text) h += `<details class="prschildt"><summary class="mut">Erkannter Text vom Schild</summary><pre>${e(s.text)}</pre></details>`;
+    return h;
+  }
+
   function anlageHtml(p, a, i, fotos, dis) {
     const z = anlageStand(a);
     const feld = f => f.opt
       ? `<label class="f"><span>${e(f.t)}</span><select data-prf="a.${a.id}.stamm.${f.k}" ${dis}><option value=""></option>${f.opt.map(o => `<option ${a.stamm[f.k] === o ? 'selected' : ''}>${e(o)}</option>`).join('')}</select></label>`
-      : `<label class="f"><span>${e(f.t)}</span><input type="text" ${f.num ? 'inputmode="numeric"' : ''} data-prf="a.${a.id}.stamm.${f.k}" value="${e(a.stamm[f.k] || '')}" ${dis}></label>`;
+      : `<label class="f"><span>${e(f.t)}${(a.stammQuelle || {})[f.k] === 'schild' ? ' <span class="badge prschildb" title="per Texterkennung vom Schildfoto übernommen, vom Prüfer bestätigt">vom Schild</span>' : ''}</span><input type="text" ${f.num ? 'inputmode="numeric"' : ''} data-prf="a.${a.id}.stamm.${f.k}" value="${e(a.stamm[f.k] || '')}" ${dis}></label>`;
     return `<details class="card pran" id="an_${e(a.id)}" ${i === 0 || !a.stamm.bereich ? 'open' : ''}>
       <summary><b>Anlage ${i + 1}${a.stamm.bereich ? ': ' + e(a.stamm.bereich) : ''}</b> <span class="badge ${z.rot ? 'warn' : ''}">${e(z.ergebnis)}</span>
         <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span></summary>
       <div class="row">${R_STAMM.filter(f => ['bereich', 'art'].includes(f.k)).map(f => `<div class="grow">${feld(f)}</div>`).join('')}</div>
-      <details class="sec"><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
-        <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}</div></details>
+      <details class="sec" ${a.id === offenSchild || (a.schild && a.schild.vorschlag) ? 'open' : ''}><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
+        <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}${schildHtml(a, fotos, dis)}</div></details>
       ${R.map(g => `<h3 class="prg">${e(g.g)}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
       <h3 class="prg">Prüfplakette</h3>
       <div class="row"><label class="chk"><input type="checkbox" data-prf="a.${a.id}.plakette.an" ${a.plakette.an ? 'checked' : ''} ${dis}> Prüfplakette angebracht</label>
@@ -389,6 +413,7 @@ const Pr = (() => {
       if (pfad === 'datum') { const b = hhmm(x.beginn), en = hhmm(x.ende); x.datum = wert; x.beginn = zeitAus(wert, b); x.ende = zeitAus(wert, en); return; }
       const z = t.length ? ziel(x, t.join('.'), true) : x;
       if (z) z[feld] = wert;
+      if (t[0] === 'a' && t[2] === 'stamm') { const a = x.anlagen.find(y => y.id === t[1]); if (a && a.stammQuelle) delete a.stammQuelle[feld]; }
     });
     // Zusammenfassungen (Kopfzeile Anlage/Leiter) nachziehen, wenn sich Art oder Ergebnis ändert
     if (['art', 'erg', 'bereich'].includes(feld)) { api.render(); return; }
@@ -445,6 +470,41 @@ const Pr = (() => {
         return true;
       }
       case 'prAnlageNeu': { const p = await aendern(id, x => x.anlagen.push(neueAnlage(x.datum))); api.render(); setTimeout(() => { const el = document.getElementById('an_' + p.anlagen[p.anlagen.length - 1].id); if (el) el.scrollIntoView(); }, 300); return true; }
+      case 'prSchild': {
+        const aid = t.dataset.aid; offenSchild = aid;
+        const fotos = (await fotosVon(id)).filter(f => f.ref === `a.${aid}`);
+        if (!fotos.length) { api.toast('Zuerst ein Foto vom Schild aufnehmen.'); return true; }
+        const r = await Ocr.lesen(fotos.map(f => f.blob), txt => Busy.text(txt));
+        const vorschlag = Ocr.schild(r.text);
+        await aendern(id, x => { const a = x.anlagen.find(y => y.id === aid); if (a) a.schild = { fotos: fotos.map(f => f.nr), text: r.text, konfidenz: r.konfidenz, vorschlag, am: new Date().toISOString(), uebernommen: (a.schild && a.schild.uebernommen) || [] }; });
+        const n = Object.keys(vorschlag).length;
+        api.toast(n ? `${n} Wert(e) erkannt. Bitte prüfen und übernehmen.` : 'Keine Lastangaben erkannt.', 5000);
+        api.render();
+        setTimeout(() => { const el = document.querySelector(`#an_${CSS.escape(aid)} .prschild, #an_${CSS.escape(aid)} .hint`); if (el) el.scrollIntoView({ block: 'center' }); }, 300);
+        return true;
+      }
+      case 'prSchildUebernehmen': {
+        const aid = t.dataset.aid, box = t.closest('.prschild'), werte = {}; offenSchild = aid;
+        box.querySelectorAll('input[data-schildk]').forEach(c => { if (c.checked) { const v = box.querySelector(`input[data-schildv="${c.dataset.schildk}"]`).value.trim(); if (v) werte[c.dataset.schildk] = v; } });
+        if (!Object.keys(werte).length) { api.toast('Kein Wert ausgewählt.'); return true; }
+        await aendern(id, x => {
+          const a = x.anlagen.find(y => y.id === aid); if (!a) return;
+          a.stammQuelle = a.stammQuelle || {};
+          for (const [k, v] of Object.entries(werte)) { a.stamm[k] = v; a.stammQuelle[k] = 'schild'; }
+          a.schild.uebernommen = [...new Set([...(a.schild.uebernommen || []), ...Object.keys(werte)])];
+          a.schild.vorschlag = null;
+        });
+        api.toast(`${Object.keys(werte).length} Wert(e) in die Stammdaten übernommen.`); api.render(); return true;
+      }
+      case 'prSchildWeg': {
+        const aid = t.dataset.aid; offenSchild = aid;
+        await aendern(id, x => { const a = x.anlagen.find(y => y.id === aid); if (a && a.schild) a.schild.vorschlag = null; });
+        api.render(); return true;
+      }
+      case 'prOcrLaden': {
+        await Ocr.vorladen(txt => Busy.text(txt));
+        api.toast('Texterkennung ist jetzt offline verfügbar.'); api.render(); return true;
+      }
       case 'prAnlageWeg': {
         if (!confirm('Diese Regalanlage mit allen Eintragungen entfernen? Fotos bleiben, werden aber „ohne Zuordnung“.')) return true;
         await aendern(id, x => { x.anlagen = x.anlagen.filter(a => a.id !== t.dataset.aid); });
@@ -612,7 +672,7 @@ const Pr = (() => {
       // Je Anlage: Stammdaten und Prüfliste
       p.anlagen.forEach((a, i) => {
         B.push(titel(`Anlage ${i + 1}${a.stamm.bereich ? ': ' + a.stamm.bereich : ''}`, { brk: 1, before: 0 }));
-        B.push(kv(R_STAMM.map(f => [f.t, a.stamm[f.k] || '']).concat([['Prüfplakette', a.plakette.an ? 'angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'nicht angebracht']])));
+        B.push(kv(R_STAMM.map(f => [f.t, (a.stamm[f.k] || '') + (a.stamm[f.k] && (a.stammQuelle || {})[f.k] === 'schild' ? ' (lt. Schildfoto)' : '')]).concat([['Prüfplakette', a.plakette.an ? 'angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'nicht angebracht']])));
         B.push(par('', { after: 80 }));
         B.push(tabelle([550, 3300, 1000, 3688, 1100], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Ort, Befund / Bemerkung', 'Foto'],
           R.flatMap(g => [[{ t: g.g, b: 1, fill: 'EEF3F3', span: 5 }],
@@ -718,7 +778,8 @@ const Pr = (() => {
         kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
         datum: p.datum, beginn: p.beginn, ende: p.ende, pruefart: p.pruefart || '', pruefer: PRUEFER, leistung: k.typ === 'asd' ? p.leistung : null,
         bemerkung: p.bemerkung || '', kundeName: p.kundeName || '', unterschriebenAm: p.sigAm || null,
-        anlagen: p.teil === 'regal' ? p.anlagen.map((a, j) => ({ nr: j + 1, stamm: a.stamm, plakette: a.plakette, stand: anlageStand(a),
+        anlagen: p.teil === 'regal' ? p.anlagen.map((a, j) => ({ nr: j + 1, stamm: a.stamm, stammVomSchild: Object.keys(a.stammQuelle || {}).filter(k => a.stammQuelle[k] === 'schild'),
+          schild: a.schild ? { fotos: a.schild.fotos, erkannterText: a.schild.text, lesesicherheit: a.schild.konfidenz, am: a.schild.am } : null, plakette: a.plakette, stand: anlageStand(a),
           punkte: R_PUNKTE.map(pk => ({ id: pk.id, frage: pk.q, kriterium: pk.kr, grundlage: pk.gr, ...(a.punkte[pk.id] || {}) })) })) : undefined,
         organisation: p.teil === 'leiter' ? L_ORG.map(pk => ({ id: pk.id, frage: pk.q, ...(p.org[pk.id] || {}) })) : undefined,
         leitern: p.teil === 'leiter' ? p.leitern.map((l, j) => ({ nr: l.nr || String(j + 1), art: wertTxt(L_ARTEN, l.art), werkstoff: l.werkstoff, standort: l.standort, typ: l.typ, norm: l.norm,
@@ -745,7 +806,7 @@ const Pr = (() => {
         const jetzt = new Date().toISOString();
         const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
           pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId },
-          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf.`,
+          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf.`,
           regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };
         const auf = await Drive.ensureFolder('auftraege', appDir);
@@ -758,7 +819,22 @@ const Pr = (() => {
     return anzahl;
   }
 
+  let ocrVorladen = false;
+  function ocrStatus() {
+    const els = document.querySelectorAll('[data-ocrstatus]'); if (!els.length || typeof Ocr === 'undefined') return;
+    Ocr.bereit().then(ok => {
+      if (ok) { els.forEach(el => { el.textContent = 'Texterkennung offline bereit.'; }); return; }
+      // Mit Netz im Hintergrund laden, damit es vor Ort ohne Netz geht
+      if (navigator.onLine && !ocrVorladen) {
+        ocrVorladen = true;
+        els.forEach(el => { el.textContent = 'Texterkennung wird für offline geladen …'; });
+        Ocr.vorladen().then(() => document.querySelectorAll('[data-ocrstatus]').forEach(el => { el.textContent = 'Texterkennung offline bereit.'; }))
+          .catch(() => { ocrVorladen = false; document.querySelectorAll('[data-ocrstatus]').forEach(el => { el.innerHTML = '<button type="button" class="btn" data-act="prOcrLaden">Texterkennung laden</button>'; }); });
+      } else if (!navigator.onLine) els.forEach(el => { el.textContent = 'Texterkennung noch nicht geladen (braucht einmal Netz, ca. 5 MB).'; });
+    }).catch(() => {});
+  }
   function nachRender() {
+    ocrStatus();
     document.querySelectorAll('img[data-prthumb]:not([src])').forEach(async img => {
       const f = await DB.get('dateien', img.dataset.prthumb);
       if (f && (f.thumb || f.blob)) { const u = URL.createObjectURL(f.thumb || f.blob); img.src = u; img.onload = () => URL.revokeObjectURL(u); }
