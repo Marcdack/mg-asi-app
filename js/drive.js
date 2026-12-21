@@ -152,7 +152,21 @@ const Drive = (() => {
       return !r.trashed;
     } catch (e) { if (/404/.test(e.message)) return false; throw e; }
   }
+  // PDF aus einer Word-Datei über eine vorübergehende Google-Docs-Kopie (Ordner tmpParent). Die Kopie wird danach
+  // in den Papierkorb gelegt (nicht endgültig gelöscht); sie ist nur für die Umwandlung entstanden.
+  async function pdfAusWord(fileId, tmpParent) {
+    const r = await call(`${API}/files/${fileId}/copy?supportsAllDrives=true`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'tmp_pdf_' + Date.now(), mimeType: 'application/vnd.google-apps.document', parents: [tmpParent] })
+    });
+    const tmp = (await r.json()).id;
+    try { return await exportPdf(tmp); }
+    finally {
+      try { await call(`${API}/files/${tmp}?supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); }
+      catch (err) { console.warn('Umwandlungskopie nicht in den Papierkorb gelegt', err); }
+    }
+  }
   function cacheLeeren() { cache.clear(); }
-  return { signIn, parents, aktiv, meta, exportPdf, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
+  return { signIn, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();
