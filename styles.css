@@ -161,3 +161,10 @@ details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-styl
 .prfz{display:flex;gap:8px;align-items:center}
 .prfz img{width:72px;height:72px;object-fit:cover;border-radius:6px;background:var(--pe2);flex:0 0 auto}
 .prfz select{min-height:40px;margin-top:4px}
+/* Texterkennung Belastungsschild (v0.6.17) */
+.prschild { border: 1px solid #c9a227; background: #fffbea; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.prschildz { margin: 6px 0; }
+.prschildz input[type=text] { width: 100%; }
+.prschildt pre { white-space: pre-wrap; font-size: 12px; background: #f4f4f4; padding: 6px; border-radius: 6px; max-height: 240px; overflow: auto; }
+.badge.prschildb { background: #e8f0fe; color: #1a4fa0; font-size: 11px; }
+.f span.prschildb { display: inline-block; width: auto; padding: 1px 6px; margin-left: 6px; border-radius: 6px; }
