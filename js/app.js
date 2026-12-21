@@ -15,6 +15,22 @@
     return [an, rest].filter(Boolean).join(', ');
   };
   const navLink = k => navZiel(k) ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navZiel(k))}&travelmode=driving` : '';
+  // Kundendaten: aufklappbarer Abschnitt „Gefährdungsbeurteilungen“ (GfB aus myASI nur bei ASD-Kunden, Checklisten der App bei allen)
+  async function gfbAbschnitt(k) {
+    const asd = k.typ === 'asd';
+    const n = asd ? await GfBM.anzahl(k) : null;
+    const cl = await GfB.kundenListe(k);
+    const zahl = asd ? (n != null ? n : (k.gfb && k.gfb.anzahl != null ? k.gfb.anzahl : null)) : cl.anzahl;
+    return `<details class="card" id="kGfb"><summary class="btn"><b>Gefährdungsbeurteilungen${zahl != null ? ' (' + e(zahl) + ')' : ''}</b></summary>
+      ${asd ? `<h3>In myASI</h3>
+        ${k.gfb ? `<p>${e(k.gfb.anzahl ?? 0)} GfB in myASI laut Kundenliste, letzte Bewertung ${k.gfb.letzteBewertung ? datumDE(String(k.gfb.letzteBewertung).slice(0, 10)) : 'k. A.'}.</p>` : ''}
+        ${await GfBM.kundenBlock(k)}
+        <p><a class="btn" href="#gfbm/${e(k.id)}">GfB aus myASI öffnen</a></p>` : ''}
+      <h3>GfB-Checklisten in der App</h3>
+      <div class="list card">${cl.html || '<span class="mut">keine in diesem Gerät</span>'}</div>
+      <p><a class="btn pri" href="#gfb/neu~${e(k.id)}">Neue GfB-Checkliste</a></p>
+    </details>`;
+  }
   // ASD-Adresse: in der App geänderte Adresse hat Vorrang, die myASI-Adresse bleibt sichtbar (myasiAdr), nie nach myASI schreiben.
   const adrAnwenden = (id, x, adr) => {
     const a = adr[id], m = { anschrift: x.anschrift || '', ort: x.ort || '' };
@@ -240,11 +256,10 @@
           ${k.typ === 'asd' ? `<p><a class="btn" href="#adr-bearbeiten/${e(k.id)}">Adresse ändern</a></p>` : ''}
           ${navLink(k) ? `<p><a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener">Navigation starten (Google Maps)</a></p>` : '<p class="mut">Keine Anschrift hinterlegt, Navigation nicht möglich.</p>'}
           <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
-          <a class="btn" href="#gfb/neu~${e(k.id)}" style="margin-left:8px">GfB-Checkliste</a>
-          ${k.typ === 'asd' ? `<a class="btn" href="#gfbm/${e(k.id)}" style="margin-left:8px">GfB aus myASI${(n => n == null ? '' : ' (' + n + ')')(await GfBM.anzahl(k))}</a>` : ''}
           ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
+        ${await gfbAbschnitt(k)}
         <h3>Begehungen</h3>
         <div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
     },

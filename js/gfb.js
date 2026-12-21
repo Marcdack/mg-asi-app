@@ -424,5 +424,12 @@ const GfB = (() => {
     document.addEventListener('toggle', ev => { const d = ev.target; if (cur && d.dataset && d.dataset.gfbopen !== undefined) { const v = cur.vorlagen[+d.dataset.gfbopen]; if (v) v._zu = !d.open; } }, true);
   }
 
-  return { views, aktion, init, wordFuellen, _test: { setCur: p => { cur = p; } } };
+  // für die Kundendaten: Checklisten dieses Kunden im Gerät
+  async function kundenListe(k) {
+    const ps = Object.values(await alle()).filter(p => p.kundeId === k.id).sort((a, b) => b.geaendert.localeCompare(a.geaendert));
+    return { anzahl: ps.length, html: ps.map(p => `<a href="#gfb/${e(p.id)}"><span class="grow">${api.datumDE(p.kopf.datum)}${p.bereich ? ' · ' + e(p.bereich) : ''}<br>
+        <span class="mut">${p.vorlagen.map(v => e(kurz(v.name))).join(', ') || 'keine Vorlage'}</span></span>
+        <span class="badge ${p.status === 'Paket angefordert' ? 'ok' : ''}">${e(p.status)}</span></a>`).join('') };
+  }
+  return { views, aktion, init, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; } } };
 })();

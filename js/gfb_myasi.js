@@ -97,18 +97,23 @@ const GfBM = (() => {
     const kopf = `<h2>GfB aus myASI: ${e(k.name)}</h2>`;
     if (!d) return kopf + '<p>Noch kein Stand vorhanden. <a href="#gfbm">Zur Übersicht</a></p>';
     if (!x) return kopf + `<p class="mut">Dieser Kunde ist im Stand vom ${api.datumDE(d.datenstand)} nicht enthalten. Lesezeichen auf der Kundenseite in myASI ausführen. <a href="#gfbm">Anleitung</a></p>`;
+    return kopf + `<p class="mut">Stand ${api.datumDE(String(x.stand || d.abgerufen).slice(0, 10))}. Nur lesend.</p>
+      ${liste(k, x)}
+      <p><a class="btn" href="#gfb/neu~${e(k.id)}">GfB-Checkliste anlegen</a></p>`;
+  }
+
+  // GfB eines Kunden nach Betreuungsbereich gruppiert (Kundenansicht „GfB aus myASI“ und Abschnitt in den Kundendaten)
+  function liste(k, x) {
     const nachBereich = new Map();
     for (const g of x.gfb) { if (!nachBereich.has(g.bereich)) nachBereich.set(g.bereich, []); nachBereich.get(g.bereich).push(g); }
-    return kopf + `<p class="mut">Stand ${api.datumDE(String(x.stand || d.abgerufen).slice(0, 10))}. Nur lesend.</p>
-      ${x.gfb.length ? [...nachBereich].map(([b, gs]) => `<h3>${e(b || 'ohne Bereich')}</h3><div class="list card">${gs.map(g => {
+    return x.gfb.length ? [...nachBereich].map(([b, gs]) => `<h3>${e(b || 'ohne Bereich')}</h3><div class="list card">${gs.map(g => {
         const fs = g.faktoren || [];
         const max = Math.max(0, ...fs.flatMap(f => f.gef.map(h => h.rpz || 0)));
         const hb = fs.reduce((a, f) => a + f.gef.filter(h => h.hb).length, 0);
         return `<a href="#gfbm/${e(k.id)}~${e(g.raId)}"><span class="grow">${e(g.name || 'GfB ' + g.raId)}<br>
           <span class="mut">${g.datum ? api.datumDE(g.datum) : 'ohne Datum'} · ${g.faktoren ? `${fs.length} Faktoren · ${hb} mit Handlungsbedarf` : 'nur Übersicht'}${g.checklistTemplateId ? (g.checklisteHochgeladen ? ' · Checkliste hochgeladen' : ' · Checkliste fehlt') : ''}</span></span>
           <span class="badge ${g.status === 'PROCESSED' ? 'ok' : ''}">${e(STATUS[g.status] || g.status)}</span>${max ? `<span class="rpz ${farbe(max)}" title="höchste RPZ">${max}</span>` : ''}</a>`;
-      }).join('')}</div>`).join('') : '<p>Keine aktuelle GfB in myASI.</p>'}
-      <p><a class="btn" href="#gfb/neu~${e(k.id)}">GfB-Checkliste anlegen</a></p>`;
+      }).join('')}</div>`).join('') : '<p>Keine aktuelle GfB in myASI.</p>';
   }
 
   function gfbSicht(k, g, d) {
@@ -181,9 +186,19 @@ const GfBM = (() => {
     return x ? x.gfb.length : null;
   }
 
+  // für die Kundendaten: Abschnitt mit den GfB aus dem gespeicherten Stand (ohne Netzabfrage)
+  async function kundenBlock(k) {
+    const s = stand || (await DB.setting('gfbMyasi'));
+    const d = s && s.daten;
+    if (!d) return '<p class="mut">Noch kein GfB-Stand aus myASI in der App. <a href="#gfbm">Anleitung</a></p>';
+    const x = kundeVon(d, k);
+    if (!x) return `<p class="mut">Kunde ist im GfB-Stand aus myASI nicht enthalten. <a href="#gfbm">Anleitung</a></p>`;
+    return `<p class="mut">Stand aus myASI vom ${api.datumDE(String(x.stand || d.abgerufen).slice(0, 10))}, nur lesend. Antippen zeigt Faktoren, Gefährdungen und Maßnahmen.</p>${liste(k, x)}`;
+  }
+
   function init(a) {
     api = a;
     document.addEventListener('change', ev => { if (ev.target.dataset.act === 'gfbmDatei' && ev.target.files[0]) Busy.lauf('Datei wird eingelesen und in Drive gespeichert …', () => datei(ev.target.files[0])).catch(err => api.toast(err.message, 7000)); });
   }
-  return { views, aktion, init, anzahl, _test: { setStand: s => { stand = s; geprueft = Date.now(); }, zusammenfuehren } };
+  return { views, aktion, init, anzahl, kundenBlock, _test: { setStand: s => { stand = s; geprueft = Date.now(); }, zusammenfuehren } };
 })();
