@@ -1,6 +1,6 @@
 // Betreuungsnachweis (ASD-Vorlage „Bestätigung der Beratungs-/Betreuungstätigkeit im Sinne der §§ 3, 6 ASiG“), nur ASD-Kunden.
 // Ablauf: aus dem Kundenstamm vorbefüllen, vor Ort ergänzen, Kunde unterschreibt mit dem Finger, Marcos hinterlegte Unterschrift
-// wird eingesetzt. Beim Abgleich entsteht die Word-Datei in <Kundenordner>/020_Betreuungsnachweise/<Datum>/.
+// wird eingesetzt. Beim Abgleich entstehen Word und PDF in <Kundenordner>/020_Betreuungsnachweise/<Datum>/.
 // Pflicht beim Erstbesuch (Marco 21.12.2026), bei weiteren Besuchen möglich. Die App versendet nichts und schreibt nie nach myASI.
 // Vorlage und Unterschrift liegen in Drive myASI/_Module/05_Betreuungsnachweis/10_Vorlagen (nicht im öffentlichen Repo).
 const Bn = (() => {
@@ -174,7 +174,8 @@ const Bn = (() => {
             <p class="mut">Nach der Unterschrift ist der Inhalt gesperrt. Änderungen danach nur mit neuer Unterschrift.</p>`
             : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>`}
         </div>
-        ${n.ablage ? `<div class="card"><p>Ablage: ${e(n.ablage.pfad)}</p>${n.driveId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">In Drive öffnen</a></p>` : ''}</div>` : ''}
+        ${n.ablage ? `<div class="card"><p>Ablage: ${e(n.ablage.pfad)}</p>${n.driveId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a>${n.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF in Drive</a>` : ''}</p>` : ''}
+          ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="bnPdf" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}</div>` : ''}
         <p>
           <button type="button" class="btn" data-act="bnWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Word-Vorschau herunterladen</button>
           ${n.status !== 'synchronisiert' ? `<button type="button" class="btn del" data-act="bnLoeschen" data-id="${e(n.id)}" style="margin-left:8px">Löschen (nur Gerät)</button>` : ''}
@@ -441,10 +442,17 @@ const Bn = (() => {
       const dir = await Drive.ensureFolder(n.datum, await Drive.ensureFolder(ORDNER, kid));
       const blob = await word(n, v);
       n.driveId = await Drive.upload(dateiname(n), DOCX, blob, dir, n.driveId || undefined);
+      // PDF zusätzlich (Marco 21.12.2026): Umwandlung durch Google Docs, Datei gleichen Namens neben dem Word
+      Busy.text(`Abgleich: Betreuungsnachweis ${i} von ${offen.length}, PDF erzeugen …`);
+      try {
+        const pdf = await Drive.pdfAusWord(n.driveId, appDir || dir);
+        n.pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, dir, n.pdfId || undefined);
+        n.pdfFehler = null;
+      } catch (err) { console.warn('PDF', err); n.pdfFehler = err.message || String(err); }
       n.ablage = { pfad: `myASI/${CONFIG.asdFolder}/${k.driveFolderName || k.nr + '_' + san(k.name)}/${ORDNER}/${n.datum}/${dateiname(n)}`, ordnerId: dir };
       n.status = 'synchronisiert'; n.syncAm = new Date().toISOString();
       await DB.put('nachweise', n); anzahl++;
-      neuEintraege.push({ id: n.id, kunde: k.id, nr: k.nr, name: k.name, datum: n.datum, beginn: n.beginn, erstbesuch: !!n.erstbesuch, datei: dateiname(n), driveId: n.driveId, unterschriebenAm: n.sigAm || null, uebertragen: n.syncAm });
+      neuEintraege.push({ id: n.id, kunde: k.id, nr: k.nr, name: k.name, datum: n.datum, beginn: n.beginn, erstbesuch: !!n.erstbesuch, datei: dateiname(n), driveId: n.driveId, pdfId: n.pdfId || null, unterschriebenAm: n.sigAm || null, uebertragen: n.syncAm });
     }
     // Gemeinsame Übersicht lesen, eigene Einträge und „Erstbesuch vor der App“ ergänzen, zurückschreiben
     if (!appDir) return anzahl;
@@ -530,6 +538,16 @@ const Bn = (() => {
         const blob = await word(n, await DB.setting('bnVorlage'));
         api.speichern(blob, (n.status === 'entwurf' ? 'ENTWURF_' : '') + dateiname(n));
         return true;
+      }
+      case 'bnPdf': {
+        if (!navigator.onLine) { api.toast('Braucht Netz.'); return true; }
+        await Drive.signIn(true);
+        const n = await DB.get('nachweise', t.dataset.id);
+        if (!n || !n.driveId || !n.ablage) return true;
+        const pdf = await Drive.pdfAusWord(n.driveId, n.ablage.ordnerId);
+        const pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, n.ablage.ordnerId, n.pdfId || undefined);
+        await aendern(n.id, x => { x.pdfId = pdfId; x.pdfFehler = null; });
+        api.toast('PDF in Drive gespeichert.'); api.render(); return true;
       }
       case 'bnLoeschen': {
         const n = await DB.get('nachweise', t.dataset.id);
