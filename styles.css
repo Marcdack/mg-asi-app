@@ -203,3 +203,8 @@ details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-styl
 .btn.warn[aria-pressed=true]{background:#c62f22;border-color:#c62f22;color:#fff}
 .ckl-zus .btn[aria-pressed=true]{background:var(--amb);border-color:var(--amb);color:#fff}
 .top .back{background:var(--ye);border-color:var(--ye);color:#1d1a00;font-weight:600}
+
+/* Wasserzeichen (Marco 22.12.): Handy MG-Logo 20 %, PC MG-Bild ohne Namen und Text 24 % */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(img/wz_handy.png) center 80%/min(80vw,560px) auto no-repeat;opacity:.2}
+.desk body::before{background:url(img/wz_pc.jpg) calc(50% + 100px) 60%/auto 92vh no-repeat;opacity:.24}
+@media print{body::before{display:none}}
