@@ -207,7 +207,7 @@ const Ckl = (() => {
         <button type="button" class="btn ${d.m[qi] ? 'warn' : ''}" data-act="cklM" data-r="${e(ref)}" aria-pressed="${!!d.m[qi]}" title="als Mangel / Feststellung markieren" ${dis}>Mangel</button>
         ${zu ? (nF ? `<span class="mut">📷 ${nF}</span>` : '') : `<label class="btn" title="Foto zu dieser Frage">📷${nF ? ' ' + nF : ''}<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1" data-cklref="${e(ref)}"></label><label class="btn" title="Foto aus der Galerie zu dieser Frage">Galerie<input type="file" accept="image/*" multiple hidden data-act="foto" data-cklref="${e(ref)}"></label>`}
       </div>`}
-      ${nF ? `<div class="prthumbs">${d.fotos[qi].map(fid => `<span class="fthumbw"><img data-fthumb="${e(fid)}" data-foto="${e(fid)}" alt="Foto" title="antippen: öffnen oder löschen"></span>`).join('')}</div>` : ''}
+      ${nF ? `<div class="prthumbs">${d.fotos[qi].map(fid => `<span class="fthumbw"><img data-fthumb="${e(fid)}" data-foto="${e(fid)}" alt="Foto" title="antippen: öffnen oder aus der App entfernen"></span>`).join('')}</div>` : ''}
       ${q.massnahme && d.m[qi] ? `<div class="mut">Maßnahme laut Vorlage: ${e(q.massnahme)}</div>` : ''}</div>`;
   }
 

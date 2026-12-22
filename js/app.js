@@ -281,7 +281,7 @@
         <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)}</span></span>
         <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>
         <button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}" aria-label="Besuch löschen">Löschen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
-        <p class="mut">Löschen entfernt den Besuch mit Fotos und SDB nur aus diesem Gerät. Bereits nach Drive übertragene Dateien bleiben in Drive.</p>
+        <p class="mut">Löschen entfernt den Besuch mit Fotos und SDB nur aus der App. Originale in Galerie/Download und bereits nach Drive übertragene Dateien bleiben erhalten.</p>
         <h3>Von anderen Geräten (Drive)</h3>
         <div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
           <span class="grow">${e(x.kunde.name)}<br><span class="mut">${datumDE(x.datum)} · ${x.fotos} Fotos</span></span>
@@ -338,7 +338,7 @@
             <label class="btn ye grow">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1"></label>
             <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto"></label>
           </div>`}
-          <p class="mut">Foto antippen: groß ansehen oder löschen. Kreis oben rechts: für Drive auswählen (gelb umrandet = wird übertragen).</p>
+          <p class="mut">Foto antippen: groß ansehen oder aus der App entfernen (Original in der Galerie bleibt). Kreis oben rechts: für Drive auswählen (gelb umrandet = wird übertragen).</p>
           <div class="photos">${fotos.map(f => `<div class="ph ${f.auswahl ? 'sel' : ''}">
               <img alt="${e(f.bereich)} ${f.nr}" src="${objUrl(f.thumb || f.blob)}" data-foto="${e(f.id)}" ${b.status === 'erfassung' ? '' : 'data-fotoweg="0"'}><button type="button" class="chk" data-act="fotoWahl" data-id="${e(f.id)}" ${f.driveId ? 'disabled' : ''} aria-label="für Drive auswählen">${f.driveId ? '☁' : f.auswahl ? '✓' : ''}</button><span class="cap">${e(f.bereich)} ${f.nr}</span></div>`).join('')}</div>
         </div>
@@ -529,7 +529,7 @@
           const k = await DB.get('kunden', b.kundeId);
           const dateien = await DB.byIndex('dateien', 'besuch', b.id);
           const imDrive = b.status === 'synchronisiert' || dateien.some(d => d.driveId);
-          const frage = `Besuch ${k ? k.name : ''} vom ${datumDE(b.datum)} mit ${dateien.length} Foto(s)/SDB aus diesem Gerät löschen?` +
+          const frage = `Besuch ${k ? k.name : ''} vom ${datumDE(b.datum)} mit ${dateien.length} Foto(s)/SDB aus der App entfernen?` +
             (imDrive ? '\n\nBereits nach Drive übertragene Dateien bleiben in Drive und müssen dort bei Bedarf gelöscht werden.' : '\n\nDer Besuch wurde noch nicht nach Drive übertragen und ist danach endgültig weg.');
           if (!confirm(frage)) return;
           for (const d of dateien) await DB.del('dateien', d.id);
