@@ -338,9 +338,9 @@
             <label class="btn ye grow">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1"></label>
             <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto"></label>
           </div>`}
-          <p class="mut">Gelb umrandet = wird nach Drive übertragen. Antippen schaltet um.</p>
-          <div class="photos">${fotos.map(f => `<button type="button" class="ph ${f.auswahl ? 'sel' : ''}" data-act="fotoWahl" data-id="${e(f.id)}" ${f.driveId ? 'disabled' : ''}>
-              <img alt="${e(f.bereich)} ${f.nr}" src="${objUrl(f.thumb || f.blob)}"><span class="chk">${f.driveId ? '☁' : f.auswahl ? '✓' : ''}</span><span class="cap">${e(f.bereich)} ${f.nr}</span></button>`).join('')}</div>
+          <p class="mut">Foto antippen: groß ansehen oder löschen. Kreis oben rechts: für Drive auswählen (gelb umrandet = wird übertragen).</p>
+          <div class="photos">${fotos.map(f => `<div class="ph ${f.auswahl ? 'sel' : ''}">
+              <img alt="${e(f.bereich)} ${f.nr}" src="${objUrl(f.thumb || f.blob)}" data-foto="${e(f.id)}" ${b.status === 'erfassung' ? '' : 'data-fotoweg="0"'}><button type="button" class="chk" data-act="fotoWahl" data-id="${e(f.id)}" ${f.driveId ? 'disabled' : ''} aria-label="für Drive auswählen">${f.driveId ? '☁' : f.auswahl ? '✓' : ''}</button><span class="cap">${e(f.bereich)} ${f.nr}</span></div>`).join('')}</div>
         </div>
 
         <h3>Sicherheitsdatenblätter (${sdb.length})</h3>
@@ -352,7 +352,7 @@
         </div>
 
         <div class="card">
-          ${b.status === 'erfassung' ? `<button class="btn pri" data-act="abschliessen">Erfassung abschließen</button>
+          ${b.status === 'erfassung' ? `<button class="btn pri" data-act="abschliessen">Speichern und abschließen</button>
             <p class="mut">Danach werden die ausgewählten Fotos, SDB und die Checkliste beim nächsten Abgleich nach Drive übertragen.</p>` : ''}
           ${b.status === 'abgeschlossen' ? `<button class="btn ye" data-act="sync">Jetzt abgleichen</button> <button class="btn" data-act="oeffnen">wieder öffnen</button>` : ''}
           ${b.status === 'synchronisiert' ? `<p class="mut">Weiterbearbeitung am Desktop.</p>` : ''}
@@ -416,6 +416,7 @@
   Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
+  Foto.init({ toast, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
   Dateien.init({ e, toast, render: () => render() });
   GfB.init({ e, toast, datumDE, render: () => render() });
@@ -464,14 +465,24 @@
   const $back = document.getElementById('backBtn');
   function backZeigen() {
     const [n, a] = (location.hash.slice(1) || '').split('/');
-    $back.hidden = !n || (OBEN.includes(n) && (!a || n === 'kunden'));
+    $back.hidden = !n || ((n === 'start' || n === 'desk') && !a);   // überall außer auf der Startseite
   }
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
-    const n = location.hash.slice(1).split('/')[0];
+    const [n, a] = location.hash.slice(1).split('/');
+    if (OBEN.includes(n) && !a) { location.hash = Desktop.istDesk() ? 'desk' : 'start'; return; }
     location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
-  window.addEventListener('hashchange', () => { schritte++; backZeigen(); window.scrollTo(0, 0); render(); });
+  // Eingaben nicht verlieren: offenes Feld vor Ansichtswechsel, App-Wechsel oder Schließen verlassen, damit sein
+  // change-Ereignis speichert; kurz warten, bis die Speicherung durch ist, dann neu zeichnen.
+  function eingabeSichern() {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.matches('input,textarea,select,[contenteditable]')) { a.blur(); return true; }
+    return false;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') eingabeSichern(); });
+  window.addEventListener('pagehide', eingabeSichern);
+  window.addEventListener('hashchange', () => { schritte++; backZeigen(); const w = eingabeSichern(); setTimeout(() => { window.scrollTo(0, 0); render(); }, w ? 250 : 0); });
   backZeigen();
   // Dauerhaften Speicher still anfragen (Chrome/Android entscheidet selbst, bei installierter App meist ja).
   const schutz = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); };
@@ -583,7 +594,7 @@
         case 'jetzt': await besuchAendern(b => { b[t.dataset.v] = new Date().toISOString(); }); return render();
         case 'fotoWahl': {
           const f = await DB.get('dateien', t.dataset.id); f.auswahl = !f.auswahl; await DB.put('dateien', f);
-          t.classList.toggle('sel', f.auswahl); t.querySelector('.chk').textContent = f.auswahl ? '✓' : ''; return;
+          t.closest('.ph').classList.toggle('sel', f.auswahl); t.textContent = f.auswahl ? '✓' : ''; return;
         }
         case 'abschliessen': {
           const b = await DB.get('besuche', aktuell.arg);
@@ -595,9 +606,8 @@
           }
           if (b.beginn && new Date(ende) <= new Date(b.beginn)) { toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return; }
           if (await Bn.fehlt(await DB.get('kunden', b.kundeId)) && !confirm('Erstbesuch: Für diesen Kunden liegt noch kein unterschriebener Betreuungsnachweis vor (Pflicht).\n\nTrotzdem abschließen?\n\nAbbrechen: zurück, Nachweis über „Betreuungsnachweis ausfüllen“.')) return;
-          await besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
-          toast('Abgeschlossen. Wird beim nächsten Abgleich übertragen.');
-          if (navigator.onLine && Drive.angemeldet) sync();
+          await Vorgang.abschliessen({ was: 'Begehung', sync, render, toast,
+            setzen: () => besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
           return render();
         }
         case 'oeffnen': await besuchAendern(b => { b.status = 'erfassung'; }); return render();

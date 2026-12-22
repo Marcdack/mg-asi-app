@@ -170,7 +170,7 @@ const Bn = (() => {
           <p>SiFa: ${v && v.sifa ? 'hinterlegte Unterschrift wird eingesetzt.' : '<span class="badge warn">keine hinterlegte Unterschrift gefunden</span> (Drive: myASI/' + PFAD.join('/') + '/' + SIFA + ')'}</p>
           <label class="f"><span>Name des Unterzeichners (Kunde), in Druckschrift</span><input type="text" data-bnd="kundeName" value="${e(n.kundeName || '')}" ${dis}></label>
           ${n.sig ? `<p>Kunde: unterschrieben ${n.sigAm ? 'am ' + new Date(n.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-bnsig="${e(n.id)}" alt="Unterschrift des Kunden">` : ''}
-          ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="bnUnterschrift" data-id="${e(n.id)}">Vom Kunden unterschreiben lassen</button></p>
+          ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="bnUnterschrift" data-id="${e(n.id)}">Unterschreiben lassen, speichern und abschließen</button></p>
             <p class="mut">Nach der Unterschrift ist der Inhalt gesperrt. Änderungen danach nur mit neuer Unterschrift.</p>`
             : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>
               ${n.status === 'synchronisiert' ? `<p><button type="button" class="btn" data-act="bnNeu" data-id="${e(n.id)}">Word und PDF neu erzeugen (gleicher Inhalt, aktuelle Vorlage)</button></p>` : ''}`}
@@ -535,11 +535,11 @@ const Bn = (() => {
         if (!TAETIG.some(x => n.cb[x.k]) && !(n.notiz || '').trim()) { api.toast('Bitte mindestens eine Tätigkeit ankreuzen oder eine Notiz eintragen.', 5000); return true; }
         const k = await DB.get('kunden', n.kundeId);
         Busy.aus();
+        if (!Vorgang.okFrage('Betreuungsnachweis')) return true;
         const png = await unterschreiben(n, k);
         if (!png) return true;
-        await aendern(n.id, x => { x.sig = png; x.sigAm = new Date().toISOString(); x.status = 'unterschrieben'; });
-        api.toast('Unterschrieben. Die Word-Datei entsteht beim nächsten Abgleich in 020_Betreuungsnachweise.', 6000);
-        if (navigator.onLine && Drive.angemeldet) api.sync(); else api.render();
+        await Vorgang.abschliessen({ was: 'Betreuungsnachweis', okSchonGefragt: true, sync: api.sync, render: api.render, toast: api.toast,
+          setzen: () => aendern(n.id, x => { x.sig = png; x.sigAm = new Date().toISOString(); x.status = 'unterschrieben'; }) });
         return true;
       }
       case 'bnOeffnen': {
