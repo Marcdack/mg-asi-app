@@ -6,7 +6,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-app
 button,input,select,textarea{font:inherit;color:inherit}
 h2{font-size:20px;margin:4px 0 12px}h3{font-size:17px;margin:0 0 8px}
 .top{position:sticky;top:0;z-index:5;background:#0d5c63;color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;gap:10px}
-.plate{background:var(--ye);color:#1d1a00;font-weight:700;padding:6px 8px;border-radius:4px}
+.plate{display:flex;align-items:center;flex:0 0 auto;padding:3px 6px;border-radius:6px;background:var(--ye)}.plate img{height:30px;width:auto;display:block}
 .top h1{font-size:20px;margin:0;flex:1}
 .sync{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:16px;padding:4px 10px;font-size:13px}
 .alles{background:var(--ye);color:#1d1a00;border:0;border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;white-space:nowrap}.alles:disabled{opacity:.6}
@@ -219,3 +219,7 @@ html .btn.del,html .btn.warn{background:var(--card);border:2px solid #e5484d;col
 html .btn.warn[aria-pressed=true]{background:#c62f22;border-color:#c62f22;color:#fff}
 html .ckl-zus .btn[aria-pressed=true]{background:var(--amb);border-color:var(--amb);color:#fff}
 html .top .back{background:transparent;border:2px solid var(--ye);color:#fff}
+/* Logo im Kopf (Marco 22.12.): Klick führt zur Zentrale bzw. Startseite */
+html:not(.desk) .plate img{height:24px}
+.top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+html:not(.desk) .top h1{font-size:0}   /* Handy: Platz für Logo, Rückpfeil und Abgleich; das Logo nennt die App */
