@@ -62,6 +62,8 @@ const Pr = (() => {
   const R_WERTE = [['io', 'i. O.'], ['gruen', 'grün'], ['orange', 'orange'], ['rot', 'rot'], ['nz', 'n. z.'], ['ng', 'n. g.']];
   const BEFUND = new Set(['gruen', 'orange', 'rot']);
   const FRIST = { gruen: 'bis zur nächsten Prüfung beobachten', orange: 'zeitnah, Vorschlag 4 Wochen', rot: 'sofort entladen und sperren' };
+  const codesVon = v => Array.isArray(v.codes) ? v.codes : (v.code ? [v.code] : []);   // ab v0.6.24 mehrere Maßnahmen je Punkt
+  const codesTxt = (v, sep) => codesVon(v).map(c => c + ': ' + wertTxt(CODES, c)).join(sep);
   const CODES = [['i', 'instand setzen'], ['m', 'montieren/ergänzen'], ['e', 'ersetzen'], ['z', 'zentrisch einlagern'], ['s', 'entladen und sperren'], ['u', 'umlagern/Last reduzieren'], ['o', 'organisieren'], ['io', 'i. O., keine Maßnahme erforderlich']];
   const PRUEFARTEN = ['Experteninspektion (wiederkehrend)', 'Prüfung nach Montage, vor erster Verwendung', 'Prüfung nach Änderung oder Schadensereignis'];
 
@@ -225,7 +227,7 @@ const Pr = (() => {
   const segBtns = (pfad, liste, w, dis, klasse) => `<div class="seg prw ${klasse || ''}" role="group">${liste.map(([v, t]) =>
     `<button type="button" data-act="prw" data-pfad="${e(pfad)}" data-v="${v}" aria-pressed="${w === v}" ${dis}>${e(t)}</button>`).join('')}</div>`;
   const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam" title="Foto zu diesem Punkt aufnehmen">Foto<input type="file" accept="image/*" capture="environment" hidden data-prfoto="${e(ref)}" data-kamera="1"></label><label class="btn prcam" title="Foto(s) aus der Galerie zu diesem Punkt">Galerie<input type="file" accept="image/*" multiple hidden data-prfoto="${e(ref)}"></label>`;
-  const daumen = (fotos, ref) => { const f = fotos.filter(x => (x.ref || '') === ref); return f.length ? `<div class="prthumbs">${f.map(x => `<img data-prthumb="${e(x.id)}" alt="Foto ${x.nr}" title="Foto ${x.nr}">`).join('')}</div>` : ''; };
+  const daumen = (fotos, ref, dis) => { const f = fotos.filter(x => (x.ref || '') === ref); return f.length ? `<div class="prthumbs">${f.map(x => `<img data-prthumb="${e(x.id)}" data-foto="${e(x.id)}" data-fototitel="Foto ${x.nr}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${x.nr}" title="Foto ${x.nr} antippen: öffnen oder löschen">`).join('')}</div>` : ''; };
 
   function regalPunkt(p, a, pk, fotos, dis) {
     const pfad = `a.${a.id}.p.${pp(pk.id)}`, v = a.punkte[pk.id] || {};
@@ -236,10 +238,10 @@ const Pr = (() => {
       ${BEFUND.has(v.w) ? `<div class="prbef">
         <div class="row"><label class="f grow"><span>Ort (Gang/Feld/Ebene)</span><input type="text" data-prf="${pfad}.ort" value="${e(v.ort || '')}" ${dis}></label>
           <label class="f grow"><span>Bauteil</span><input type="text" data-prf="${pfad}.bauteil" value="${e(v.bauteil || '')}" ${dis}></label></div>
-        <div class="row"><label class="f grow"><span>Maßnahme</span><select data-prf="${pfad}.code" ${dis}><option value="">wählen</option>${CODES.map(([c, t]) => `<option value="${c}" ${v.code === c ? 'selected' : ''}>${c}: ${e(t)}</option>`).join('')}</select></label>
-          <label class="f grow"><span>Frist</span><input type="text" data-prf="${pfad}.frist" value="${e(v.frist || '')}" ${dis}></label></div></div>` : ''}
+        <div class="f"><span>Maßnahmen (mehrere möglich)</span><div class="prcodes">${CODES.map(([c, t]) => `<label class="chk"><input type="checkbox" data-prcode="${pfad}" value="${c}" ${codesVon(v).includes(c) ? 'checked' : ''} ${dis}> ${c}: ${e(t)}</label>`).join('')}</div></div>
+        <label class="f"><span>Frist</span><input type="text" data-prf="${pfad}.frist" value="${e(v.frist || '')}" ${dis}></label></div>` : ''}
       <div class="row prnote"><input type="text" class="grow" placeholder="${BEFUND.has(v.w) ? 'Befund / Art der Abweichung' : 'Bemerkung'}" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
-      ${daumen(fotos, pfad)}
+      ${daumen(fotos, pfad, dis)}
     </div>`;
   }
   function orgPunkt(p, pk, fotos, dis) {
@@ -247,14 +249,14 @@ const Pr = (() => {
     return `<div class="ck pp" id="${domId(pfad)}"><div class="q"><b>${e(pk.id)}</b> ${e(pk.q)}</div>
       ${segBtns(pfad, O_WERTE, v.w, dis)}
       <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
-      ${daumen(fotos, pfad)}</div>`;
+      ${daumen(fotos, pfad, dis)}</div>`;
   }
   function leiterPunkt(l, pk, fotos, dis) {
     const pfad = `l.${l.id}.p.${pp(pk.id)}`, v = l.punkte[pk.id] || {};
     return `<div class="ck pp" id="${domId(pfad)}"><div class="q"><b>${e(pk.id)}</b> ${e(pk.q)}</div>
       ${segBtns(pfad, L_WERTE, v.w, dis, 'lw')}
       <div class="row prnote"><input type="text" class="grow" placeholder="${v.w === 'mangel' ? 'Mangel beschreiben' : 'Bemerkung'}" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
-      ${daumen(fotos, pfad)}</div>`;
+      ${daumen(fotos, pfad, dis)}</div>`;
   }
   // Texterkennung Belastungsschild: Knopf, Vorschläge mit Bestätigung, erkannter Rohtext
   let offenSchild = null;   // Anlage, deren Stammdaten nach dem Neuzeichnen offen bleiben
@@ -290,7 +292,7 @@ const Pr = (() => {
         <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span></summary>
       <div class="row">${R_STAMM.filter(f => ['bereich', 'art'].includes(f.k)).map(f => `<div class="grow">${feld(f)}</div>`).join('')}</div>
       <details class="sec" ${a.id === offenSchild || (a.schild && a.schild.vorschlag) ? 'open' : ''}><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
-        <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`)}${schildHtml(a, fotos, dis)}</div></details>
+        <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`, dis)}${schildHtml(a, fotos, dis)}</div></details>
       ${R.map(g => `<h3 class="prg">${e(g.g)}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
       <h3 class="prg">Prüfplakette</h3>
       <div class="row"><label class="chk"><input type="checkbox" data-prf="a.${a.id}.plakette.an" ${a.plakette.an ? 'checked' : ''} ${dis}> Prüfplakette angebracht</label>
@@ -314,7 +316,7 @@ const Pr = (() => {
       <div class="row" style="margin-top:8px"><label class="f grow"><span>Ergebnis</span>${sel('erg', L_ERG, 'wählen')}</label>
         <label class="f grow"><span>Plakette bis (Monat/Jahr)</span><input type="month" data-prf="l.${l.id}.bis" value="${e(l.bis || '')}" ${dis || l.erg === 'aus' ? 'disabled' : ''}></label></div>
       <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung zur Leiter" data-prf="l.${l.id}.n" value="${e(l.n || '')}" ${dis}>${kamera(`l.${l.id}`, dis)}</div>
-      ${daumen(fotos, `l.${l.id}`)}
+      ${daumen(fotos, `l.${l.id}`, dis)}
       ${!dis ? `<div class="row prmehr"><span class="mut">Weitere gleiche Leitern mit diesem Ergebnis:</span>
         <input type="number" min="1" max="50" value="1" inputmode="numeric" data-anz="${e(l.id)}" aria-label="Anzahl">
         <button type="button" class="btn ye" data-act="prLeiterMehrfach" data-lid="${e(l.id)}">übernehmen</button></div>
@@ -373,15 +375,15 @@ const Pr = (() => {
         <div class="card"><h3>Weitere Fotos (ohne Zuordnung)</h3>
           ${!zu ? `<p><label class="btn ye">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-prfoto="" data-kamera="1"></label>
             <label class="btn">Aus Galerie<input type="file" accept="image/*" multiple hidden data-prfoto=""></label></p>` : ''}
-          ${fotos.length ? `<div class="prfotoliste">${fotos.map(f => `<div class="prfz"><img data-prthumb="${e(f.id)}" alt="Foto ${f.nr}"><div class="grow"><b>Foto ${f.nr}</b>
+          ${fotos.length ? `<div class="prfotoliste">${fotos.map(f => `<div class="prfz"><img data-prthumb="${e(f.id)}" data-foto="${e(f.id)}" data-fototitel="Foto ${f.nr}" ${zu ? 'data-fotoweg="0"' : ''} alt="Foto ${f.nr}"><div class="grow"><b>Foto ${f.nr}</b>
             <select data-prref="${e(f.id)}" ${dis}>${refOptionen(p, f.ref)}</select></div>${!zu ? `<button type="button" class="btn del" data-act="prFotoWeg" data-fid="${e(f.id)}" aria-label="Foto löschen">×</button>` : ''}</div>`).join('')}</div>` : '<p class="mut">keine Fotos</p>'}
           ${frei.length ? `<p class="mut">${frei.length} Foto(s) ohne Zuordnung: Claude ordnet sie bei der Auswertung per Bildanalyse zu (als Vorschlag gekennzeichnet). Du kannst sie hier auch selbst zuordnen.</p>` : ''}
         </div>
         <div class="card"><h3>Bemerkungen des Prüfers</h3><textarea data-prf="bemerkung" rows="4" ${dis}>${e(p.bemerkung || '')}</textarea></div>
         <div class="card"><h3>Abschluss</h3>
           ${p.status === 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}"></label>
-            <p><button type="button" class="btn ye" data-act="prAbschluss">Unterschreiben lassen und abschließen</button></p>
-            <p class="mut">Zuerst unterschreibt der Auftraggeber (oder du schließt bewusst ohne Unterschrift ab). Erst danach ist die Erfassung gesperrt und der Abgleich überträgt Fotos, Erfassungsdatei und Prüfprotokoll (Word und PDF, ENTWURF) nach ${e(ORDNER)}. Bis dahin kannst du jederzeit weitere Angaben und Fotos aus der Galerie ergänzen.</p>` : ''}
+            <p><button type="button" class="btn ye" data-act="prAbschluss">Speichern und abschließen</button></p>
+            <p class="mut">Ablauf: Rückfrage, ob alles in Ordnung ist, dann Unterschrift des Auftraggebers (oder bewusst ohne), dann die Bestätigung zum Hochladen. Erst danach ist die Erfassung gesperrt und der Abgleich überträgt Fotos, Erfassungsdatei und Prüfprotokoll (Word und PDF, ENTWURF) nach ${e(ORDNER)}. Bis dahin kannst du jederzeit weitere Angaben und Fotos aus der Galerie ergänzen.</p>` : ''}
           ${p.status !== 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}" ${p.status === 'synchronisiert' && p.sig ? 'disabled' : ''}></label>
             ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">`
               : `<p><button type="button" class="btn" data-act="prUnterschrift">Nachträglich vom Auftraggeber unterschreiben lassen</button></p>`}
@@ -412,7 +414,7 @@ const Pr = (() => {
   }
 
   // ---------- Eingaben ----------
-  async function eingabe(el) {
+  async function eingabe(el, still) {
     const id = api.aktuell().arg;
     if (el.dataset.prref !== undefined) {
       const f = await DB.get('dateien', el.dataset.prref); if (!f) return;
@@ -428,8 +430,16 @@ const Pr = (() => {
       if (t[0] === 'a' && t[2] === 'stamm') { const a = x.anlagen.find(y => y.id === t[1]); if (a && a.stammQuelle) delete a.stammQuelle[feld]; }
     });
     // Zusammenfassungen (Kopfzeile Anlage/Leiter) nachziehen, wenn sich Art oder Ergebnis ändert
-    if (['art', 'erg', 'bereich'].includes(feld)) { api.render(); return; }
+    if (!still && ['art', 'erg', 'bereich'].includes(feld)) { api.render(); return; }
     return p;
+  }
+  async function massnahme(el) {
+    const pfad = el.dataset.prcode, c = el.value, an = el.checked;
+    await aendern(api.aktuell().arg, x => {
+      const z = ziel(x, pfad, true); if (!z) return;
+      const l = codesVon(z).filter(v => v !== c); if (an) l.push(c);
+      z.codes = CODES.map(([k]) => k).filter(k => l.includes(k)); delete z.code;
+    });
   }
   async function fotoAufnahme(el) {
     const files = [...el.files]; el.value = '';
@@ -476,7 +486,7 @@ const Pr = (() => {
           const z = ziel(x, pfad, true);
           z.w = z.w === v ? '' : v;   // erneutes Tippen hebt die Auswahl auf
           if (BEFUND.has(z.w) && (!z.frist || Object.values(FRIST).includes(z.frist))) z.frist = FRIST[z.w];
-          if (z.w === 'rot' && !z.code) z.code = 's';
+          if (z.w === 'rot' && !codesVon(z).length) { z.codes = ['s']; delete z.code; }
         });
         await punktNeuZeichnen(pfad);
         return true;
@@ -578,18 +588,18 @@ const Pr = (() => {
         }
         if (p.beginn && new Date(ende) <= new Date(p.beginn)) { api.toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return true; }
         if (warn.length && !confirm('Hinweise:\n- ' + warn.join('\n- ') + '\n\nTrotzdem abschließen?')) return true;
+        Busy.aus();
+        if (!Vorgang.okFrage(TEIL[p.teil])) return true;
         // Erst die Unterschrift des Auftraggebers, dann abschließen: so startet kein Abgleich mit unvollständigem Protokoll
         let png = p.sig || null;
         if (!png) {
           const k = await DB.get('kunden', p.kundeId) || {};
-          Busy.aus();
           png = await Bn.pad(`<b>${e(TEIL[p.teil])}</b> · ${e(k.name || '')} · ${api.datumDE(p.datum)}<br><span>Kenntnisnahme des Prüfergebnisses durch den Auftraggeber</span>`,
             `Unterschrift (Auftraggeber)${p.kundeName ? ': ' + e(p.kundeName) : ''}`);
           if (!png && !confirm('Ohne Unterschrift des Auftraggebers abschließen?\n\nAbbrechen: Prüfung bleibt offen, Unterschrift später.')) return true;
         }
-        await aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
-        api.toast('Abgeschlossen. Wird beim nächsten Abgleich übertragen.', 5000);
-        if (navigator.onLine && Drive.angemeldet) api.sync(); else api.render();
+        await Vorgang.abschliessen({ was: TEIL[p.teil], okSchonGefragt: true, sync: api.sync, render: api.render, toast: api.toast,
+          setzen: () => aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
         return true;
       }
       case 'prUnterschrift': {
@@ -688,18 +698,14 @@ const Pr = (() => {
     if (mitFotos) for (const f of fotos) { const kl = await api.verkleinern(f.blob, 1200, 0.8); vorb.set(f.id, { kl, mm: await masse(kl) }); }
     const genutzt = new Set();
     // Zeile mit allen Fotos zu einer Zuordnung (bis 3 nebeneinander, je ca. 5,3 x 4 cm), über die ganze Tabellenbreite
-    const fotoZeile = (pruef, span) => {
+    // Fotos in der Spalte „Foto“ derselben Zeile (wie Begehungsbericht und Endfassung): je Foto max. 3,6 x 3,8 cm,
+    // zentriert, darunter „Foto n“ in 7 pt; mehrere Fotos untereinander. Ohne Foto bleibt die Zelle leer.
+    const fotoZelle = (pruef) => {
       const fs = fotos.filter(f => vorb.has(f.id) && pruef(f.ref || ''));
-      if (!fs.length) return [];
+      if (!fs.length) return '';
       fs.forEach(f => genutzt.add(f.id));
-      const breit = fs.length === 1 ? 6.0 : 5.3, hoch = fs.length === 1 ? 4.5 : 4.0;
-      const reihen = [];
-      for (let i = 0; i < fs.length; i += 3) {
-        const teil = fs.slice(i, i + 3);
-        reihen.push([{ span, xml: par(teil.map(f => { const v = vorb.get(f.id); return bild(v.kl, v.mm.w, v.mm.h, breit * 360000, hoch * 360000, `Foto ${f.nr}`); }).join('<w:r><w:t xml:space="preserve">  </w:t></w:r>'), { after: 0, jc: 'center' }) +
-          par(run(teil.map(f => `Foto ${f.nr}`).join('  ·  '), { sz: 16, c: '566A6C' }), { after: 0, jc: 'center' }) }]);
-      }
-      return reihen;
+      return { xml: fs.map(f => { const v = vorb.get(f.id); return par(bild(v.kl, v.mm.w, v.mm.h, 3.6 * 360000, 3.8 * 360000, `Foto ${f.nr}`), { after: 0, jc: 'center' }) +
+        par(run(`Foto ${f.nr}`, { sz: 14, c: '566A6C' }), { after: 60, jc: 'center' }); }).join('') };
     };
     const fotosZu = ref => fotos.filter(f => (f.ref || '') === ref).map(f => fotoNr.get(f.id)).join(', ');
     const adr = [k.anschrift, [k.plz, k.ort && !(k.anschrift || '').includes(k.ort) ? k.ort : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -726,22 +732,22 @@ const Pr = (() => {
       const m = [];
       p.anlagen.forEach((a, i) => R_PUNKTE.forEach(pk => { const v = a.punkte[pk.id] || {}; if (BEFUND.has(v.w)) m.push({ a, i, pk, v }); }));
       B.push(titel('Mängel und Maßnahmen'));
-      B.push(m.length ? tabelle([500, 1500, 1900, 2300, 900, 1500, 1038], ['Nr.', 'Anlage, Ort', 'Prüfpunkt, Bauteil', 'Befund', 'Ampel', 'Maßnahme, Frist', 'Foto'],
+      B.push(m.length ? tabelle([450, 1100, 1700, 2600, 700, 2100, 988], ['Nr.', 'Anlage, Ort', 'Prüfpunkt, Bauteil', 'Befund', 'Ampel', 'Maßnahme, Frist', 'Foto'],
         m.map((r, j) => [String(j + 1), `A${r.i + 1}${r.v.ort ? ', ' + r.v.ort : ''}`, `${r.pk.id} ${r.pk.q}${r.v.bauteil ? '\n' + r.v.bauteil : ''}`, r.v.n || '',
-          { t: wertTxt(R_WERTE, r.v.w), fill: FARBE[r.v.w], b: 1 }, `${r.v.code ? r.v.code + ': ' + wertTxt(CODES, r.v.code) : ''}${r.v.frist ? '\n' + r.v.frist : ''}`, fotosZu(`a.${r.a.id}.p.${pp(r.pk.id)}`)]))
+          { t: wertTxt(R_WERTE, r.v.w), fill: FARBE[r.v.w], b: 1 }, `${codesTxt(r.v, '\n')}${r.v.frist ? '\n' + r.v.frist : ''}`, fotosZu(`a.${r.a.id}.p.${pp(r.pk.id)}`)]))
         : txt('Zum Zeitpunkt der Prüfung wurden keine Schäden festgestellt.'));
       B.push(txt('Maßnahmen-Code: i instand setzen, m montieren/ergänzen, e ersetzen, z zentrisch einlagern, s entladen und sperren, u umlagern/Last reduzieren, o organisieren, io in Ordnung (keine Maßnahme). Spalten „verantwortlich“ und „erledigt am“ führt der Betreiber.', { sz: 18, before: 60 }));
       // Je Anlage: Stammdaten und Prüfliste
       p.anlagen.forEach((a, i) => {
         B.push(titel(`Anlage ${i + 1}${a.stamm.bereich ? ': ' + a.stamm.bereich : ''}`, { brk: 1, before: 0 }));
         B.push(kv(R_STAMM.map(f => [f.t, (a.stamm[f.k] || '') + (a.stamm[f.k] && (a.stammQuelle || {})[f.k] === 'schild' ? ' (lt. Schildfoto)' : '')]).concat([['Prüfplakette', a.plakette.an ? 'angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'nicht angebracht']])));
-        const schild = fotoZeile(r => r === `a.${a.id}`, 1);
-        if (schild.length) { B.push(par(run('Fotos Anlage / Belastungsschild', { b: 1, sz: 18 }), { before: 80, after: 40 })); B.push(tabelle([9638], null, schild)); }
+        const schild = fotoZelle(r => r === `a.${a.id}`);
+        if (schild) B.push(tabelle([3200, 6438], null, [[{ t: 'Fotos Anlage / Belastungsschild', b: 1, fill: 'EEF3F3' }, schild]]));
         B.push(par('', { after: 80 }));
-        B.push(tabelle([550, 3300, 1000, 3688, 1100], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Ort, Befund / Bemerkung', 'Foto'],
+        B.push(tabelle([550, 2900, 950, 3038, 2200], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Ort, Befund / Bemerkung, Maßnahmen', 'Foto'],
           R.flatMap(g => [[{ t: g.g, b: 1, fill: 'EEF3F3', span: 5 }],
             ...g.p.flatMap(pk => { const v = a.punkte[pk.id] || {}, ref = `a.${a.id}.p.${pp(pk.id)}`; return [[pk.id, `${pk.q}\n(${pk.gr})`, { t: wertTxt(R_WERTE, v.w) || 'offen', fill: FARBE[v.w] || '' },
-              [v.ort, v.bauteil, v.n, v.code ? 'Maßnahme ' + v.code + ': ' + wertTxt(CODES, v.code) : ''].filter(Boolean).join('; '), fotosZu(ref)], ...fotoZeile(r => r === ref, 5)]; })])));
+              [[v.ort, v.bauteil, v.n].filter(Boolean).join('; '), codesTxt(v, '\n'), v.frist ? 'Frist: ' + v.frist : ''].filter(Boolean).join('\n'), fotoZelle(r => r === ref)]]; })])));
       });
     } else {
       const s = leiterStand(p);
@@ -749,16 +755,17 @@ const Pr = (() => {
       B.push(txt(`${p.leitern.length} Leiter(n) und Tritt(e) geprüft: ${s.io} ohne Mangel, ${s.mangel} mit Mangel (instand setzen), ${s.aus} ausgesondert${s.offen ? ', ' + s.offen + ' ohne Ergebnis' : ''}.`));
       B.push(tabelle([800, 1700, 1200, 1900, 1800, 1100, 1138], ['Nr.', 'Art', 'Werkstoff', 'Standort', 'Ergebnis', 'Plakette bis', 'Foto'],
         p.leitern.flatMap((l, i) => [[l.nr || String(i + 1), wertTxt(L_ARTEN, l.art), l.werkstoff, l.standort, { t: wertTxt(L_ERG, l.erg) || 'offen', fill: FARBE[l.erg] || '' },
-          l.erg === 'aus' ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')], ...fotoZeile(r => r === `l.${l.id}`, 7)])));
+          l.erg === 'aus' ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')]])));
       const m = [];
       p.leitern.forEach((l, i) => { leiterZu(l).forEach(pk => { const v = l.punkte[pk.id] || {}, ref = `l.${l.id}.p.${pp(pk.id)}`, mitFoto = fotos.some(f => f.ref === ref);
-          if (v.w === 'mangel' || mitFoto) { m.push([l.nr || String(i + 1), `${pk.id} ${pk.q}`, v.n || (v.w === 'mangel' ? '' : wertTxt(L_WERTE, v.w) || ''), v.w === 'mangel' ? wertTxt(L_ERG, l.erg) : '', fotosZu(ref)]); m.push(...fotoZeile(r => r === ref, 5)); } });
-        if (l.n) m.push([l.nr || String(i + 1), 'Bemerkung', l.n, wertTxt(L_ERG, l.erg), '']); });
+          if (v.w === 'mangel' || mitFoto) m.push([l.nr || String(i + 1), `${pk.id} ${pk.q}`, v.n || (v.w === 'mangel' ? '' : wertTxt(L_WERTE, v.w) || ''), v.w === 'mangel' ? wertTxt(L_ERG, l.erg) : '', fotoZelle(r => r === ref)]); });
+        const allg = fotos.some(f => f.ref === `l.${l.id}`);
+        if (l.n || allg) m.push([l.nr || String(i + 1), 'Leiter allgemein', l.n || '', l.n ? wertTxt(L_ERG, l.erg) : '', fotoZelle(r => r === `l.${l.id}`)]); });
       B.push(titel('Mängel und Fotos je Leiter'));
-      B.push(m.length ? tabelle([800, 3300, 2700, 1800, 1038], ['Leiter', 'Prüfpunkt', 'Befund / Bemerkung', 'Maßnahme', 'Foto'], m) : txt('Keine Mängel festgestellt.'));
+      B.push(m.length ? tabelle([700, 2900, 2338, 1500, 2200], ['Leiter', 'Prüfpunkt', 'Befund / Bemerkung', 'Maßnahme', 'Foto'], m) : txt('Keine Mängel festgestellt.'));
       B.push(titel('Organisation'));
-      B.push(tabelle([650, 4850, 1100, 2238, 800], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung', 'Foto'],
-        L_ORG.flatMap(pk => { const v = p.org[pk.id] || {}, ref = `o.${pp(pk.id)}`; return [[pk.id, pk.q, { t: wertTxt(O_WERTE, v.w) || 'offen', fill: v.w === 'mangel' ? FARBE.mangel : '' }, v.n || '', fotosZu(ref)], ...fotoZeile(r => r === ref, 5)]; })));
+      B.push(tabelle([550, 3900, 950, 2038, 2200], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung', 'Foto'],
+        L_ORG.flatMap(pk => { const v = p.org[pk.id] || {}, ref = `o.${pp(pk.id)}`; return [[pk.id, pk.q, { t: wertTxt(O_WERTE, v.w) || 'offen', fill: v.w === 'mangel' ? FARBE.mangel : '' }, v.n || '', fotoZelle(r => r === ref)]]; })));
     }
     if ((p.bemerkung || '').trim()) { B.push(titel('Bemerkungen des Prüfers')); String(p.bemerkung).split('\n').forEach(l => B.push(txt(l))); }
 
@@ -917,7 +924,16 @@ const Pr = (() => {
       const el = ev.target;
       if (!el.matches) return;
       if (el.matches('input[data-prfoto]') && el.files && el.files.length) { Busy.lauf('Foto wird gespeichert …', fotoAufnahme(el)).catch(err => api.toast(err.message || String(err), 6000)); return; }
+      if (el.matches('[data-prcode]')) { massnahme(el).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.matches('[data-prf],[data-prref]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
+    });
+    // Texte schon während der Eingabe sichern (ohne neu zu zeichnen), damit nichts verloren geht
+    const warte = new WeakMap();
+    document.addEventListener('input', ev => {
+      const el = ev.target;
+      if (!el.matches || !el.matches('input[data-prf]:not([type=checkbox]),textarea[data-prf]')) return;
+      clearTimeout(warte.get(el));
+      warte.set(el, setTimeout(() => eingabe(el, true).catch(() => {}), 600));
     });
   }
   return { views, aktion, init, nachRender, kundenBlock, abgleich, protokoll, _test: { R, R_PUNKTE, L_ORG, L_ZU, anlageStand, refText, pruefen } };

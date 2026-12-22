@@ -269,7 +269,7 @@ const BA = (() => {
       <details data-baopen="offen" ${(b._open && b._open.offen) || (b.offen || '').trim() ? 'open' : ''}><summary class="mut">Offene Punkte / KLÄRUNG ERFORDERLICH (optional)</summary>
       <label class="f"><textarea rows="3" data-baf="offen">${e(b.offen || '')}</textarea></label></details>
       <div class="row" style="margin-top:12px">
-        <button class="btn pri" data-act="baSpeichern">Speichern</button>
+        <button class="btn pri" data-act="baSpeichern">Speichern (nach Drive)</button>
         <button class="btn ye" data-act="baWord" ${t && b.kundeId && (b.kopf.gegenstand || '').trim() ? '' : 'disabled'}>BA erstellen lassen</button>
       </div>
       <p class="mut">„BA erstellen lassen“ speichert den Entwurf und gibt ihn an Claude. Erstellt wird die Word-Datei aus der Originalvorlage, sobald du im Chat „Aufträge abarbeiten“ schreibst. Sie landet im Kundenordner unter 060_Betriebsanweisungen.${b.status === 'Word angefordert' ? ' <b>Für diese BA ist die Erstellung bereits angefordert.</b>' : ''}</p>`;
@@ -330,7 +330,7 @@ const BA = (() => {
       case 'baFarbe': if (cur.vw) cur.vw.man = false; cur.pkManuell = false; neuBerechnen(); api.render(); return true;
       case 'baPkWeg': { const i = +t.dataset.i; cur.pk[i] = (cur.pk[i] || []).filter(c => c !== t.dataset.c); cur.pkManuell = true; api.render(); return true; }
       case 'baVorhanden': return run(async () => { const k = await DB.get('kunden', cur.kundeId); cur._vorhanden = await vorhandeneBA(k); });
-      case 'baSpeichern': return run(speichern, 'In Drive gespeichert (myASI/_app/ba).');
+      case 'baSpeichern': if (!Vorgang.bestaetigen('Betriebsanweisung (Entwurf)')) return true; return run(speichern, 'In Drive gespeichert (myASI/_app/ba).');
       case 'baWord': return run(wordAnfordern, 'An Claude übergeben. Im Chat „Aufträge abarbeiten“ schreiben.');
     }
     return false;

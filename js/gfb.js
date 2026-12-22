@@ -162,7 +162,7 @@ const GfB = (() => {
       ${p.vorlagen.map((v, vi) => checkliste(v, vi, ckVon(s, v.id))).join('')}
       <details class="sec" open><summary>${p.vorlagen.length + 3}. Abschluss</summary><div class="body">
         <label>Hinweis an Claude (optional)</label><textarea data-gfb="hinweis" rows="3" placeholder="z. B. Fotos der Begehung vom … berücksichtigen">${e(p.hinweis)}</textarea>
-        <p><button class="btn pri" data-act="gfbDrive" ${p.vorlagen.length ? '' : 'disabled'}>In Drive speichern und Word erzeugen</button></p>
+        <p><button class="btn pri" data-act="gfbDrive" ${p.vorlagen.length ? '' : 'disabled'}>Speichern und nach Drive (Word erzeugen)</button></p>
         ${p.drive.json ? `<p class="mut">Gespeichert in ${e(p.drive.pfad || '050_Gefährdungsbeurteilungen')}: ${Object.entries(p.drive.docx || {}).map(([vid, id]) => `<a href="https://drive.google.com/file/d/${e(id)}/view" target="_blank" rel="noopener">${e(kurz((p.vorlagen.find(v => String(v.id) === vid) || {}).name || vid))}.docx</a>`).join(', ')}${p.drive.am ? ' · ' + new Date(p.drive.am).toLocaleString('de-DE') : ''}</p>` : ''}
         <p><button class="btn ye" data-act="gfbPaket" ${p.drive.json ? '' : 'disabled'}>Freigabepaket an Claude</button></p>
         <p class="mut">${asd
@@ -412,7 +412,7 @@ const GfB = (() => {
         await sichern(cur); api.render(); return true;
       }
       case 'gfbLetzte': return los(() => letzteUebernehmen(+t.dataset.vi), 'Angaben übernommen. Bitte prüfen.');
-      case 'gfbDrive': t.disabled = true; return los(inDrive, 'In Drive gespeichert, Word-Dateien erzeugt.');
+      case 'gfbDrive': if (!Vorgang.bestaetigen('GfB-Checkliste')) return true; t.disabled = true; return los(inDrive, 'In Drive gespeichert, Word-Dateien erzeugt.');
       case 'gfbPaket': t.disabled = true; return los(paketAnfordern, 'Freigabepaket angelegt. Im Chat „Aufträge abarbeiten“ schreiben.');
     }
     return false;

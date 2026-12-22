@@ -205,8 +205,9 @@ const Ckl = (() => {
       ${q.feld ? '' : `<div class="row ckl-zus">
         <input type="text" class="grow" data-ckln="${e(ref)}" value="${e(d.n[qi] || '')}" placeholder="Bemerkung" ${dis}>
         <button type="button" class="btn ${d.m[qi] ? 'warn' : ''}" data-act="cklM" data-r="${e(ref)}" aria-pressed="${!!d.m[qi]}" title="als Mangel / Feststellung markieren" ${dis}>Mangel</button>
-        ${zu ? (nF ? `<span class="mut">📷 ${nF}</span>` : '') : `<label class="btn" title="Foto zu dieser Frage">📷${nF ? ' ' + nF : ''}<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1" data-cklref="${e(ref)}"></label>`}
+        ${zu ? (nF ? `<span class="mut">📷 ${nF}</span>` : '') : `<label class="btn" title="Foto zu dieser Frage">📷${nF ? ' ' + nF : ''}<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1" data-cklref="${e(ref)}"></label><label class="btn" title="Foto aus der Galerie zu dieser Frage">Galerie<input type="file" accept="image/*" multiple hidden data-act="foto" data-cklref="${e(ref)}"></label>`}
       </div>`}
+      ${nF ? `<div class="prthumbs">${d.fotos[qi].map(fid => `<span class="fthumbw"><img data-fthumb="${e(fid)}" data-foto="${e(fid)}" alt="Foto" title="antippen: öffnen oder löschen"></span>`).join('')}</div>` : ''}
       ${q.massnahme && d.m[qi] ? `<div class="mut">Maßnahme laut Vorlage: ${e(q.massnahme)}</div>` : ''}</div>`;
   }
 
@@ -332,6 +333,17 @@ const Ckl = (() => {
     await aendern(besuchId_, s => { const d = s.d[lid] = s.d[lid] || leer(); (d.fotos[qi] = d.fotos[qi] || []).push(fotoId); });
   }
 
+  // Gelöschtes Foto aus allen Fragen der Begehung entfernen
+  Foto.nachLoeschen.push(async f => {
+    if (!f.besuchId) return;
+    const b = await DB.get('besuche', f.besuchId);
+    if (!b || !b.ckl || !b.ckl.d) return;
+    let geaendert = false;
+    for (const d of Object.values(b.ckl.d)) for (const qi of Object.keys(d.fotos || {})) {
+      const n = d.fotos[qi].filter(id => id !== f.id); if (n.length !== d.fotos[qi].length) { d.fotos[qi] = n; geaendert = true; }
+    }
+    if (geaendert) await DB.put('besuche', b);
+  });
   function init(a) {
     api = a;
     document.addEventListener('change', ev => { const el = ev.target; if (el.matches && el.matches('[data-cklo],[data-cklt],[data-cklf],[data-ckln]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000)); });

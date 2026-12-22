@@ -300,6 +300,7 @@ const Desktop = (() => {
       case 'ckBearb': ckEdit = t.dataset.id; return api.render();
       case 'ckAbbr': ckEdit = null; return api.render();
       case 'ckSpeichern': {
+        if (!Vorgang.bestaetigen('Checkliste')) return true;
         t.disabled = true;
         try {
           const id = t.dataset.id, j = await Drive.readJson(id);
