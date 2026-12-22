@@ -873,8 +873,7 @@ const Pr = (() => {
         fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: f.ref || null, zuordnungText: refText(p, f.ref), aufgenommen: f.aufgenommen })),
         uebertragen: new Date().toISOString()
       };
-      const wurzel = k.typ === 'ind' ? `myASI/${CONFIG.indFolder}` : `myASI/${CONFIG.asdFolder}`;
-      const pfad = `${wurzel}/${k.driveFolderName || (k.typ === 'ind' ? san(k.name) : k.nr + '_' + san(k.name))}/${ORDNER}/${p.datum}_${KURZ[p.teil]}`;
+      const pfad = `${await Dateien.kundenPfad(k)}/${ORDNER}/${p.datum}_${KURZ[p.teil]}`;
       daten.ablage = { pfad, ordnerId: dir, kundenordnerId: kid };
       Busy.text(`Abgleich: ${TEIL[p.teil]} ${i} von ${offen.length}, Protokoll erzeugen …`);
       p.docxId = await Drive.upload(dateiname(p, 'docx'), DOCX, await protokoll(p, k, fotos), dir, p.docxId || undefined);

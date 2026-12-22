@@ -94,6 +94,25 @@
   // Schlüssel eines Kunden, der auf allen Geräten gleich ist (Individual-Kunden über ihren Drive-Ordner)
   const kSchl = k => k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id;
 
+  // Kundenliste: Standorte unter dem Hauptstandort ein- und ausklappen (Marco 22.12.2026). Grundstellung zu,
+  // der Zustand bleibt je Gerät gespeichert. Beim Suchen klappen Treffer unter Standorten vorübergehend auf.
+  let standorteAuf = new Set(), sucheAuf = new Map();
+  function standorteZeigen() {
+    const liste = document.getElementById('kliste'); if (!liste) return;
+    const q = (document.getElementById('ksuche') || { value: '' }).value.toLowerCase().trim();
+    const zeilen = [...liste.querySelectorAll('[data-such]')], trifft = z => !q || z.dataset.such.includes(q);
+    for (const z of zeilen) {
+      if (z.dataset.haupt) continue;   // Standorte setzt ihr Hauptstandort
+      const selbst = trifft(z), kn = z.querySelector('[data-act="standorte"]');
+      if (!kn) { z.hidden = !selbst; continue; }
+      const orte = zeilen.filter(s => s.dataset.haupt === kn.dataset.id), treffer = orte.some(trifft);
+      const auf = !q ? standorteAuf.has(kn.dataset.id) : sucheAuf.has(kn.dataset.id) ? sucheAuf.get(kn.dataset.id) : !selbst && treffer;
+      z.hidden = !selbst && !treffer;
+      for (const s of orte) s.hidden = !auf || !(selbst || trifft(s));
+      kn.setAttribute('aria-expanded', String(auf));
+    }
+  }
+
   async function diagnose() {
     const f = await DB.setting('letzterFehler');
     const ind = (await DB.all('kunden')).filter(k => k.typ === 'ind').sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -162,6 +181,9 @@
         const oben = alle.filter(k => !k.hauptId || !ids.has(k.hauptId));
         alle = oben.flatMap(h => [h, ...alle.filter(s => s.hauptId === h.id)]);
       }
+      standorteAuf = new Set((await DB.setting('standorteAuf')) || []); sucheAuf = new Map();
+      const sichtbar = new Set(alle.map(k => k.id)), nOrte = {};
+      for (const k of alle) if (k.hauptId && sichtbar.has(k.hauptId)) nOrte[k.hauptId] = (nOrte[k.hauptId] || 0) + 1;
       return `
         <h2>Kunden</h2>
         <div class="seg" role="group" aria-label="Kundenart">
@@ -172,12 +194,13 @@
         ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a> <a class="btn" href="#ind-import" style="margin-left:8px">Aus Excel anlegen / aktualisieren</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
         ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
-          ${alle.map(k => { const weg = aus.has(kSchl(k)); return `<div class="lrow ${weg ? 'ausgebl' : ''} ${k.hauptId && alle.some(h => h.id === k.hauptId) ? 'standort' : ''}" data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}"><a href="#kunde/${e(k.id)}">
+          ${alle.map(k => { const weg = aus.has(kSchl(k)); const ort = k.hauptId && sichtbar.has(k.hauptId), n = nOrte[k.id]; return `<div class="lrow ${k.typ === 'ind' ? 'kind' : ''} ${weg ? 'ausgebl' : ''} ${ort ? 'standort' : ''}" ${ort ? `data-haupt="${e(k.hauptId)}"` : ''} data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}">${n ? `<button type="button" class="item klapp" data-act="standorte" data-id="${e(k.id)}" aria-expanded="false"><span class="pfeil" aria-hidden="true"></span>` : `<a href="#kunde/${e(k.id)}">`}
             <span class="grow"><b>${e(k.name)}</b>${k.gruppe ? ` <span class="badge">${e(k.gruppe)}</span>` : ''}<br><span class="mut">${[k.nr, k.ort, k.bereiche].filter(Boolean).map(e).join(' · ')}</span>${k.typ === 'asd' ? `<br><span class="mut">${[
               k.ansprechListe && k.ansprechListe[0] ? 'AP ' + e(k.ansprechListe[0].name) : '',
               k.kontingent && k.kontingent.stdAS != null ? `<span class="${+k.kontingent.stdAS < 0 ? 'neg' : ''}">Std. AS ${e(k.kontingent.stdAS)}</span>` : '',
               k.gfb ? (k.gfb.letzteBewertung ? 'GfB ' + datumDE(String(k.gfb.letzteBewertung).slice(0, 10)) : '<span class="neg">keine GfB</span>') : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}${k.nichtInListe ? '<span class="badge warn">nicht in myASI-Liste</span>' : ''}
-            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? (k.hauptId ? 'Standort' : 'Individual') : 'ASD'}</span></a>
+            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? (k.hauptId ? 'Standort' : n ? `${n} Standort${n > 1 ? 'e' : ''}` : 'Individual') : 'ASD'}</span>${n ? '</button>' : '</a>'}
+            ${n ? `<a class="btn" href="#kunde/${e(k.id)}" aria-label="${e(k.name)} öffnen">Öffnen</a>` : ''}${k.typ === 'ind' && navLink(k) ? `<a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener" aria-label="Navigation zu ${e(k.name)}">Route</a>` : ''}
             <button type="button" class="btn ${weg ? '' : 'del'}" data-act="kundeAus" data-id="${e(k.id)}" data-an="${weg ? '0' : '1'}">${weg ? 'Zurückholen' : 'Entfernen'}</button>${weg ? `<button type="button" class="btn del" data-act="kundeLoeschen" data-id="${e(k.id)}">Endgültig löschen</button>` : ''}</div>`; }).join('')}
         </div>
         ${nAus ? `<p class="mut">${nAus} Kunde(n) entfernt. <button class="btn" data-act="zeigeAusKunden">${zeige ? 'entfernte verbergen' : 'entfernte anzeigen'}</button></p>` : ''}
@@ -234,7 +257,7 @@
       return `
         <h2>${e(k.name)}</h2>
         ${haupt ? `<p>Standort von <a href="#kunde/${e(haupt.id)}">${e(haupt.name)}</a></p>` : ''}
-        ${k.typ === 'ind' && !k.hauptId ? `<details class="card"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
+        ${k.typ === 'ind' && !k.hauptId ? `<details class="card" id="kStandorte"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
           <div class="list">${standorte.map(s => `<div style="display:flex;align-items:center;gap:8px"><a style="flex:1" href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e(navZiel(s))}</span></span></a>${navLink(s) ? `<a class="btn" href="${e(navLink(s))}" target="_blank" rel="noopener" style="flex:0 0 auto;width:auto" aria-label="Navigation zu ${e(s.name)}">Route</a>` : ''}</div>`).join('') || '<span class="mut">noch keine</span>'}</div>
           <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : ''}
         <div class="card">
@@ -464,6 +487,7 @@
         : 'Daten im Gerät geschützt: <b>nein</b>. Bei Speichermangel könnte das System sie löschen. Daher Begehungen bald abgleichen. Die App fragt den Schutz automatisch an, nach Installation wird er meist gewährt.');
     }
     if (y) window.scrollTo(0, y);
+    standorteZeigen();
     Desktop.nachRender();
     Bn.nachRender();
     Pr.nachRender();
@@ -579,6 +603,12 @@
           if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
           await Desktop.geloescht({ key: t.dataset.key }, true);
           toast('Wiederhergestellt. Er erscheint nach dem nächsten Abgleich unter „entfernte anzeigen“.', 5000); return render();
+        }
+        case 'standorte': {
+          const id = t.dataset.id, auf = t.getAttribute('aria-expanded') !== 'true';
+          if (document.getElementById('ksuche').value.trim()) sucheAuf.set(id, auf);   // während der Suche nur vorübergehend
+          else { if (auf) standorteAuf.add(id); else standorteAuf.delete(id); await DB.setting('standorteAuf', [...standorteAuf]); }
+          return standorteZeigen();
         }
         case 'zeigeAusKunden': await DB.setting('zeigeAusKunden', !(await DB.setting('zeigeAusKunden'))); return render();
         case 'kundeAus': {
@@ -714,8 +744,7 @@
 
   document.addEventListener('input', ev => {
     if (ev.target.id !== 'ksuche') return;
-    const q = ev.target.value.toLowerCase().trim();
-    document.querySelectorAll('#kliste [data-such]').forEach(a => { a.hidden = q && !a.dataset.such.includes(q); });
+    sucheAuf.clear(); standorteZeigen();
   });
 
   document.addEventListener('submit', async ev => {
@@ -921,12 +950,11 @@
     // Checkliste zusätzlich als Word-Datei neben der Begehungsdatei
     const hhmm = uhr(b.beginn).replace(':', '') || 'ohneZeit';
     b.docxId = await Drive.upload(`Checkliste_${b.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(daten), begDir, b.docxId || undefined);
-    const wurzel = k.typ === 'ind' ? `myASI/${CONFIG.indFolder}` : `myASI/${CONFIG.asdFolder}`;
-    const kOrdner = k.driveFolderName || (k.typ === 'ind' ? sauber(k.name) : `${k.nr}_${sauber(k.name)}`);
+    const kPfad = await Dateien.kundenPfad(k);
     daten.ablage = {
-      begehung: { pfad: `${wurzel}/${kOrdner}/040_Begehungen/${b.datum}`, ordnerId: begDir },
-      fotos: fotos.length ? { pfad: `${wurzel}/${kOrdner}/150_Bilder/${b.datum}_Begehung`, ordnerId: fotos[0].driveParent || null } : null,
-      sdb: sdbs.length ? { pfad: `${wurzel}/${kOrdner}/100_Gefahrstoffe` } : null,
+      begehung: { pfad: `${kPfad}/040_Begehungen/${b.datum}`, ordnerId: begDir },
+      fotos: fotos.length ? { pfad: `${kPfad}/150_Bilder/${b.datum}_Begehung`, ordnerId: fotos[0].driveParent || null } : null,
+      sdb: sdbs.length ? { pfad: `${kPfad}/100_Gefahrstoffe` } : null,
       checklisteDocx: b.docxId, kundenordnerId: kid
     };
     b.ablage = daten.ablage;

@@ -158,7 +158,9 @@ const BA = (() => {
   async function vorhandeneBA(k) {
     const root = CONFIG.rootFolderId;
     let kid = null;
-    if (k.typ === 'ind') {
+    if (k.typ === 'ind' && k.driveFolderId) kid = k.driveFolderId;   // gilt auch für Standorte (Ordner unter <Hauptkunde>/Standorte)
+    else if (k.typ === 'ind') {
+      if (k.hauptId) return { text: 'Kundenordner noch nicht angelegt.' };
       kid = await Drive.findFolder(k.name, await Drive.findFolder(CONFIG.indFolder, root));
     } else {
       const asd = await Drive.findFolder(CONFIG.asdFolder, root);
@@ -321,6 +323,7 @@ const BA = (() => {
     b.status = 'Word angefordert'; b.auftragId = DB.id('a');
     await speichern();
     const jetzt = new Date().toISOString();
+    const kd = await DB.get('kunden', b.kundeId);
     const auftrag = {
       format: 'mg-asi-auftrag/1', id: b.auftragId, typ: 'ba-erstellen', erstellt: jetzt, status: 'offen',
       kunde: b.kunde, ba: { fileId: b.fileId, id: b.id },
@@ -329,7 +332,7 @@ const BA = (() => {
       masterregelwerk: MASTER_ID,
       hinweis: `Betriebsanweisung „${b.kopf.gegenstand}“ aus der Originalvorlage erstellen, Texte aus der BA-Datei übernehmen, leere Abschnitte nach Masterregelwerk V3 entwerfen. Einseitig, 9 pt, Status FACHLICH PRÜFBAR oder KLÄRUNG ERFORDERLICH.`,
       regeln: (b.kunde.typ === 'ind'
-        ? 'Individual-Kunde: keine Übertragung nach myASI. Ablage nur unter myASI/Individual_Kunden/<Firmenname>/060_Betriebsanweisungen.'
+        ? 'Individual-Kunde: keine Übertragung nach myASI. Ablage nur unter ' + (kd ? await Dateien.kundenPfad(kd) : 'myASI/Individual_Kunden/<Firmenname>') + '/060_Betriebsanweisungen.'
         : 'ASD-Kunde: Ablage unter ASD_Kunden/<Nr>_<Name>/060_Betriebsanweisungen. Nach myASI nur nach ausdrücklichem Ja im Chat.') + ' Nichts erfinden, Unklares als NICHT VERIFIZIERT oder KLÄRUNG ERFORDERLICH.',
       ergebnis: null
     };
