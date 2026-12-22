@@ -227,7 +227,7 @@ const Pr = (() => {
   const segBtns = (pfad, liste, w, dis, klasse) => `<div class="seg prw ${klasse || ''}" role="group">${liste.map(([v, t]) =>
     `<button type="button" data-act="prw" data-pfad="${e(pfad)}" data-v="${v}" aria-pressed="${w === v}" ${dis}>${e(t)}</button>`).join('')}</div>`;
   const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam" title="Foto zu diesem Punkt aufnehmen">Foto<input type="file" accept="image/*" capture="environment" hidden data-prfoto="${e(ref)}" data-kamera="1"></label><label class="btn prcam" title="Foto(s) aus der Galerie zu diesem Punkt">Galerie<input type="file" accept="image/*" multiple hidden data-prfoto="${e(ref)}"></label>`;
-  const daumen = (fotos, ref, dis) => { const f = fotos.filter(x => (x.ref || '') === ref); return f.length ? `<div class="prthumbs">${f.map(x => `<img data-prthumb="${e(x.id)}" data-foto="${e(x.id)}" data-fototitel="Foto ${x.nr}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${x.nr}" title="Foto ${x.nr} antippen: öffnen oder löschen">`).join('')}</div>` : ''; };
+  const daumen = (fotos, ref, dis) => { const f = fotos.filter(x => (x.ref || '') === ref); return f.length ? `<div class="prthumbs">${f.map(x => `<img data-prthumb="${e(x.id)}" data-foto="${e(x.id)}" data-fototitel="Foto ${x.nr}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${x.nr}" title="Foto ${x.nr} antippen: öffnen oder aus der App entfernen">`).join('')}</div>` : ''; };
 
   function regalPunkt(p, a, pk, fotos, dis) {
     const pfad = `a.${a.id}.p.${pp(pk.id)}`, v = a.punkte[pk.id] || {};
@@ -376,7 +376,7 @@ const Pr = (() => {
           ${!zu ? `<p><label class="btn ye">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-prfoto="" data-kamera="1"></label>
             <label class="btn">Aus Galerie<input type="file" accept="image/*" multiple hidden data-prfoto=""></label></p>` : ''}
           ${fotos.length ? `<div class="prfotoliste">${fotos.map(f => `<div class="prfz"><img data-prthumb="${e(f.id)}" data-foto="${e(f.id)}" data-fototitel="Foto ${f.nr}" ${zu ? 'data-fotoweg="0"' : ''} alt="Foto ${f.nr}"><div class="grow"><b>Foto ${f.nr}</b>
-            <select data-prref="${e(f.id)}" ${dis}>${refOptionen(p, f.ref)}</select></div>${!zu ? `<button type="button" class="btn del" data-act="prFotoWeg" data-fid="${e(f.id)}" aria-label="Foto löschen">×</button>` : ''}</div>`).join('')}</div>` : '<p class="mut">keine Fotos</p>'}
+            <select data-prref="${e(f.id)}" ${dis}>${refOptionen(p, f.ref)}</select></div>${!zu ? `<button type="button" class="btn del" data-act="prFotoWeg" data-fid="${e(f.id)}" aria-label="Foto aus der App entfernen">×</button>` : ''}</div>`).join('')}</div>` : '<p class="mut">keine Fotos</p>'}
           ${frei.length ? `<p class="mut">${frei.length} Foto(s) ohne Zuordnung: Claude ordnet sie bei der Auswertung per Bildanalyse zu (als Vorschlag gekennzeichnet). Du kannst sie hier auch selbst zuordnen.</p>` : ''}
         </div>
         <div class="card"><h3>Bemerkungen des Prüfers</h3><textarea data-prf="bemerkung" rows="4" ${dis}>${e(p.bemerkung || '')}</textarea></div>
@@ -573,7 +573,7 @@ const Pr = (() => {
         api.render(); return true;
       }
       case 'prFotoWeg': {
-        if (!confirm('Foto aus dem Gerät löschen?')) return true;
+        if (!confirm('Foto aus der App entfernen?\n\nDas Original in der Galerie bzw. im Download-Ordner bleibt erhalten.')) return true;
         await DB.del('dateien', t.dataset.fid); api.render(); return true;
       }
       case 'prAbschluss': {
@@ -628,7 +628,7 @@ const Pr = (() => {
       }
       case 'prLoeschen': {
         const p = await DB.get('pruefungen', id);
-        if (!confirm('Diese Prüfung mit allen Fotos aus dem Gerät löschen?' + (p.sig ? ' Die Unterschrift geht verloren.' : ''))) return true;
+        if (!confirm('Diese Prüfung mit allen Fotos aus der App entfernen? Originale in Galerie/Download und Dateien in Drive bleiben erhalten.' + (p.sig ? ' Die Unterschrift geht verloren.' : ''))) return true;
         for (const f of await fotosVon(id)) await DB.del('dateien', f.id);
         await DB.del('pruefungen', id);
         location.hash = 'kunde/' + p.kundeId; return true;

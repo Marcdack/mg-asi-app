@@ -1,5 +1,5 @@
-// Fotos in allen Modulen: Antippen öffnet das Foto groß, mit Löschen (nur im Gerät; in Drive
-// übertragene Dateien bleiben dort, die App löscht nie in Drive).
+// Fotos in allen Modulen: Antippen öffnet das Foto groß, mit „Aus der App entfernen“. Entfernt wird nur die
+// Kopie im App-Speicher (IndexedDB). Galerie, Download-Ordner und Drive bleiben unberührt; das kann die App gar nicht.
 // Markup: <img data-foto="<dateien-id>"> öffnet die Ansicht. <img data-fthumb="<id>"> lädt das
 // Vorschaubild aus der Gerätedatenbank (für Module, die ihr HTML ohne Bild-URL erzeugen).
 // data-fotoweg="0" am Bild schaltet das Löschen ab (z. B. abgeschlossene Vorgänge).
@@ -16,7 +16,7 @@ const Foto = (() => {
     const titel = opt.titel || [f.bereich, f.nr ? 'Foto ' + f.nr : ''].filter(Boolean).join(' · ') || 'Foto';
     ov.innerHTML = `<div class="fv-kopf"><span class="fv-t"></span><button type="button" class="btn" data-fv="zu" aria-label="Schließen">Schließen</button></div>
       <div class="fv-bild"><img alt=""></div>
-      <div class="fv-fuss">${f.driveId ? '<span class="mut">bereits in Drive</span>' : ''}${opt.loeschen === false ? '' : '<button type="button" class="btn del" data-fv="weg">Foto löschen</button>'}</div>`;
+      <div class="fv-fuss">${f.driveId ? '<span class="mut">bereits in Drive</span>' : ''}${opt.loeschen === false ? '' : '<button type="button" class="btn del" data-fv="weg">Aus der App entfernen</button>'}</div>`;
     ov.querySelector('.fv-t').textContent = titel;
     ov.querySelector('img').src = url;
     document.body.appendChild(ov);
@@ -28,10 +28,10 @@ const Foto = (() => {
       if (!b) { if (ev.target === ov || ev.target.classList.contains('fv-bild')) zu(); return; }
       if (b.dataset.fv === 'zu') return zu();
       if (b.dataset.fv === 'weg') {
-        if (!confirm(f.driveId ? 'Foto im Gerät löschen?\n\nDie bereits nach Drive übertragene Datei bleibt dort erhalten.' : 'Foto löschen?')) return;
+        if (!confirm('Foto aus der App entfernen?\n\nDas Original in der Galerie bzw. im Download-Ordner bleibt erhalten' + (f.driveId ? ', ebenso die bereits nach Drive übertragene Datei.' : '.'))) return;
         await DB.del('dateien', id);
         for (const fn of nachLoeschen) { try { await fn(f); } catch (err) { console.warn(err); } }
-        zu(); api.toast('Foto gelöscht.'); api.render();
+        zu(); api.toast('Foto aus der App entfernt.'); api.render();
       }
     });
   }
