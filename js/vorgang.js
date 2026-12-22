@@ -51,5 +51,14 @@ const Vorgang = (() => {
   const okFrage = was => confirm(`${was} speichern und abschließen?\n\nIst alles in Ordnung?`);
   // Desktop-Module, die direkt in Drive speichern: eine Bestätigung vorher
   const bestaetigen = was => confirm(`${was} jetzt speichern und nach Drive hochladen?\n\nIst alles in Ordnung?`);
-  return { abschliessen, okFrage, bestaetigen, dialog, meldung };
+  // „Entfernen“ in allen Listen (Marco 22.12.2026): gleicher Knopf, gleiche Rückfrage. Dateien in Drive löscht die App nie.
+  // imDrive: Vorgang liegt (auch) in Drive; ueberall: gilt auf allen Geräten, sonst nur auf diesem; zusatz: Besonderheit des Moduls
+  const wegKnopf = (act, id, text = 'Entfernen', attr = '') => `<button type="button" class="btn del" data-act="${act}" data-id="${String(id).replace(/[&"<>]/g, z => `&#${z.charCodeAt(0)};`)}" ${attr}>${text}</button>`;
+  function entfernenOk({ was, imDrive, ueberall, zusatz }) {
+    Busy.aus();
+    return confirm(`${was} aus der App entfernen?\n\n` +
+      (imDrive ? `Dateien in Drive bleiben erhalten. ${ueberall ? 'Gilt für alle Geräte.' : 'Gilt nur für dieses Gerät.'}`
+        : 'Noch nicht nach Drive übertragen, danach endgültig weg.') + (zusatz ? `\n\n${zusatz}` : ''));
+  }
+  return { abschliessen, okFrage, bestaetigen, dialog, meldung, wegKnopf, entfernenOk };
 })();

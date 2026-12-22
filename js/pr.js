@@ -395,7 +395,7 @@ const Pr = (() => {
             ${p.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(p.docxId)}/view" target="_blank" rel="noopener">Protokoll (Word)</a>${p.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(p.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}
             ${p.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(p.pdfFehler)}</p>` : ''}` : ''}
           <p><button type="button" class="btn" data-act="prWord">Protokoll-Vorschau (Word) herunterladen</button>
-            ${p.status !== 'synchronisiert' ? `<button type="button" class="btn del" data-act="prLoeschen" style="margin-left:8px">Löschen (nur Gerät)</button>` : ''}</p>
+            ${Vorgang.wegKnopf('prLoeschen', p.id, 'Aus der App entfernen', 'style="margin-left:8px"')}</p>
         </div>`;
     }
   };
@@ -404,14 +404,14 @@ const Pr = (() => {
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     return `<h2>Regal- und Leiterprüfung</h2>
       <div class="hint">Neue Prüfung: Kunde öffnen (ASD oder Individual), dort „Neue Regalprüfung“ oder „Neue Leiterprüfung“. <a href="#kunden">Kunden</a></div>
-      <div class="list card">${alle.map(p => `<a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
+      <div class="list card">${alle.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
       <p class="mut">Grundlagen: Regal nach Vorlage Rev02 (DIN EN 15635, DGUV Information 208-043 und 208-061), Leiter nach DGUV Information 208-016 und TRBS 2121 Teil 2. Wissensbasis in Drive: myASI/_Module/06_Regal_und_Leiterpruefung.</p>`;
   }
   async function kundenBlock(k) {
     if (!k) return '';
     const l = (await DB.byIndex('pruefungen', 'kunde', k.id)).sort((a, b) => b.datum.localeCompare(a.datum));
     return `<details class="card" id="kPr"><summary class="btn"><b>Regal- und Leiterprüfungen (${l.length})</b></summary>
-      <div class="list card">${l.map(p => `<a href="#pr/${e(p.id)}"><span class="grow">${api.datumDE(p.datum)} · ${TEIL[p.teil]}</span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>`).join('') || '<span class="mut">keine in diesem Gerät</span>'}</div>
+      <div class="list card">${l.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${api.datumDE(p.datum)} · ${TEIL[p.teil]}</span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine in diesem Gerät</span>'}</div>
       <p><a class="btn pri" href="#pr/neu~${e(k.id)}~regal">Neue Regalprüfung</a> <a class="btn pri" href="#pr/neu~${e(k.id)}~leiter" style="margin-left:8px">Neue Leiterprüfung</a></p>
     </details>`;
   }
@@ -633,11 +633,16 @@ const Pr = (() => {
         return true;
       }
       case 'prLoeschen': {
-        const p = await DB.get('pruefungen', id);
-        if (!confirm('Diese Prüfung mit allen Fotos aus der App entfernen? Originale in Galerie/Download und Dateien in Drive bleiben erhalten.' + (p.sig ? ' Die Unterschrift geht verloren.' : ''))) return true;
-        for (const f of await fotosVon(id)) await DB.del('dateien', f.id);
-        await DB.del('pruefungen', id);
-        location.hash = 'kunde/' + p.kundeId; return true;
+        const pid = t.dataset.id, p = await DB.get('pruefungen', pid);
+        if (!p) { await api.render(); return true; }
+        const k = await DB.get('kunden', p.kundeId) || {}, imDrive = p.status === 'synchronisiert' || !!p.ablage, offen = p.status !== 'synchronisiert';
+        if (!Vorgang.entfernenOk({ was: `${TEIL[p.teil]} ${k.name || ''} vom ${api.datumDE(p.datum)} mit allen Fotos`, imDrive,
+          zusatz: (offen && p.sig ? 'Achtung: Die Unterschrift des Kunden geht verloren. ' : '') + (offen && imDrive ? 'Noch nicht übertragene Änderungen gehen verloren. ' : '') + 'Originale in Galerie/Download bleiben erhalten.' })) return true;
+        for (const f of await fotosVon(pid)) await DB.del('dateien', f.id);
+        await DB.del('pruefungen', pid);
+        api.toast('Aus der App entfernt.');
+        if (id === pid) location.hash = 'kunde/' + p.kundeId; else await api.render();
+        return true;
       }
     }
     return false;

@@ -151,6 +151,7 @@ const BA = (() => {
     const c = (await DB.setting('driveBA')) || { geladen: new Date().toISOString(), liste: [] };
     c.liste = [{ ...daten, fileId: b.fileId }, ...c.liste.filter(x => x.id !== b.id)];
     await DB.setting('driveBA', c);
+    if ((await Desktop.entfernt('ba')).has(b.id)) await Desktop.entfernen('ba', b.id, false);   // auf einem anderen Gerät entfernt, hier weiterbearbeitet
   }
 
   async function vorhandeneBA(k) {
@@ -190,22 +191,37 @@ const BA = (() => {
     }
   }
 
+  // Angezeigter Status: Nach „Word angefordert“ zählt der Auftrag an Claude, die BA-Datei selbst ändert sich dadurch nicht
+  async function stand(b) {
+    if (b.status !== 'Word angefordert') return { text: b.status, kl: b.status === 'KLÄRUNG ERFORDERLICH' ? 'warn' : '' };
+    const a = await Desktop.auftragZu('ba-erstellen', 'ba', b.id, b.auftragId), erg = (a && a.ergebnis) || {};
+    const link = /^https:\/\//.test(erg.link || '') ? erg.link : '';
+    if (a && a.status === 'erledigt') return { text: link ? 'Word erstellt' : 'Auftrag abgeschlossen, ohne Word', kl: link ? 'ok' : '', link, fertig: true, info: erg.text };
+    if (a && a.status === 'klaerung') return { text: 'Klärung nötig', kl: 'warn', link, info: erg.text };
+    return { text: a && a.status === 'in-arbeit' ? 'Word in Arbeit' : 'Word angefordert', kl: '' };
+  }
+
   const views = {
     async ba(id) {
       const { e, datumDE } = api;
       if (id) return editor(id);
       const c = await DB.setting('driveBA');
+      const aus = await Desktop.entfernt('ba'), zeige = await Desktop.zeigeWeg('ba');
+      const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
+      const st = new Map(); for (const x of liste) st.set(x.id, await stand(x));
       return `
         <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn" data-act="baLaden">Neu laden</button><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button></div>
         <div class="hint">Farbvorlage wird automatisch aus Gegenstand und Beschreibung nach der Farblogik des Masterregelwerks V3 bestimmt. Die Word-Datei erstellt Claude aus der Originalvorlage, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>
-        ${c ? `<table class="tab"><thead><tr><th>Gegenstand</th><th>Kunde</th><th>Vorlage</th><th>Status</th><th>Geändert</th></tr></thead><tbody>
-          ${c.liste.map(x => { const t = BAVM[x.vorlage]; return `<tr data-href="#ba/${e(x.id)}" tabindex="0">
+        ${c ? `<table class="tab"><thead><tr><th>Gegenstand</th><th>Kunde</th><th>Vorlage</th><th>Status</th><th>Geändert</th><th></th></tr></thead><tbody>
+          ${liste.map(x => { const t = BAVM[x.vorlage], s = st.get(x.id); return `<tr data-href="#ba/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
             <td><span class="farbpunkt" style="background:${t ? BAC[t.f] : 'var(--line)'}"></span>${e(x.kopf.gegenstand || 'ohne Gegenstand')}</td>
             <td>${e(x.kunde ? x.kunde.name : '')} ${x.kunde && x.kunde.typ === 'ind' ? '<span class="badge ind">Individual</span>' : ''}</td>
             <td>${t ? e(t.f + ' ' + t.n) : 'offen'}${x.vw && !x.vw.eindeutig && !x.vw.man ? ' <span class="badge warn">mehrdeutig</span>' : ''}</td>
-            <td><span class="badge ${x.status === 'KLÄRUNG ERFORDERLICH' ? 'warn' : x.status === 'Word angefordert' ? 'ok' : ''}">${e(x.status)}</span></td>
-            <td>${datumDE((x.geaendert || '').slice(0, 10))}</td></tr>`; }).join('') || '<tr><td colspan="5" class="mut">keine</td></tr>'}
-        </tbody></table>` : '<p class="mut">Noch nicht geladen. „Neu laden“ holt die Entwürfe aus Drive.</p>'}`;
+            <td><span class="badge ${s.kl}">${e(s.text)}</span>${s.link ? ` <a href="${e(s.link)}" target="_blank" rel="noopener">öffnen ↗</a>` : ''}</td>
+            <td>${datumDE((x.geaendert || '').slice(0, 10))}</td>
+            <td>${Desktop.entfKnopf('ba', x.id, aus.has(x.id), `Betriebsanweisung „${x.kopf.gegenstand || 'ohne Gegenstand'}“${x.kunde ? ` (${x.kunde.name})` : ''}`)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
+        </tbody></table>
+        <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${Desktop.entferntHtml('ba', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen. „Neu laden“ holt die Entwürfe aus Drive.</p>'}`;
     }
   };
 
@@ -221,7 +237,7 @@ const BA = (() => {
     const ans = await DB.setting('ansicht'); const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
     const kunden = (await DB.all('kunden')).filter(k => k.id === b.kundeId || !aus.has(k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id)).sort((x, y) => x.name.localeCompare(y.name, 'de'));
     const t = BAVM[b.vorlage];
-    const vw = b.vw || {};
+    const vw = b.vw || {}, st = await stand(b);
     const KF = [['gegenstand', 'Gegenstand (Bezeichnung unter der Farbleiste)'], ['arbeitsplatz', 'Arbeitsplatz / Bereich'], ['taetigkeit', 'Tätigkeit'], ['hersteller', 'Hersteller / Typ'], ['unterlagen', 'Vorliegende Unterlagen (Betriebsanleitung, SDB)']];
     const farbe = t ? BAC[t.f] : 'var(--line)';
     return `
@@ -272,7 +288,7 @@ const BA = (() => {
         <button class="btn pri" data-act="baSpeichern">Speichern (nach Drive)</button>
         <button class="btn ye" data-act="baWord" ${t && b.kundeId && (b.kopf.gegenstand || '').trim() ? '' : 'disabled'}>BA erstellen lassen</button>
       </div>
-      <p class="mut">„BA erstellen lassen“ speichert den Entwurf und gibt ihn an Claude. Erstellt wird die Word-Datei aus der Originalvorlage, sobald du im Chat „Aufträge abarbeiten“ schreibst. Sie landet im Kundenordner unter 060_Betriebsanweisungen.${b.status === 'Word angefordert' ? ' <b>Für diese BA ist die Erstellung bereits angefordert.</b>' : ''}</p>`;
+      <p class="mut">„BA erstellen lassen“ speichert den Entwurf und gibt ihn an Claude. Erstellt wird die Word-Datei aus der Originalvorlage, sobald du im Chat „Aufträge abarbeiten“ schreibst. Sie landet im Kundenordner unter 060_Betriebsanweisungen.${b.status === 'Word angefordert' ? ` <b>${st.fertig || st.info ? e(st.text) + '.' : 'Für diese BA ist die Erstellung bereits angefordert.'}</b>${st.info ? ' ' + e(st.info) : ''}${st.link ? ` <a href="${e(st.link)}" target="_blank" rel="noopener">öffnen ↗</a>` : ''}` : ''}</p>`;
   }
 
   // Eingaben direkt in cur übernehmen (Render ersetzt das HTML)
@@ -301,11 +317,11 @@ const BA = (() => {
     if (!b.kunde) throw new Error('Kunde fehlt.');
     if (!(b.kopf.gegenstand || '').trim()) throw new Error('Gegenstand fehlt.');
     if (t.arch && !/Archivfassung/.test(b.offen || '')) b.offen = ((b.offen || '') + '\nGefahrstoffvorlage liegt nur als Archivfassung (Stand 09/12) vor: aktuelle Vorlage klären.').trim();
-    b.status = 'Word angefordert';
+    b.status = 'Word angefordert'; b.auftragId = DB.id('a');
     await speichern();
     const jetzt = new Date().toISOString();
     const auftrag = {
-      format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'ba-erstellen', erstellt: jetzt, status: 'offen',
+      format: 'mg-asi-auftrag/1', id: b.auftragId, typ: 'ba-erstellen', erstellt: jetzt, status: 'offen',
       kunde: b.kunde, ba: { fileId: b.fileId, id: b.id },
       vorlage: { key: b.vorlage, farbe: t.f, name: t.n, driveId: t.id, archivfassung: !!t.arch, abschnitte: t.s },
       piktogramme: { ordner: PIKTO_ORDNER, jeAbschnitt: b.pk },
@@ -320,12 +336,13 @@ const BA = (() => {
     const auf = await Drive.ensureFolder('auftraege', app);
     const name = `Auftrag_${jetzt.slice(0, 10)}_ba-erstellen_${(b.kunde.nr || b.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}_${b.id}.json`;
     await Drive.upload(name, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
+    await Desktop.auftraegeLaden(true);
   }
 
   async function aktion(t) {
     const run = async (fn, ok) => { try { await fn(); if (ok) api.toast(ok); } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); } api.render(); return true; };
     switch (t.dataset.act) {
-      case 'baLaden': return run(() => listeLaden(true));
+      case 'baLaden': return run(async () => { await listeLaden(true); await Desktop.auftraegeLaden(true); await Desktop.ansichtLaden(); });
       case 'baNeu': neu(); location.hash = 'ba/' + cur.id; cur._neu = true; return true;
       case 'baFarbe': if (cur.vw) cur.vw.man = false; cur.pkManuell = false; neuBerechnen(); api.render(); return true;
       case 'baPkWeg': { const i = +t.dataset.i; cur.pk[i] = (cur.pk[i] || []).filter(c => c !== t.dataset.c); cur.pkManuell = true; api.render(); return true; }
