@@ -15,6 +15,7 @@ const Desktop = (() => {
     { id: 'beg-bau', name: 'SiGeKo-Begehung (Baustelle)', kurz: 'Baustellenfotos, Bericht aus den Fotos.', c: '#b86e00', plan: true },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' },
     { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Basis-Checkliste aus myASI ausfüllen, Freigabepaket an Claude.', c: '#c62f22', href: '#gfb' },
+    { id: 'kd', name: 'Kundendokumente', kurz: 'Alarmplan und weitere Vorlagen mit Kundendaten füllen und übergeben.', c: '#7a3e9d', href: '#kd' },
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', plan: true },
     { id: 'gef', name: 'Gefahrstoffe', kurz: 'Sicherheitsdatenblätter und Gefahrstoffverzeichnis.', c: '#566a6c', plan: true },
     { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },

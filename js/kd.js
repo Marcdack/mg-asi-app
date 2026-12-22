@@ -1,0 +1,440 @@
+// Kundendokumente (Marco 22.12.2026): Word-Vorlagen mit Kundendaten füllen und im Kundenordner ablegen, für ASD- und Individual-Kunden.
+// Die Vorlagen liegen in Drive myASI/_Module/07_Kundendokumente/10_Vorlagen/<Gruppe>/<Dokument>.docx (nicht im öffentlichen Repo).
+// Eine neue Vorlage braucht keine Änderung an der App: Platzhalter {{Feldname}} in Word schreiben, Datei in den Gruppenordner legen,
+// „Alles abgleichen“. Unbekannte Feldnamen werden als Textfeld abgefragt. „?“ am Ende ({{Ersthelfer?}}) = freiwillige Angabe.
+// Einmal erfasste Angaben (z. B. Durchgangsarzt) merkt sich die App je Kunde in myASI/_app/kundendokumente.json.
+// Die App versendet nichts und schreibt nie nach myASI.
+const Kd = (() => {
+  let api;
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const PFAD = ['_Module', '07_Kundendokumente', '10_Vorlagen'];
+  const LISTE = 'kundendokumente.json';
+  const FORMAT = 'mg-asi-kundendokumente/1';
+  const GRUPPEN = ['Notfall und Aushänge', 'Brandschutz', 'Erste Hilfe', 'Bestellungen und Nachweise'];
+  const STATUS = { entwurf: 'Entwurf', bereit: 'gespeichert, wartet auf Abgleich', synchronisiert: 'in Drive' };
+  const BGEN = ['BG Verkehr', 'BG BAU', 'BG ETEM', 'BG RCI', 'BGHM', 'BGHW', 'BGN', 'BGW', 'VBG'];
+  const D_ARZT = 'https://diva-online.dguv.de/diva-online/?typ=d-arzt-verfahren';
+  const e = s => api.e(s);
+  const san = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
+  const heute = () => new Date().toLocaleDateString('sv-SE');
+  const adresse = k => {
+    const an = String(k.anschrift || '').trim();
+    const rest = [k.plz, k.ort].filter(x => x && !an.includes(x)).join(' ');
+    return [an, rest].filter(Boolean).join(', ');
+  };
+  // Unterordner im Kundenordner nach Gruppe
+  const ziel = gruppe => /brand/i.test(gruppe) ? '080_Brandschutz' : /bestell|beauftrag|nachweis/i.test(gruppe) ? '110_Beauftragte' : '190_Aushänge_und_Infos';
+
+  // Bekannte Felder. aus: aus dem Kundenstamm (wird nicht gemerkt); start: Vorschlag aus dem Kundenstamm;
+  // allg: gilt für alle Kunden derselben Art (ASD und Individual getrennt)
+  const BEKANNT = {
+    'Firma': { aus: k => k.name }, 'Firma Anschrift': { aus: adresse }, 'Firma Telefon': { aus: k => k.telefon }, 'Kundennummer': { aus: k => k.typ === 'asd' ? k.nr : '' },
+    'Stand': { aus: heute, typ: 'date' }, 'Datum': { aus: heute, typ: 'date' },
+    'SiFa Name': { allg: true }, 'SiFa Telefon': { allg: true },
+    'Betriebsarzt Name': { start: k => k.betriebsarzt }, 'Berufsgenossenschaft': { start: k => k.bg }
+  };
+  const spez = name => BEKANNT[name] || {};
+  const typ = name => spez(name).typ || (/telefon|handy|mobil/i.test(name) ? 'tel' : /datum$/i.test(name) ? 'date' : 'text');
+  const wertText = (name, v) => typ(name) === 'date' ? (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? api.datumDE(v) : v || '') : String(v || '').trim();
+
+  // ---------- Word: Platzhalter lesen und ersetzen ----------
+  const MUSTER = /\{\{\s*([^{}]+?)\s*\}\}/g;
+  const TEILE = /^word\/(document|header\d*|footer\d*)\.xml$/;
+  const parse = u8 => { const d = new DOMParser().parseFromString(new TextDecoder().decode(u8), 'application/xml'); if (d.getElementsByTagName('parsererror').length) throw new Error('Vorlage nicht lesbar.'); return d; };
+  const ser = d => { let x = new XMLSerializer().serializeToString(d); if (!x.startsWith('<?xml')) x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + x; return new TextEncoder().encode(x); };
+  const absatzVon = n => { let p = n.parentNode; while (p && !(p.namespaceURI === W && p.localName === 'p')) p = p.parentNode; return p; };
+  // Textstücke je Absatz; Word verteilt einen Platzhalter oft auf mehrere Stücke
+  function absaetze(doc) {
+    const m = new Map();
+    for (const t of doc.getElementsByTagNameNS(W, 't')) { const p = absatzVon(t); if (!m.has(p)) m.set(p, []); m.get(p).push(t); }
+    return [...m.values()];
+  }
+  const feldTeile = roh => ({ name: roh.replace(/\?$/, '').replace(/\s+/g, ' ').trim(), frei: /\?$/.test(roh) });
+  async function felderLesen(blob) {
+    const ein = await Zip.lesen(blob), felder = [];
+    if (!ein.some(x => x.name === 'word/document.xml')) throw new Error('Keine vollständige Word-Datei.');
+    for (const x of ein.filter(x => TEILE.test(x.name))) {
+      for (const ts of absaetze(parse(x.data))) {
+        for (const m of ts.map(t => t.textContent).join('').matchAll(MUSTER)) {
+          const f = feldTeile(m[1]);
+          if (f.name && !felder.some(y => y.name === f.name)) felder.push(f);
+        }
+      }
+    }
+    const app = ein.find(x => x.name === 'docProps/app.xml');
+    const s = app && new TextDecoder().decode(app.data).match(/<Pages>(\d+)<\/Pages>/);
+    return { felder, seiten: s ? +s[1] : 0 };
+  }
+  function ersetzen(ts, wert) {
+    const voll = ts.map(t => t.textContent).join('');
+    const treffer = [...voll.matchAll(MUSTER)];
+    for (const m of treffer.reverse()) {   // von hinten, damit die Positionen davor gültig bleiben
+      const a = m.index, z = a + m[0].length;
+      let pos = 0, gesetzt = false;
+      for (const t of ts) {
+        const txt = t.textContent, von = pos, bis = pos + txt.length; pos = bis;
+        if (bis <= a || von >= z) continue;
+        t.textContent = txt.slice(0, Math.max(0, a - von)) + (gesetzt ? '' : wert(feldTeile(m[1]).name)) + txt.slice(Math.min(txt.length, z - von));
+        t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+        gesetzt = true;
+      }
+    }
+    return treffer.length;
+  }
+  async function word(n, v) {
+    if (!v) throw new Error('Vorlage fehlt im Gerät (mit Netz „Vorlagen laden“).');
+    const ein = await Zip.lesen(v.blob);
+    for (const x of ein.filter(x => TEILE.test(x.name))) {
+      const doc = parse(x.data);
+      let treffer = 0;
+      for (const ts of absaetze(doc)) treffer += ersetzen(ts, name => wertText(name, n.f[name]));
+      if (treffer) x.data = ser(doc);
+    }
+    return Zip.schreiben(ein);
+  }
+  // Seitenzahl des von Google erzeugten PDF (Seitenobjekte stehen dort unkomprimiert); 0 = nicht ermittelbar
+  async function pdfSeiten(blob) {
+    return ((new TextDecoder('latin1').decode(await blob.arrayBuffer())).match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
+  }
+
+  // ---------- Vorlagen aus Drive (im Gerät zwischengespeichert, offline nutzbar) ----------
+  // Setting kdVorlagen: {geladen, gruppen:[Name], vorlagen:[{key:'<Gruppe>/<Name>', id, mod, name, gruppe, blob, felder, seiten, fehler}]}
+  async function vorlagenLaden() {
+    const alt = await DB.setting('kdVorlagen');
+    if (!navigator.onLine) return alt || null;
+    let dir = CONFIG.rootFolderId;
+    for (const n of PFAD) { dir = await Drive.findFolder(n, dir); if (!dir) return alt || null; }
+    const gruppen = await Drive.list(`'${dir}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, 'files(id,name)');
+    const out = { geladen: new Date().toISOString(), gruppen: gruppen.map(g => g.name), vorlagen: [] };
+    for (const g of gruppen) {
+      const fs = await Drive.list(`'${g.id}' in parents and trashed=false`, 'files(id,name,modifiedTime)', 'modifiedTime desc');
+      for (const f of fs.filter(f => /\.docx$/i.test(f.name) && !f.name.startsWith('~$'))) {
+        const name = f.name.replace(/\.docx$/i, ''), key = g.name + '/' + name;
+        if (out.vorlagen.some(v => v.key === key)) continue;   // gleicher Name doppelt: neueste gilt
+        const da = alt && alt.vorlagen.find(v => v.key === key && v.id === f.id && v.mod === f.modifiedTime && !v.fehler);
+        if (da) { out.vorlagen.push(da); continue; }
+        const v = { key, id: f.id, mod: f.modifiedTime, name, gruppe: g.name, felder: [], seiten: 0, fehler: null };
+        v.blob = await Drive.blob(f.id);
+        try { Object.assign(v, await felderLesen(v.blob)); } catch (err) { v.fehler = err.message || String(err); }
+        out.vorlagen.push(v);
+      }
+    }
+    const rang = g => { const i = GRUPPEN.indexOf(g); return i < 0 ? 99 : i; };
+    out.gruppen.sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'de'));
+    out.vorlagen.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    await DB.setting('kdVorlagen', out);
+    return out;
+  }
+  async function vorlage(key) { const c = await DB.setting('kdVorlagen'); return (c && c.vorlagen.find(v => v.key === key)) || null; }
+
+  // ---------- Gemerkte Angaben und Übersicht aller Geräte ----------
+  // Gemeinsamer Stand (kdListe) und eigene, noch nicht übertragene Angaben (kdNeu, Kunden nach Geräte-ID). Feld = {v, am}, neuere gilt.
+  const leer = () => ({ format: FORMAT, allgemein: { asd: {}, ind: {} }, kunden: {}, eintraege: [] });
+  const leerNeu = () => ({ allgemein: { asd: {}, ind: {} }, kunden: {} });
+  const mische = (a = {}, b = {}) => { const o = { ...a }; for (const [f, x] of Object.entries(b)) if (!o[f] || o[f].am <= x.am) o[f] = x; return o; };
+  const liste = async () => (await DB.setting('kdListe')) || leer();
+  const offeneAngaben = async () => (await DB.setting('kdNeu')) || leerNeu();
+  async function angaben(k) {
+    const l = await liste(), neu = await offeneAngaben();
+    return { kunde: mische(l.kunden[api.kSchl(k)], neu.kunden[k.id]), allg: mische(l.allgemein[k.typ], neu.allgemein[k.typ]) };
+  }
+  async function merken(n, k, v) {
+    const da = await angaben(k), neu = await offeneAngaben(), am = new Date().toISOString();
+    for (const { name } of v.felder) {
+      const s = spez(name);
+      if (s.aus || typ(name) === 'date') continue;
+      const wert = wertText(name, n.f[name]), alt = (s.allg ? da.allg : da.kunde)[name];
+      if (wert === (alt ? alt.v : '')) continue;
+      const o = s.allg ? neu.allgemein[k.typ] : (neu.kunden[k.id] = neu.kunden[k.id] || {});
+      o[name] = { v: wert, am };
+    }
+    await DB.setting('kdNeu', neu);
+  }
+
+  // ---------- Vorgänge ----------
+  async function neu(kundeId, key) {
+    const k = await DB.get('kunden', kundeId), v = await vorlage(key);
+    if (!k) throw new Error('Kunde nicht gefunden.');
+    if (!v) throw new Error('Vorlage ist nicht im Gerät. Bitte „Vorlagen laden“.');
+    const entwurf = (await DB.byIndex('dokumente', 'kunde', k.id)).find(n => n.vorlage === key && n.status === 'entwurf');
+    if (entwurf) return entwurf;   // angefangenen Entwurf fortsetzen statt doppelt anlegen
+    const a = await angaben(k), f = {};
+    for (const { name } of v.felder) {
+      const s = spez(name), g = (s.allg ? a.allg : a.kunde)[name];
+      f[name] = String((s.aus ? s.aus(k) : g ? g.v : s.start ? s.start(k) : '') || '');
+    }
+    const n = { id: DB.id('kd'), kundeId, vorlage: key, name: v.name, gruppe: v.gruppe, status: 'entwurf', datum: heute(), zeit: new Date().toTimeString().slice(0, 5), f, erstellt: new Date().toISOString() };
+    await DB.put('dokumente', n);
+    return n;
+  }
+  let kette = Promise.resolve();   // Änderungen nacheinander speichern
+  function aendern(id, fn) {
+    const lauf = kette.then(async () => {
+      const n = await DB.get('dokumente', id);
+      if (!n) throw new Error('Dokument nicht gefunden.');
+      fn(n); n.geaendert = new Date().toISOString();
+      await DB.put('dokumente', n);
+      return n;
+    });
+    kette = lauf.catch(() => {});
+    return lauf;
+  }
+  const dateiname = n => `${san(n.name)}_${n.f.Stand || n.datum}_${n.zeit.replace(':', '')}.docx`;
+  const fehlend = (n, v) => v.felder.filter(x => !x.frei && !wertText(x.name, n.f[x.name])).map(x => x.name);
+
+  // ---------- Ansichten ----------
+  const views = {
+    async kd(arg) {
+      if (!arg) return uebersicht();
+      if (arg.startsWith('neu~')) {
+        const [, kid, ...rest] = arg.split('~');
+        const n = await neu(kid, rest.join('~'));
+        location.replace('#kd/' + n.id);
+        return '<p class="mut">Wird angelegt …</p>';
+      }
+      return dokument(arg);
+    }
+  };
+  const zeile = (n, titel) => `<a href="#kd/${e(n.id)}"><span class="grow">${titel}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>`;
+  const zeileDrive = (x, titel) => `<a href="https://drive.google.com/file/d/${e(x.pdfId || x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${titel}</span><span class="badge ok">in Drive ↗</span></a>`;
+  // Auswahl der hinterlegten Dokumente, nach Gruppen; ohne Kunde nur zur Ansicht
+  function auswahl(c, kundeId) {
+    if (!c) return `<div class="hint">Die Vorlagen sind noch nicht im Gerät. Mit Netz einmal laden, danach geht das Ausfüllen auch offline.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>`;
+    return c.gruppen.map(g => {
+      const vs = c.vorlagen.filter(v => v.gruppe === g);
+      return `<h3>${e(g)}</h3>${vs.length ? `<div class="tiles" style="margin-bottom:14px">${vs.map(v => v.fehler ? `<span class="btn tile" aria-disabled="true" style="opacity:.6;cursor:default">${e(v.name)}<small>Vorlage nicht lesbar: ${e(v.fehler)}</small></span>`
+        : kundeId ? `<a class="btn tile" href="#kd/neu~${e(kundeId)}~${encodeURIComponent(v.key)}">${e(v.name)}<small>ausfüllen</small></a>`
+          : `<button type="button" class="btn tile" data-act="kdErstKunde">${e(v.name)}<small>zuerst Kunde wählen</small></button>`).join('')}</div>` : '<p class="mut">Noch keine Vorlage hinterlegt.</p>'}`;
+    }).join('');
+  }
+  async function uebersicht() {
+    const ans = await DB.setting('ansicht');
+    const weg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
+    const alle = await DB.all('kunden');
+    const kunden = alle.filter(k => !weg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const kn = Object.fromEntries(alle.map(k => [k.id, k.name]));
+    const gemerkt = await DB.setting('kdKunde'), wahl = kunden.some(k => k.id === gemerkt) ? gemerkt : '';
+    const opt = (t, nr) => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)}${nr ? ` (${e(k.nr)})` : ''}</option>`).join('');
+    const c = await DB.setting('kdVorlagen');
+    const lokal = await DB.all('dokumente'), ids = new Set(lokal.map(n => n.id));
+    const eintr = [...lokal.map(n => ({ d: n.datum + n.zeit, h: zeile(n, `${e(kn[n.kundeId] || '?')}<br><span class="mut">${e(n.name)} · ${api.datumDE(n.datum)}</span>`) })),
+      ...(await liste()).eintraege.filter(x => !ids.has(x.id)).map(x => ({ d: x.datum, h: zeileDrive(x, `${e(x.kundeName)}<br><span class="mut">${e(x.name)} · ${api.datumDE(x.datum)}</span>`) }))]
+      .sort((a, b) => b.d.localeCompare(a.d));
+    return `<h2>Kundendokumente</h2>
+      <div class="card"><label class="f"><span>1. Kunde</span><select id="kdKunde"><option value="">bitte wählen</option>
+        <optgroup label="ASD-Kunden (myASI)">${opt('asd', true)}</optgroup><optgroup label="Individual-Kunden">${opt('ind')}</optgroup></select></label>
+        <p class="mut">2. Dokument antippen, vorausgefüllte Angaben prüfen, speichern.</p></div>
+      ${auswahl(c, wahl)}
+      <h3>Erstellte Dokumente</h3>
+      <div class="list card">${eintr.slice(0, 50).map(x => x.h).join('') || '<span class="mut">keine</span>'}</div>
+      ${eintr.length > 50 ? `<p class="mut">Die neuesten 50 von ${eintr.length}. Ältere stehen beim jeweiligen Kunden.</p>` : ''}
+      <details class="card sec"><summary><b>Eigene Vorlagen ergänzen</b></summary>
+        <p>In Word an die gewünschten Stellen Platzhalter in doppelten geschweiften Klammern schreiben, z. B. {{Firma}} oder {{Ersthelfer}}, und die .docx in Drive in den passenden Gruppenordner legen: myASI/${PFAD.join('/')}. Danach „Alles abgleichen“.</p>
+        <p>Automatisch gefüllt werden: ${Object.keys(BEKANNT).filter(x => BEKANNT[x].aus).map(x => `{{${x}}}`).join(', ')}. Jeder andere Name wird als Feld abgefragt und beim Kunden gemerkt. Ein Fragezeichen am Ende, z. B. {{Hinweis?}}, macht die Angabe freiwillig.</p>
+        <p><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen">Vorlagen neu laden</button>${c ? ` <span class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}</span>` : ''}</p></details>`;
+  }
+  // Vorschläge aus anderen Kunden derselben Art (ASD und Individual bleiben getrennt)
+  async function vorschlaege(k, name) {
+    const l = await liste(), neuA = await offeneAngaben(), alle = await DB.all('kunden'), werte = new Map();
+    for (const x of alle.filter(x => x.typ === k.typ && x.id !== k.id)) {
+      const a = mische(l.kunden[api.kSchl(x)], neuA.kunden[x.id]);
+      if (a[name] && a[name].v) werte.set(a[name].v, a);
+    }
+    return werte;
+  }
+  const UEBERNEHMEN = /^(Durchgangsarzt|Krankenhaus|Betriebsarzt) Name$/;   // Einrichtungen, die mehrere Kunden teilen
+  async function dokument(id) {
+    const n = await DB.get('dokumente', id);
+    if (!n) return '<p>Dokument nicht gefunden.</p>';
+    const k = await DB.get('kunden', n.kundeId) || {}, v = await vorlage(n.vorlage);
+    const zu = n.status !== 'entwurf', dis = zu ? 'disabled' : '';
+    const feld = async ({ name, frei }) => {
+      const s = spez(name), w = n.f[name] || '';
+      const vs = name === 'Berufsgenossenschaft' ? BGEN : UEBERNEHMEN.test(name) ? [...(await vorschlaege(k, name)).keys()] : [];
+      const lid = 'kdl_' + name.replace(/\W/g, '_');
+      const adr = adresse(k);
+      const hilfe = zu ? '' : name === 'Durchgangsarzt Name' ? `<a href="${D_ARZT}" target="_blank" rel="noopener">Durchgangsarzt suchen (DGUV) ↗</a>`
+        : name === 'Krankenhaus Name' && adr ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Krankenhaus Notaufnahme bei ' + adr)}" target="_blank" rel="noopener">Krankenhaus in der Nähe suchen (Google Maps) ↗</a>` : '';
+      return `<label class="f"><span>${e(name)}${frei ? ' (freiwillig)' : ''}${s.allg ? ` · gilt für alle ${k.typ === 'ind' ? 'Individual' : 'ASD'}-Kunden` : ''}${!wertText(name, w) && !frei ? ' <b class="badge warn" data-kdfehlt>fehlt</b>' : ''}</span>
+        <input type="${typ(name)}" data-kdf="${e(name)}" value="${e(w)}" ${vs.length ? `list="${lid}"` : ''} ${dis}></label>
+        ${vs.length ? `<datalist id="${lid}">${vs.map(x => `<option value="${e(x)}">`).join('')}</datalist>` : ''}${hilfe ? `<p class="mut" style="margin-top:-4px">${hilfe}</p>` : ''}`;
+    };
+    const stamm = [], weitere = [];
+    for (const x of v ? v.felder : []) (spez(x.name).aus ? stamm : weitere).push(await feld(x));
+    const ordner = ziel(n.gruppe);
+    return `<h2>${e(n.name)}</h2>
+      <p class="mut">${e(k.name || '')} · ${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</p>
+      <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></div>
+      ${!v ? '<div class="hint">Die Vorlage zu diesem Dokument ist nicht im Gerät oder wurde in Drive umbenannt oder entfernt.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>' : ''}
+      ${stamm.length ? `<h3>Aus den Kundendaten</h3><div class="card">${stamm.join('')}<p class="mut">Änderungen gelten nur für dieses Dokument, Kundenstamm und myASI bleiben unverändert.</p></div>` : ''}
+      ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.</p></div>` : ''}
+      <h3>Abschluss</h3>
+      <div class="card">
+        ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="kdAbschluss" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button></p>
+          <p class="mut">Hochgeladen wird nur dieses Dokument, als Word und PDF nach ${e(ordner)}.</p>`
+          : `<p><button type="button" class="btn" data-act="kdOeffnen" data-id="${e(n.id)}">Wieder öffnen und bearbeiten</button></p>`}
+        <p><button type="button" class="btn" data-act="kdWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Word-Vorschau herunterladen</button>
+          ${n.status !== 'synchronisiert' ? `<button type="button" class="btn del" data-act="kdLoeschen" data-id="${e(n.id)}" style="margin-left:8px">Löschen (nur Gerät)</button>` : ''}</p>
+      </div>
+      ${n.ablage ? `<h3>Übergabe an den Kunden</h3><div class="card"><p style="overflow-wrap:anywhere">Ablage: ${e(n.ablage.pfad)}</p>
+        ${n.seitenWarnung ? `<p><span class="badge warn">PDF hat ${e(n.seitenWarnung)} Seiten</span> Vorgesehen: ${v ? e(v.seiten) : 1}. Bitte lange Einträge kürzen.</p>` : ''}
+        ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="kdNeu" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}
+        ${Dateien.bereitHtml()}
+        <p>${n.pdfId ? `<a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF ansehen</a>
+          ${navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(n.pdfId)}" data-name="${e(dateiname(n).replace(/\.docx$/, '.pdf'))}" data-mime="application/pdf">PDF teilen</button>` : ''}` : ''}
+          <a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a>
+          <a class="btn" href="#dateien/${e(k.id)}~${e(n.ablage.ordnerId)}">Ordner beim Kunden</a></p>
+        <p class="mut">Die App versendet nichts von selbst.</p></div>` : ''}`;
+  }
+
+  // Abschnitt im Kundendetail
+  async function kundenBlock(k) {
+    if (!k) return '';
+    const l = (await DB.byIndex('dokumente', 'kunde', k.id)).sort((a, b) => b.datum.localeCompare(a.datum));
+    const ids = new Set(l.map(n => n.id)), key = api.kSchl(k);
+    const d = (await liste()).eintraege.filter(x => x.kunde === key && !ids.has(x.id));
+    return `<details class="card" id="kKd"><summary class="btn"><b>Kundendokumente (${l.length + d.length})</b></summary>
+      <div class="list card">${[...l.map(n => zeile(n, `${e(n.name)} · ${api.datumDE(n.datum)}`)), ...d.map(x => zeileDrive(x, `${e(x.name)} · ${api.datumDE(x.datum)}`))].join('') || '<span class="mut">keine</span>'}</div>
+      ${auswahl(await DB.setting('kdVorlagen'), k.id)}
+    </details>`;
+  }
+
+  // ---------- Abgleich (aus app.js sync) ----------
+  async function abgleich(kundenOrdner, appDir, nurId) {
+    const offen = (await DB.all('dokumente')).filter(n => n.status === 'bereit' && (!nurId || n.id === nurId));
+    if (!nurId || offen.length) { try { Busy.text('Abgleich: Vorlagen Kundendokumente prüfen …'); await vorlagenLaden(); } catch (err) { console.warn('Vorlagen Kundendokumente', err); } }
+    const eintraege = [], fehler = [];
+    let i = 0;
+    for (const n of offen) {
+      Busy.text(`Abgleich: Kundendokument ${++i} von ${offen.length} …`);
+      const k = await DB.get('kunden', n.kundeId);
+      if (!k) continue;
+      const v = await vorlage(n.vorlage);
+      if (!v || v.fehler) { fehler.push(`Vorlage „${n.name}“ fehlt oder ist nicht lesbar`); continue; }
+      const kid = await kundenOrdner(k), ordner = ziel(n.gruppe);
+      const dir = await Drive.ensureFolder(ordner, kid);
+      n.driveId = await Drive.upload(dateiname(n), DOCX, await word(n, v), dir, n.driveId || undefined);
+      Busy.text(`Abgleich: Kundendokument ${i} von ${offen.length}, PDF erzeugen …`);
+      try {
+        const pdf = await Drive.pdfAusWord(n.driveId, appDir);
+        const s = await pdfSeiten(pdf);
+        n.seitenWarnung = v.seiten && s > v.seiten ? s : null;
+        n.pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, dir, n.pdfId || undefined);
+        n.pdfFehler = null;
+      } catch (err) { console.warn('PDF', err); n.pdfFehler = err.message || String(err); }
+      const kk = await DB.get('kunden', k.id) || k;   // Ordnername kann beim Anlegen ergänzt worden sein
+      n.ablage = { pfad: `${kk.driveFolderName || kk.name}/${ordner}/${dateiname(n)}`, ordnerId: dir };
+      n.status = 'synchronisiert'; n.syncAm = new Date().toISOString();
+      await DB.put('dokumente', n);
+      eintraege.push({ id: n.id, kunde: api.kSchl(kk), kundeName: kk.name, name: n.name, gruppe: n.gruppe, datum: n.f.Stand || n.datum, datei: dateiname(n), driveId: n.driveId, pdfId: n.pdfId || null, uebertragen: n.syncAm });
+    }
+    await uebersichtAbgleichen(appDir, eintraege);
+    if (fehler.length) throw new Error('Kundendokumente: ' + fehler.join('; ') + '.');
+    return eintraege.length;
+  }
+  async function uebersichtAbgleichen(appDir, eintraege) {
+    Busy.text('Abgleich: Übersicht Kundendokumente …');
+    const f = (await Drive.list(`name='${LISTE}' and '${appDir}' in parents and trashed=false`, 'files(id,modifiedTime)', 'modifiedTime desc'))[0];
+    const l = f ? await Drive.readJson(f.id) : leer();
+    if (l.format !== FORMAT) throw new Error('Übersicht Kundendokumente hat ein unbekanntes Format.');
+    const neuA = await offeneAngaben();
+    let geaendert = eintraege.length > 0;
+    const fertig = [];   // [Art, Schlüssel, Feld, Zeit] der übertragenen Angaben
+    for (const t of ['asd', 'ind']) for (const [name, x] of Object.entries(neuA.allgemein[t])) {
+      l.allgemein[t] = mische(l.allgemein[t], { [name]: x }); fertig.push(['allgemein', t, name, x.am]);
+    }
+    for (const [kid, felder] of Object.entries(neuA.kunden)) {
+      const k = await DB.get('kunden', kid);
+      if (!k || (k.typ === 'ind' && !k.driveFolderId)) continue;   // Individual-Kunde noch ohne Drive-Ordner: später
+      const key = api.kSchl(k);
+      l.kunden[key] = mische(l.kunden[key], felder);
+      for (const [name, x] of Object.entries(felder)) fertig.push(['kunden', kid, name, x.am]);
+    }
+    if (geaendert || fertig.length) {
+      const ids = new Set(eintraege.map(x => x.id));
+      l.eintraege = [...l.eintraege.filter(x => !ids.has(x.id)), ...eintraege];
+      l.geaendert = new Date().toISOString();
+      await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined);
+    }
+    await DB.setting('kdListe', l);
+    // Nur entfernen, was übertragen ist; inzwischen neu erfasste Angaben bleiben offen
+    const jetzt = await offeneAngaben();
+    for (const [art, s, name, am] of fertig) {
+      const o = jetzt[art][s];
+      if (o && o[name] && o[name].am === am) delete o[name];
+      if (art === 'kunden' && o && !Object.keys(o).length) delete jetzt.kunden[s];
+    }
+    await DB.setting('kdNeu', jetzt);
+  }
+
+  // ---------- Eingaben und Knöpfe ----------
+  async function eingabe(el) {
+    const id = api.aktuell().arg, name = el.dataset.kdf;
+    const n = await aendern(id, x => { x.f[name] = el.value; });
+    const b = el.closest('label').querySelector('[data-kdfehlt]');
+    if (b) b.hidden = !!wertText(name, el.value);
+    if (UEBERNEHMEN.test(name)) {   // Anschrift und Telefon derselben Einrichtung ergänzen, wenn leer
+      const k = await DB.get('kunden', n.kundeId);
+      const a = k && (await vorschlaege(k, name)).get(el.value), art = name.replace(/ Name$/, ''), dazu = {};
+      if (a) for (const z of ['Anschrift', 'Telefon']) { const f = `${art} ${z}`; if (f in n.f && !n.f[f] && a[f] && a[f].v) dazu[f] = a[f].v; }
+      if (Object.keys(dazu).length) { await aendern(id, x => Object.assign(x.f, dazu)); api.render(); }
+    }
+  }
+  async function aktion(t) {
+    switch (t.dataset.act) {
+      case 'kdErstKunde': { api.toast('Bitte zuerst oben den Kunden wählen.'); const s = document.getElementById('kdKunde'); if (s) s.focus(); return true; }
+      case 'kdVorlagen': {
+        if (!navigator.onLine) { api.toast('Braucht Netz.'); return true; }
+        await Drive.signIn(true); Drive.cacheLeeren();
+        const c = await vorlagenLaden();
+        api.toast(c ? `${c.vorlagen.length} Vorlage(n) im Gerät.` : 'Vorlagenordner in Drive nicht gefunden (myASI/' + PFAD.join('/') + ').', 5000);
+        api.render(); return true;
+      }
+      case 'kdAbschluss': {
+        await kette;
+        const n = await DB.get('dokumente', t.dataset.id), v = n && await vorlage(n.vorlage);
+        if (!n || n.status !== 'entwurf' || !v) return true;
+        const f = fehlend(n, v);
+        Busy.aus();
+        if (f.length && !confirm(`Noch nicht ausgefüllt:\n${f.join(', ')}\n\nDiese Stellen bleiben im Dokument leer. Trotzdem speichern?`)) return true;
+        await Vorgang.abschliessen({ was: n.name, sync: () => api.sync({ art: 'dokument', id: n.id }), render: api.render, toast: api.toast,
+          angekommen: async () => ((await DB.get('dokumente', n.id)) || {}).status === 'synchronisiert',
+          setzen: async () => { await merken(n, await DB.get('kunden', n.kundeId), v); await aendern(n.id, x => { x.status = 'bereit'; }); } });
+        return true;
+      }
+      case 'kdOeffnen': {
+        const n = await DB.get('dokumente', t.dataset.id);
+        if (n.status === 'synchronisiert' && !confirm('Beim nächsten „Speichern & abgleichen“ ersetzt die neue Fassung Word und PDF in Drive. Der Stand wird auf heute gesetzt.\n\nSoll die alte Fassung erhalten bleiben, stattdessen beim Kunden ein neues Dokument anlegen. Fortfahren?')) return true;
+        await aendern(n.id, x => { x.status = 'entwurf'; if ('Stand' in x.f) x.f.Stand = heute(); });
+        api.render(); return true;
+      }
+      case 'kdNeu': {
+        await aendern(t.dataset.id, x => { if (x.status === 'synchronisiert') x.status = 'bereit'; });
+        await api.sync({ art: 'dokument', id: t.dataset.id }); return true;
+      }
+      case 'kdWord': {
+        await kette;
+        const n = await DB.get('dokumente', t.dataset.id);
+        api.speichern(await word(n, await vorlage(n.vorlage)), (n.status === 'entwurf' ? 'ENTWURF_' : '') + dateiname(n));
+        return true;
+      }
+      case 'kdLoeschen': {
+        const n = await DB.get('dokumente', t.dataset.id);
+        if (!confirm(`„${n.name}“ aus dem Gerät löschen?${n.driveId ? ' Die Dateien in Drive bleiben.' : ''}`)) return true;
+        await DB.del('dokumente', n.id);
+        location.hash = 'kunde/' + n.kundeId; return true;
+      }
+    }
+    return false;
+  }
+  function init(a) {
+    api = a;
+    document.addEventListener('change', ev => {
+      const el = ev.target;
+      if (el.id === 'kdKunde') { DB.setting('kdKunde', el.value).then(() => api.render()); return; }
+      if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
+    });
+  }
+  return { views, aktion, init, kundenBlock, abgleich, vorlagenLaden, word, _test: { felderLesen, pdfSeiten, ziel } };
+})();

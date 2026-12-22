@@ -130,6 +130,7 @@
           <a class="btn tile" href="#neuer-individual">Individual-Kunde<small>neu anlegen</small></a>
           <a class="btn tile" href="#gfb">GfB-Checkliste<small>Vorlage aus myASI ausfüllen</small></a>
           <a class="btn tile" href="#pr">Regal / Leiter<small>Prüfung erfassen</small></a>
+          <a class="btn tile" href="#kd">Kundendokumente<small>Alarmplan u. a.</small></a>
           <a class="btn tile" href="#besuche">Offen: ${offen.length}<small>in Erfassung</small></a>
           <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>warten auf Drive</small></button>
         </div>
@@ -263,6 +264,7 @@
         ${await gfbAbschnitt(k)}
         ${await Bn.kundenBlock(k)}
         ${await Pr.kundenBlock(k)}
+        ${await Kd.kundenBlock(k)}
         <h3>Begehungen</h3>
         <div class="list card">${bs.map(b => `<a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>`).join('') || '<span class="mut">keine</span>'}</div>`;
     },
@@ -413,7 +415,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Foto.init({ toast, render: () => render() });
@@ -425,6 +427,7 @@
   IndImport.init({ e, toast, render: () => render(), sync: () => sync(), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
   Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Pr.init({ e, toast, datumDE, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
+  Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -460,7 +463,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -471,7 +474,7 @@
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const [n, a] = location.hash.slice(1).split('/');
     if (OBEN.includes(n) && !a) { location.hash = Desktop.istDesk() ? 'desk' : 'start'; return; }
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', kd: 'kd', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   // Eingaben nicht verlieren: offenes Feld vor Ansichtswechsel, App-Wechsel oder Schließen verlassen, damit sein
   // change-Ereignis speichert; kurz warten, bis die Speicherung durch ist, dann neu zeichnen.
@@ -630,6 +633,7 @@
           if (await IndImport.aktion(t)) return;
           if (await Bn.aktion(t)) return;
           if (await Pr.aktion(t)) return;
+          if (await Kd.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
             if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
             await Drive.signIn(true);
@@ -790,7 +794,8 @@
         ['GfB-Vorlagen', () => GfB.schema(true)],
         ['GfB aus myASI', () => GfBM.laden(true)],
         ['Checklisten-Katalog', () => Ckl.katalog(true)],
-        ['Vorlage Betreuungsnachweis', () => Bn.vorlageLaden(true)]
+        ['Vorlage Betreuungsnachweis', () => Bn.vorlageLaden(true)],
+        ['Vorlagen Kundendokumente', () => Kd.vorlagenLaden()]
       ];
       for (let i = 0; i < schritte.length; i++) {
         const [name, fn] = schritte[i];
@@ -926,7 +931,7 @@
   }
 
   // still: ohne Meldung und Neuaufbau, Ergebnis {n, fehler} wertet allesAbgleichen aus
-  // nur: { art: 'besuch' | 'nachweis' | 'pruefung', id } überträgt ausschließlich diesen Vorgang (Marco 22.12.:
+  // nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument', id } überträgt ausschließlich diesen Vorgang (Marco 22.12.:
   // „Speichern & abgleichen“ lädt nur die Daten des gerade abgeschlossenen Vorgangs hoch, nicht den ganzen Bestand)
   async function sync(still = false, nur = null) {
     if (syncLaeuft) return;
@@ -946,6 +951,7 @@
         if (nur.art === 'besuch') { const b = await DB.get('besuche', nur.id); if (b) n += await besuchHochladen(b, ids, 1, 1); }
         else if (nur.art === 'nachweis') n += await Bn.abgleich(ko, appDirN, nur.id);
         else if (nur.art === 'pruefung') n += await Pr.abgleich(ko, appDirN, nur.id);
+        else if (nur.art === 'dokument') n += await Kd.abgleich(ko, appDirN, nur.id);
         await DB.setting('letzterFehler', null);
         return { n, fehler: null };
       }
@@ -1060,6 +1066,8 @@
       n += await Bn.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
       // 2b. Regal- und Leiterprüfungen (200_Regal und Leiterprüfungen) mit Protokoll und Auftrag an Claude
       n += await Pr.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
+      // 2c. Kundendokumente (Alarmplan usw.) als Word und PDF, gemerkte Angaben je Kunde in _app
+      n += await Kd.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
       Busy.text('Abgleich: Stand der anderen Geräte holen …');
       // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
       await Desktop.begehungenLaden(true);
