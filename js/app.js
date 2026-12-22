@@ -607,6 +607,7 @@
           if (b.beginn && new Date(ende) <= new Date(b.beginn)) { toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return; }
           if (await Bn.fehlt(await DB.get('kunden', b.kundeId)) && !confirm('Erstbesuch: Für diesen Kunden liegt noch kein unterschriebener Betreuungsnachweis vor (Pflicht).\n\nTrotzdem abschließen?\n\nAbbrechen: zurück, Nachweis über „Betreuungsnachweis ausfüllen“.')) return;
           await Vorgang.abschliessen({ was: 'Begehung', sync, render, toast,
+            angekommen: async () => ((await DB.get('besuche', aktuell.arg)) || {}).status === 'synchronisiert',
             setzen: () => besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
           return render();
         }

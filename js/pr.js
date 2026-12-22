@@ -599,6 +599,7 @@ const Pr = (() => {
           if (!png && !confirm('Ohne Unterschrift des Auftraggebers abschließen?\n\nAbbrechen: Prüfung bleibt offen, Unterschrift später.')) return true;
         }
         await Vorgang.abschliessen({ was: TEIL[p.teil], okSchonGefragt: true, sync: api.sync, render: api.render, toast: api.toast,
+          angekommen: async () => ((await DB.get('pruefungen', id)) || {}).status === 'synchronisiert',
           setzen: () => aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
         return true;
       }

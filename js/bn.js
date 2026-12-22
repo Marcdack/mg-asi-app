@@ -539,6 +539,7 @@ const Bn = (() => {
         const png = await unterschreiben(n, k);
         if (!png) return true;
         await Vorgang.abschliessen({ was: 'Betreuungsnachweis', okSchonGefragt: true, sync: api.sync, render: api.render, toast: api.toast,
+          angekommen: async () => ((await DB.get('nachweise', n.id)) || {}).status === 'synchronisiert',
           setzen: () => aendern(n.id, x => { x.sig = png; x.sigAm = new Date().toISOString(); x.status = 'unterschrieben'; }) });
         return true;
       }
