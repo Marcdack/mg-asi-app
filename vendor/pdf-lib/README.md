@@ -1,0 +1,1 @@
+pdf-lib 1.17.1 (npm, unverändert, MIT-Lizenz, siehe LICENSE.md). Verwendet von js/kd_pdf.js zum Ausfüllen der PDF-Vorlagen im Modul Kundendokumente. Wird erst bei Bedarf geladen und läuft nur im Gerät.
