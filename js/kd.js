@@ -1,7 +1,8 @@
-// Kundendokumente (Marco 22.12.2026): Word-Vorlagen mit Kundendaten füllen und im Kundenordner ablegen, für ASD- und Individual-Kunden.
-// Die Vorlagen liegen in Drive myASI/_Module/07_Kundendokumente/10_Vorlagen/<Gruppe>/<Dokument>.docx (nicht im öffentlichen Repo).
+// Kundendokumente (Marco 22.12.2026): Word- und PDF-Vorlagen mit Kundendaten füllen und im Kundenordner ablegen, für ASD- und Individual-Kunden.
+// Die Vorlagen liegen in Drive myASI/_Module/07_Kundendokumente/10_Vorlagen/<Gruppe>/<Dokument>.docx oder .pdf (nicht im öffentlichen Repo).
 // Eine neue Vorlage braucht keine Änderung an der App: Platzhalter {{Feldname}} in Word schreiben, Datei in den Gruppenordner legen,
 // „Alles abgleichen“. Unbekannte Feldnamen werden als Textfeld abgefragt. „?“ am Ende ({{Ersthelfer?}}) = freiwillige Angabe.
+// PDF-Vorlagen haben die Platzhalter in Formularfeldern, siehe js/kd_pdf.js; daraus entsteht nur ein PDF.
 // Einmal erfasste Angaben (z. B. Durchgangsarzt) merkt sich die App je Kunde in myASI/_app/kundendokumente.json.
 // Die App versendet nichts und schreibt nie nach myASI.
 const Kd = (() => {
@@ -32,6 +33,7 @@ const Kd = (() => {
     'Firma': { aus: k => k.name }, 'Firma Anschrift': { aus: adresse }, 'Firma Telefon': { aus: k => k.telefon }, 'Kundennummer': { aus: k => k.typ === 'asd' ? k.nr : '' },
     'Stand': { aus: heute, typ: 'date' }, 'Datum': { aus: heute, typ: 'date' },
     'SiFa Name': { allg: true }, 'SiFa Telefon': { allg: true },
+    'Rettungsleitstelle': { start: () => '112' }, 'Gebäude': { start: adresse },
     'Betriebsarzt Name': { start: k => k.betriebsarzt }, 'Berufsgenossenschaft': { start: k => k.bg }
   };
   const spez = name => BEKANNT[name] || {};
@@ -51,7 +53,12 @@ const Kd = (() => {
     return [...m.values()];
   }
   const feldTeile = roh => ({ name: roh.replace(/\?$/, '').replace(/\s+/g, ' ').trim(), frei: /\?$/.test(roh) });
-  async function felderLesen(blob) {
+  async function felderLesen(blob, art) {
+    if (art === 'pdf') {
+      const felder = [];
+      for (const roh of await KdPdf.platzhalter(blob)) { const f = feldTeile(roh); if (f.name && !felder.some(y => y.name === f.name)) felder.push(f); }
+      return { felder, seiten: 0 };
+    }
     const ein = await Zip.lesen(blob), felder = [];
     if (!ein.some(x => x.name === 'word/document.xml')) throw new Error('Keine vollständige Word-Datei.');
     for (const x of ein.filter(x => TEILE.test(x.name))) {
@@ -93,13 +100,14 @@ const Kd = (() => {
     }
     return Zip.schreiben(ein);
   }
+  const fuellePdf = (n, v) => KdPdf.fuellen(v.blob, roh => { const { name } = feldTeile(roh); return wertText(name, n.f[name]); });
   // Seitenzahl des von Google erzeugten PDF (Seitenobjekte stehen dort unkomprimiert); 0 = nicht ermittelbar
   async function pdfSeiten(blob) {
     return ((new TextDecoder('latin1').decode(await blob.arrayBuffer())).match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
   }
 
   // ---------- Vorlagen aus Drive (im Gerät zwischengespeichert, offline nutzbar) ----------
-  // Setting kdVorlagen: {geladen, gruppen:[Name], vorlagen:[{key:'<Gruppe>/<Name>', id, mod, name, gruppe, blob, felder, seiten, fehler}]}
+  // Setting kdVorlagen: {geladen, gruppen:[Name], vorlagen:[{key:'<Gruppe>/<Name>', art:'docx'|'pdf', id, mod, name, gruppe, blob, felder, seiten, fehler}]}
   async function vorlagenLaden() {
     const alt = await DB.setting('kdVorlagen');
     if (!navigator.onLine) return alt || null;
@@ -109,14 +117,16 @@ const Kd = (() => {
     const out = { geladen: new Date().toISOString(), gruppen: gruppen.map(g => g.name), vorlagen: [] };
     for (const g of gruppen) {
       const fs = await Drive.list(`'${g.id}' in parents and trashed=false`, 'files(id,name,modifiedTime)', 'modifiedTime desc');
-      for (const f of fs.filter(f => /\.docx$/i.test(f.name) && !f.name.startsWith('~$'))) {
-        const name = f.name.replace(/\.docx$/i, ''), key = g.name + '/' + name;
+      // Word vor PDF: Liegt neben der Word-Vorlage ein gleichnamiges PDF, gilt das Word
+      const nutzbar = fs.filter(f => /\.(docx|pdf)$/i.test(f.name) && !f.name.startsWith('~$')).sort((a, b) => /pdf$/i.test(a.name) - /pdf$/i.test(b.name));
+      for (const f of nutzbar) {
+        const art = /\.pdf$/i.test(f.name) ? 'pdf' : 'docx', name = f.name.replace(/\.(docx|pdf)$/i, ''), key = g.name + '/' + name;
         if (out.vorlagen.some(v => v.key === key)) continue;   // gleicher Name doppelt: neueste gilt
         const da = alt && alt.vorlagen.find(v => v.key === key && v.id === f.id && v.mod === f.modifiedTime && !v.fehler);
         if (da) { out.vorlagen.push(da); continue; }
-        const v = { key, id: f.id, mod: f.modifiedTime, name, gruppe: g.name, felder: [], seiten: 0, fehler: null };
+        const v = { key, art, id: f.id, mod: f.modifiedTime, name, gruppe: g.name, felder: [], seiten: 0, fehler: null };
         v.blob = await Drive.blob(f.id);
-        try { Object.assign(v, await felderLesen(v.blob)); } catch (err) { v.fehler = err.message || String(err); }
+        try { Object.assign(v, await felderLesen(v.blob, art)); } catch (err) { v.fehler = err.message || String(err); }
         out.vorlagen.push(v);
       }
     }
@@ -164,7 +174,7 @@ const Kd = (() => {
       const s = spez(name), g = (s.allg ? a.allg : a.kunde)[name];
       f[name] = String((s.aus ? s.aus(k) : g ? g.v : s.start ? s.start(k) : '') || '');
     }
-    const n = { id: DB.id('kd'), kundeId, vorlage: key, name: v.name, gruppe: v.gruppe, status: 'entwurf', datum: heute(), zeit: new Date().toTimeString().slice(0, 5), f, erstellt: new Date().toISOString() };
+    const n = { id: DB.id('kd'), kundeId, vorlage: key, name: v.name, gruppe: v.gruppe, art: v.art || 'docx', status: 'entwurf', datum: heute(), zeit: new Date().toTimeString().slice(0, 5), f, erstellt: new Date().toISOString() };
     await DB.put('dokumente', n);
     return n;
   }
@@ -180,7 +190,7 @@ const Kd = (() => {
     kette = lauf.catch(() => {});
     return lauf;
   }
-  const dateiname = n => `${san(n.name)}_${n.f.Stand || n.datum}_${n.zeit.replace(':', '')}.docx`;
+  const dateiname = n => `${san(n.name)}_${n.f.Stand || n.datum}_${n.zeit.replace(':', '')}.${n.art === 'pdf' ? 'pdf' : 'docx'}`;
   const fehlend = (n, v) => v.felder.filter(x => !x.frei && !wertText(x.name, n.f[x.name])).map(x => x.name);
 
   // ---------- Ansichten ----------
@@ -230,7 +240,8 @@ const Kd = (() => {
       <div class="list card">${eintr.slice(0, 50).map(x => x.h).join('') || '<span class="mut">keine</span>'}</div>
       ${eintr.length > 50 ? `<p class="mut">Die neuesten 50 von ${eintr.length}. Ältere stehen beim jeweiligen Kunden.</p>` : ''}
       <details class="card sec"><summary><b>Eigene Vorlagen ergänzen</b></summary>
-        <p>In Word an die gewünschten Stellen Platzhalter in doppelten geschweiften Klammern schreiben, z. B. {{Firma}} oder {{Ersthelfer}}, und die .docx in Drive in den passenden Gruppenordner legen: myASI/${PFAD.join('/')}. Danach „Alles abgleichen“.</p>
+        <p><b>Word:</b> An die gewünschten Stellen Platzhalter in doppelten geschweiften Klammern schreiben, z. B. {{Firma}} oder {{Ersthelfer}}, und die Datei in Drive in den passenden Gruppenordner legen: myASI/${PFAD.join('/')}. Danach „Alles abgleichen“.</p>
+        <p><b>PDF:</b> Ausfüllbare PDF gehen direkt, der Name des Textfelds wird zum Feldnamen. Ein PDF ohne Formularfelder wird unverändert abgelegt.</p>
         <p>Automatisch gefüllt werden: ${Object.keys(BEKANNT).filter(x => BEKANNT[x].aus).map(x => `{{${x}}}`).join(', ')}. Jeder andere Name wird als Feld abgefragt und beim Kunden gemerkt. Ein Fragezeichen am Ende, z. B. {{Hinweis?}}, macht die Angabe freiwillig.</p>
         <p><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen">Vorlagen neu laden</button>${c ? ` <span class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}</span>` : ''}</p></details>`;
   }
@@ -272,18 +283,19 @@ const Kd = (() => {
       <h3>Abschluss</h3>
       <div class="card">
         ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="kdAbschluss" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button></p>
-          <p class="mut">Hochgeladen wird nur dieses Dokument, als Word und PDF nach ${e(ordner)}.</p>`
+          <p class="mut">Hochgeladen wird nur dieses Dokument, ${n.art === 'pdf' ? 'als PDF' : 'als Word und PDF'} nach ${e(ordner)}.</p>`
           : `<p><button type="button" class="btn" data-act="kdOeffnen" data-id="${e(n.id)}">Wieder öffnen und bearbeiten</button></p>`}
-        <p><button type="button" class="btn" data-act="kdWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Word-Vorschau herunterladen</button>
+        <p><button type="button" class="btn" data-act="kdWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Vorschau herunterladen</button>
           ${n.status !== 'synchronisiert' ? `<button type="button" class="btn del" data-act="kdLoeschen" data-id="${e(n.id)}" style="margin-left:8px">Löschen (nur Gerät)</button>` : ''}</p>
       </div>
       ${n.ablage ? `<h3>Übergabe an den Kunden</h3><div class="card"><p style="overflow-wrap:anywhere">Ablage: ${e(n.ablage.pfad)}</p>
         ${n.seitenWarnung ? `<p><span class="badge warn">PDF hat ${e(n.seitenWarnung)} Seiten</span> Vorgesehen: ${v ? e(v.seiten) : 1}. Bitte lange Einträge kürzen.</p>` : ''}
+        ${(n.eng || []).length ? `<p><span class="badge warn">Text zu lang</span> Passt nicht ganz ins Feld: ${n.eng.map(e).join('; ')}. Bitte kürzen.</p>` : ''}
         ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="kdNeu" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}
         ${Dateien.bereitHtml()}
         <p>${n.pdfId ? `<a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF ansehen</a>
           ${navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(n.pdfId)}" data-name="${e(dateiname(n).replace(/\.docx$/, '.pdf'))}" data-mime="application/pdf">PDF teilen</button>` : ''}` : ''}
-          <a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a>
+          ${n.driveId ? `<a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a>` : ''}
           <a class="btn" href="#dateien/${e(k.id)}~${e(n.ablage.ordnerId)}">Ordner beim Kunden</a></p>
         <p class="mut">Die App versendet nichts von selbst.</p></div>` : ''}`;
   }
@@ -314,20 +326,25 @@ const Kd = (() => {
       if (!v || v.fehler) { fehler.push(`Vorlage „${n.name}“ fehlt oder ist nicht lesbar`); continue; }
       const kid = await kundenOrdner(k), ordner = ziel(n.gruppe);
       const dir = await Drive.ensureFolder(ordner, kid);
-      n.driveId = await Drive.upload(dateiname(n), DOCX, await word(n, v), dir, n.driveId || undefined);
-      Busy.text(`Abgleich: Kundendokument ${i} von ${offen.length}, PDF erzeugen …`);
-      try {
-        const pdf = await Drive.pdfAusWord(n.driveId, appDir);
-        const s = await pdfSeiten(pdf);
-        n.seitenWarnung = v.seiten && s > v.seiten ? s : null;
-        n.pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, dir, n.pdfId || undefined);
-        n.pdfFehler = null;
-      } catch (err) { console.warn('PDF', err); n.pdfFehler = err.message || String(err); }
+      if (n.art === 'pdf') {
+        const r = await fuellePdf(n, v);
+        n.pdfId = await Drive.upload(dateiname(n), 'application/pdf', r.blob, dir, n.pdfId || undefined); n.eng = r.eng;
+      } else {
+        n.driveId = await Drive.upload(dateiname(n), DOCX, await word(n, v), dir, n.driveId || undefined);
+        Busy.text(`Abgleich: Kundendokument ${i} von ${offen.length}, PDF erzeugen …`);
+        try {
+          const pdf = await Drive.pdfAusWord(n.driveId, appDir);
+          const s = await pdfSeiten(pdf);
+          n.seitenWarnung = v.seiten && s > v.seiten ? s : null;
+          n.pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, dir, n.pdfId || undefined);
+          n.pdfFehler = null;
+        } catch (err) { console.warn('PDF', err); n.pdfFehler = err.message || String(err); }
+      }
       const kk = await DB.get('kunden', k.id) || k;   // Ordnername kann beim Anlegen ergänzt worden sein
       n.ablage = { pfad: `${kk.driveFolderName || kk.name}/${ordner}/${dateiname(n)}`, ordnerId: dir };
       n.status = 'synchronisiert'; n.syncAm = new Date().toISOString();
       await DB.put('dokumente', n);
-      eintraege.push({ id: n.id, kunde: api.kSchl(kk), kundeName: kk.name, name: n.name, gruppe: n.gruppe, datum: n.f.Stand || n.datum, datei: dateiname(n), driveId: n.driveId, pdfId: n.pdfId || null, uebertragen: n.syncAm });
+      eintraege.push({ id: n.id, kunde: api.kSchl(kk), kundeName: kk.name, name: n.name, gruppe: n.gruppe, datum: n.f.Stand || n.datum, datei: dateiname(n), driveId: n.driveId || null, pdfId: n.pdfId || null, uebertragen: n.syncAm });
     }
     await uebersichtAbgleichen(appDir, eintraege);
     if (fehler.length) throw new Error('Kundendokumente: ' + fehler.join('; ') + '.');
@@ -405,7 +422,7 @@ const Kd = (() => {
       }
       case 'kdOeffnen': {
         const n = await DB.get('dokumente', t.dataset.id);
-        if (n.status === 'synchronisiert' && !confirm('Beim nächsten „Speichern & abgleichen“ ersetzt die neue Fassung Word und PDF in Drive. Der Stand wird auf heute gesetzt.\n\nSoll die alte Fassung erhalten bleiben, stattdessen beim Kunden ein neues Dokument anlegen. Fortfahren?')) return true;
+        if (n.status === 'synchronisiert' && !confirm('Beim nächsten „Speichern & abgleichen“ ersetzt die neue Fassung die Dateien in Drive. Der Stand wird auf heute gesetzt.\n\nSoll die alte Fassung erhalten bleiben, stattdessen beim Kunden ein neues Dokument anlegen. Fortfahren?')) return true;
         await aendern(n.id, x => { x.status = 'entwurf'; if ('Stand' in x.f) x.f.Stand = heute(); });
         api.render(); return true;
       }
@@ -416,12 +433,16 @@ const Kd = (() => {
       case 'kdWord': {
         await kette;
         const n = await DB.get('dokumente', t.dataset.id);
-        api.speichern(await word(n, await vorlage(n.vorlage)), (n.status === 'entwurf' ? 'ENTWURF_' : '') + dateiname(n));
+        const v = await vorlage(n.vorlage);
+        let blob;
+        if (n.art === 'pdf') { const r = await fuellePdf(n, v); blob = r.blob; if (r.eng.length) api.toast('Zu lang für das Feld: ' + r.eng.join('; '), 7000); }
+        else blob = await word(n, v);
+        api.speichern(blob, (n.status === 'entwurf' ? 'ENTWURF_' : '') + dateiname(n));
         return true;
       }
       case 'kdLoeschen': {
         const n = await DB.get('dokumente', t.dataset.id);
-        if (!confirm(`„${n.name}“ aus dem Gerät löschen?${n.driveId ? ' Die Dateien in Drive bleiben.' : ''}`)) return true;
+        if (!confirm(`„${n.name}“ aus dem Gerät löschen?${n.ablage ? ' Die Dateien in Drive bleiben.' : ''}`)) return true;
         await DB.del('dokumente', n.id);
         location.hash = 'kunde/' + n.kundeId; return true;
       }
