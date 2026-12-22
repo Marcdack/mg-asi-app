@@ -797,13 +797,23 @@
   async function versionOnline() {
     try { return ((await (await fetch('js/config.js?t=' + Date.now(), { cache: 'no-store' })).text()).match(/appVersion:\s*'([^']+)'/) || [])[1] || ''; } catch (_) { return ''; }
   }
+  // Kein neuer Service Worker, aber der Server meldet eine andere Version: gespeicherte App-Dateien sind veraltet, alle frisch holen.
+  // Erst wenn alle da sind, wird ersetzt. Eigene Daten (Datenbank) bleiben unberührt.
+  async function dateienErneuern() {
+    const name = (await caches.keys()).find(k => /^mg-asi-\d/.test(k)); if (!name) return;
+    const c = await caches.open(name), alt = await c.keys();
+    const neu = await Promise.all(alt.map(async r => { const x = await fetch(r.url + (r.url.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' }); if (!x.ok) throw new Error(r.url + ' ' + x.status); return [r, x]; }));
+    for (const [r, x] of neu) await c.put(r, x);
+  }
   async function updateLaden(version, vorab = '') {
-    toast(`${vorab}Version ${version || 'neu'} wird geladen …`);
+    toast(`${vorab}Version ${version || 'neu'} wird geladen …`, 15000);
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
     if (reg) {
       await reg.update().catch(() => {});
       const w = reg.installing || reg.waiting;
-      if (w && w.state !== 'activated') await new Promise(res => { w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); }); setTimeout(res, 15000); });
+      if (w && w.state !== 'activated') await new Promise(res => { w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); }); setTimeout(res, 30000); });
+      if (w && w.state === 'redundant') { toast(`Version ${version || 'neu'} ist noch nicht vollständig ausgeliefert. Bitte in etwa 10 Minuten noch einmal versuchen.`, 9000); return; }
+      if (!w) await dateienErneuern().catch(err => console.warn('Dateien erneuern', err));
     }
     location.reload();
   }
