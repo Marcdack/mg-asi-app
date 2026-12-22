@@ -118,7 +118,8 @@
   window.ablageHtml = ablageHtml;
 
   // Start-Inhalt: am Handy eigene Seite „Start“, am PC oben auf der Seite „Begehungen“
-  async function startInhalt() {
+  // Zähler stehen am Handy im Infocenter (alle Module), am PC hier nur für Begehungen
+  async function startInhalt(mitZaehler = true) {
     const besuche = await DB.all('besuche');
     const offen = besuche.filter(b => b.status === 'erfassung');
     const warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert);
@@ -131,8 +132,8 @@
           <a class="btn tile" href="#gfb">GfB-Checkliste<small>Vorlage aus myASI ausfüllen</small></a>
           <a class="btn tile" href="#pr">Regal / Leiter<small>Prüfung erfassen</small></a>
           <a class="btn tile" href="#kd">Kundendokumente<small>Alarmplan u. a.</small></a>
-          <a class="btn tile" href="#besuche">Offen: ${offen.length}<small>in Erfassung</small></a>
-          <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>warten auf Drive</small></button>
+          ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
+          <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>Begehungen warten auf Drive</small></button>` : ''}
         </div>
         <div class="card" style="margin-top:12px">
           <div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual-Kunden im Gerät</div>
@@ -143,7 +144,7 @@
   // ---------- Ansichten ----------
   const views = {
     async start() {
-      return `<h2>Start</h2>${await startInhalt()}`;
+      return `<h2>Start</h2>${await Info.block()}${await startInhalt(false)}`;
     },
 
     async kunden(arg) {
@@ -415,7 +416,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Info.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Foto.init({ toast, render: () => render() });
@@ -428,6 +429,8 @@
   Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Pr.init({ e, toast, datumDE, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+
+  Info.init({ e, toast, datumDE, render: () => render(), aktuell: () => aktuell, updSync: () => updSync(), belegt: () => syncLaeuft || allesLaeuft });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -465,7 +468,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -635,6 +638,7 @@
           if (await Bn.aktion(t)) return;
           if (await Pr.aktion(t)) return;
           if (await Kd.aktion(t)) return;
+          if (await Info.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
             if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
             await Drive.signIn(true);
@@ -796,7 +800,8 @@
         ['GfB aus myASI', () => GfBM.laden(true)],
         ['Checklisten-Katalog', () => Ckl.katalog(true)],
         ['Vorlage Betreuungsnachweis', () => Bn.vorlageLaden(true)],
-        ['Vorlagen Kundendokumente', () => Kd.vorlagenLaden()]
+        ['Vorlagen Kundendokumente', () => Kd.vorlagenLaden()],
+        ['Infocenter', () => Info.abschluss(!fehler.length)]
       ];
       for (let i = 0; i < schritte.length; i++) {
         const [name, fn] = schritte[i];
@@ -941,7 +946,7 @@
     syncLaeuft = true; updSync('Abgleich …'); const ausS = Busy.an(nur ? 'Hochladen nach Drive: Anmeldung prüfen …' : 'Abgleich mit Drive …');
     let n = 0, nOrdner = 0;
     try {
-      await Drive.signIn(true); Drive.cacheLeeren();
+      await Drive.signIn(true); await Info.warten(); Drive.cacheLeeren();
       const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
       if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
       const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
@@ -1073,11 +1078,12 @@
       // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
       await Desktop.begehungenLaden(true);
       await Desktop.ansichtLaden();
+      if (!still) { Busy.text('Abgleich: Infocenter aktualisieren …'); await Info.nachAbgleich(); }   // „Alles abgleichen“ lädt Aufträge usw. selbst
       const nInd = (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId).length;
       await DB.setting('letzterAbgleich', new Date().toISOString()); await DB.setting('letzterFehler', null);
       if (!still) toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.${nOrdner ? ` ${nOrdner} ASD-Kundenordner angelegt.` : ''}`, 6000);
     } catch (err) { console.error(err); fehler = err.message || String(err); if (!still) toast(fehler, 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: err.message || String(err) }); }
-    finally { syncLaeuft = false; ausS(); updSync(); if (!still) render(); }
+    finally { syncLaeuft = false; ausS(); updSync(); if (!still) render(); if (nur && !fehler) Info.nachladen(false); }   // Gerätestand nach Einzel-Upload im Hintergrund melden
     return { n, fehler };
   }
 
@@ -1101,4 +1107,5 @@
 
   updSync();
   render();
+  Info.nachladen(false).then(() => updSync());   // beim Öffnen selbst nachladen, solange die Google-Anmeldung gilt
 })();

@@ -223,3 +223,16 @@ html .top .back{background:transparent;border:2px solid var(--ye);color:#fff}
 html:not(.desk) .plate img{height:24px}
 .top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 html:not(.desk) .top h1{font-size:0}   /* Handy: Platz für Logo, Rückpfeil und Abgleich; das Logo nennt die App */
+
+/* Infocenter (v0.6.39) */
+.info h3{margin:0 0 6px}.info h3 a{color:inherit;text-decoration:none}
+.info .kpis,.desk .info .kpis{margin:0 0 8px;grid-template-columns:repeat(3,1fr)}
+.desk .info .kpis{grid-template-columns:repeat(6,1fr)}
+.info{margin-bottom:16px}
+html:not(.desk) .info .kpi{padding:8px 10px}html:not(.desk) .info .kpi b{font-size:24px;line-height:1.2}
+.kpi span{display:block;overflow-wrap:break-word}
+.kpi.gelb b{color:var(--ye)}.kpi.rot b{color:var(--red)}.kpi.gruen b{color:var(--grn)}
+.kpi.gelb{border-color:var(--ye)}.kpi.rot{border-color:var(--red)}.kpi.gruen{border-color:var(--grn)}
+.infostand{margin-bottom:12px;flex-wrap:nowrap}.infostand .btn{flex:0 0 auto}
+.lrow.fremd{padding:12px 4px}
+.list a.ilink{display:inline;padding:0;border:0;color:var(--pe);text-decoration:underline}

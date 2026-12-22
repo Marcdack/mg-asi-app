@@ -134,9 +134,10 @@ const BA = (() => {
     if (c && !neu) return c;
     const dir = await baOrdner();
     const files = await Drive.list(`'${dir}' in parents and trashed=false`, 'files(id,name,modifiedTime)');
-    const liste = [];
+    const liste = [], vorher = new Map(((c && c.liste) || []).map(x => [x.fileId, x]));
     for (const f of files) {
-      try { const j = await Drive.readJson(f.id); if (j.format === 'mg-asi-ba/1') liste.push({ ...j, fileId: f.id }); } catch (_) {}
+      try { const j = await Drive.readJson(f.id); if (j.format === 'mg-asi-ba/1') liste.push({ ...j, fileId: f.id }); }
+      catch (err) { console.warn('BA nicht lesbar', f.name, err); if (vorher.has(f.id)) liste.push(vorher.get(f.id)); }   // letzter bekannter Stand
     }
     liste.sort((a, b) => (b.geaendert || '').localeCompare(a.geaendert || ''));
     const out = { geladen: new Date().toISOString(), liste };

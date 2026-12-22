@@ -59,7 +59,21 @@ const Drive = (() => {
     return Promise.race([anfrage, new Promise((_, rej) => setTimeout(() => rej(new Error('Stille Anmeldung ohne Antwort')), 8000))]);
   }
 
+  // Gültige Anmeldung vorhanden? Fragt nie nach und öffnet kein Fenster.
+  async function bereit() {
+    if (token && Date.now() < tokenExp - 60000) return true;
+    const g = await DB.setting('googleToken');
+    if (!g || Date.now() >= g.exp - 60000) return false;
+    token = g.token; tokenExp = g.exp; return true;
+  }
+  // Selbsttätiges Nachladen beim Öffnen: Läuft die Anmeldung ab, bricht es ab, statt ein Anmeldefenster zu öffnen.
+  // Eine vom Nutzer ausgelöste Anmeldung (signIn von außen) hebt das auf.
+  let nurStill = false;
+  const hintergrund = an => { nurStill = an; };
+  const anmelden = (interactive = true) => { if (interactive) nurStill = false; return signIn(interactive); };
+
   async function call(url, opts = {}, retry = true) {
+    if (nurStill && !(await bereit())) throw new Error('Google-Anmeldung abgelaufen');
     const t = await signIn(true);
     const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t } });
     if (r.status === 401 && retry) { token = null; tokenExp = 0; await DB.setting('googleToken', null); return call(url, opts, false); }
@@ -167,6 +181,6 @@ const Drive = (() => {
     }
   }
   function cacheLeeren() { cache.clear(); }
-  return { signIn, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
+  return { signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();
