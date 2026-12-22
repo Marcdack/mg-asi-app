@@ -135,6 +135,7 @@
           ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
           <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>Begehungen warten auf Drive</small></button>` : ''}
         </div>
+        ${mitZaehler ? '' : await Info.block()}
         <div class="card" style="margin-top:12px">
           <div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual-Kunden im Gerät</div>
           <div class="mut" id="speicher"></div>
@@ -144,7 +145,7 @@
   // ---------- Ansichten ----------
   const views = {
     async start() {
-      return `<h2>Start</h2>${await Info.block()}${await startInhalt(false)}`;
+      return `<h2>Start</h2>${await startInhalt(false)}`;
     },
 
     async kunden(arg) {

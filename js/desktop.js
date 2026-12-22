@@ -199,13 +199,13 @@ const Desktop = (() => {
       const { e } = api;
       return `
         <h2>Zentrale</h2>
-        ${await Info.block()}
         <div class="tiles dtiles">
           ${MODS.map(m => m.plan
             ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
             : `<a class="dtile" style="--c:${m.c}" href="${m.href}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="go">öffnen</span></a>`).join('')}
         </div>
-        <div class="hint" style="margin-top:14px">Aufträge arbeitet Claude im Chat ab. Dort schreiben: „Aufträge abarbeiten“.</div>`;
+        ${await Info.block()}
+        <div class="hint">Aufträge arbeitet Claude im Chat ab. Dort schreiben: „Aufträge abarbeiten“.</div>`;
     },
 
     async dbeg(id) {
