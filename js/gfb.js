@@ -4,8 +4,9 @@
 // Original-Word aus myASI direkt in der App befüllen, Ablage im Kundenordner 050_Gefährdungsbeurteilungen →
 // Freigabepaket als Auftrag an Claude (GfB in myASI neu anlegen oder aktualisieren).
 // Die App schreibt nie nach myASI. Claude überträgt erst nach ausdrücklichem Ja im Chat, je Paket.
-// Vorlagen und Formularschema: myASI/_app/gfb_checklisten.json (von Claude aus myASI bereitgestellt),
-// Word-Vorlagen in myASI/_Module/04_Gefährdungsbeurteilung/10_Vorlagen/Basis-Checklisten myASI.
+// Vorlagen: (1) myASI/_app/gfb_checklisten.json (von Claude bereitgestellt, mit myASI-Vorlagen-IDs) und
+// (2) der Checklisten-Katalog (Ckl, myASI/_app/checklisten_katalog.json, alle GfB-Checklisten aus _Vorlagen_myASI).
+// Was in einer der beiden Quellen liegt, ist direkt wählbar. Anfordern nur für Vorlagen, die in Drive fehlen.
 const GfB = (() => {
   let api;
   let cur = null;                       // geöffnetes Paket
@@ -50,7 +51,51 @@ const GfB = (() => {
     await DB.setting('gfbSchema', j);
     return j;
   }
-  const ckVon = (s, id) => s.checklisten.find(c => c.vorlageId === +id);
+  // Vorlagen-ID: Zahl = myASI-Vorlage, „k-<DriveId>“ = Katalogliste ohne bekannte myASI-ID
+  const idAus = x => /^\d+$/.test(String(x)) ? +x : String(x || '');
+  const gleich = (a, b) => String(a) === String(b);
+  // Name vergleichbar machen (Schema, Katalog und myASI-Vorlagenliste schreiben Namen leicht unterschiedlich)
+  const norm = n => String(n || '').replace(/\.docx$/i, '').replace(/^Checkliste-GfB(-Standard)?-?\s*/i, '').replace(/^Checkliste-GfB_\d+_/i, '')
+    .replace(/^(Ergänzung|Basis)\s*-\s*/i, '').replace(/\b(ASD|BBG|IV)\b/g, '').replace(/[_/\-–>]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  // Katalogliste (CklParse-Schema) in das Formularschema des GfB-Moduls übersetzen
+  function ausKatalog(l, id) {
+    return {
+      vorlageId: id, vorlage: l.name, driveId: l.id, checkboxen: l.checkboxen, art: l.art, _kat: l,
+      fragen: l.fragen.map(q => {
+        const labels = q.antwort.map(o => String(o.l || '').toLowerCase());
+        const jn = q.antwort.length === 2 && labels.includes('ja') && labels.includes('nein');
+        return {
+          nr: q.nr || '', frage: q.text, abschnitt: q.abschnitt || '', feld: !!q.feld,
+          optionen: q.optionen.map(o => ({ cb: o.cb, text: o.l, freitext: /:\s*$/.test(o.l || '') })),
+          ...(jn ? { antwort: { ja: q.antwort[labels.indexOf('ja')].cb, nein: q.antwort[labels.indexOf('nein')].cb } } : {}),
+          ...(!jn && q.antwort.length ? { bewertung: q.antwort.map(o => ({ cb: o.cb, text: o.l || '?' })) } : {})
+        };
+      })
+    };
+  }
+
+  // Alle wählbaren Checklisten: Schema zuerst (hat myASI-IDs), dann GfB-Listen aus dem Katalog, die dort fehlen
+  async function quellen(neuLaden) {
+    let s = null, kat = null;
+    try { s = await schema(neuLaden); } catch (err) { if (neuLaden) console.warn(err); }
+    try { kat = await Ckl.katalog(!!neuLaden); } catch (err) { console.warn('Katalog', err); }
+    if (!s && !kat) throw new Error('Keine Checklisten-Vorlagen im Gerät. Mit Netz „Vorlagen neu laden“ oder am PC unter Einstellungen „Checklisten-Vorlagen einlesen“.');
+    const vorlagenAsd = (s && s.vorlagenAsd) || [];
+    const liste = (s ? s.checklisten : []).map(c => ({ ...c, art: /^Ergänzung/i.test(c.vorlage) ? 'GfB-Ergänzung' : 'GfB-Basis' }));
+    const belegt = new Set(liste.map(c => norm(c.vorlage)));
+    for (const l of (kat ? kat.listen : []).filter(l => l.gruppe === 'gfb')) {
+      const n = norm(l.datei || l.name);
+      if (belegt.has(n)) continue;
+      belegt.add(n);
+      const va = vorlagenAsd.find(x => norm(x.name) === n);
+      if (va && liste.some(c => gleich(c.vorlageId, va.id))) continue;
+      liste.push(ausKatalog(l, va ? va.id : 'k-' + l.id));
+    }
+    liste.sort((a, b) => (a.art === b.art ? 0 : a.art === 'GfB-Basis' ? -1 : 1) || String(a.vorlage).localeCompare(String(b.vorlage), 'de'));
+    return { s, kat, liste, vorlagenAsd, checklisten: liste, fehlend: vorlagenAsd.filter(x => !liste.some(c => gleich(c.vorlageId, x.id))) };
+  }
+  const ckVon = (q, id) => q.liste.find(c => gleich(c.vorlageId, id));
 
   async function alle() { return (await DB.setting('gfbPakete')) || {}; }
   async function sichern(p) {
@@ -79,8 +124,8 @@ const GfB = (() => {
       if (/kurier|zustell/i.test(o.text)) out.set(326, 'aus M12: Kurier / Zustellung');
       if (/ladung|material/i.test(o.text)) out.set(598, 'aus M12: Ladungssicherung');
     }
-    for (const v of p.vorlagen) out.delete(v.id);
-    return [...out].map(([id, grund]) => ({ id, grund, ck: ckVon(s, id), name: (ckVon(s, id) || s.vorlagenAsd.find(x => x.id === id) || {}).vorlage || (s.vorlagenAsd.find(x => x.id === id) || {}).name }));
+    for (const v of p.vorlagen) out.delete(idAus(v.id));
+    return [...out].map(([id, grund]) => ({ id, grund, ck: ckVon(s, id), name: (ckVon(s, id) || {}).vorlage || (s.vorlagenAsd.find(x => x.id === id) || {}).name }));
   }
 
   // ---------- Ansichten ----------
@@ -105,7 +150,7 @@ const GfB = (() => {
   async function uebersicht() {
     const ps = Object.values(await alle()).sort((a, b) => b.geaendert.localeCompare(a.geaendert));
     const kunden = (await DB.all('kunden')).filter(k => !k.hauptId || true).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    let s = null; try { s = await schema(); } catch (err) { s = null; }
+    let s = null; try { s = await quellen(); } catch (err) { s = null; }
     return `<h2>Gefährdungsbeurteilung</h2>
       <div class="card"><h3>Neue Checkliste</h3>
         <p class="mut">Kunde wählen. Danach Vorlage(n) aus myASI wählen und die Basis-Checkliste ausfüllen.</p>
@@ -119,49 +164,56 @@ const GfB = (() => {
         <span class="badge ${p.status === 'Paket angefordert' ? 'ok' : ''}">${e(p.status)}</span></a>
         <button type="button" class="btn del" data-act="gfbLoeschen" data-id="${e(p.id)}">Löschen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
       <p class="mut">Löschen entfernt die Checkliste nur aus diesem Gerät. In Drive gespeicherte Dateien bleiben.</p>
-      <p class="mut">Vorlagen: ${s ? `${s.checklisten.length} Checklisten im Gerät, Stand ${e(s.abgerufen || '')}` : 'noch nicht geladen'}.
+      <p class="mut">Vorlagen: ${s ? `${s.liste.length} GfB-Checklisten direkt wählbar${s.kat ? `, Katalog vom ${new Date(s.kat.erstellt).toLocaleDateString('de-DE')}` : ''}` : 'noch nicht geladen'}.
         <button class="btn" data-act="gfbSchemaNeu">Vorlagen neu laden</button></p>`;
   }
 
   const kurz = n => String(n || '').replace(/^Ergänzung - /, 'Erg. ').replace(/ ASD$/, '');
 
   async function editor() {
-    const p = cur, s = await schema();
+    const p = cur, s = await quellen();
     const k = await DB.get('kunden', p.kundeId) || {};
     const asd = p.kunde.typ === 'asd';
     const vs = vorschlag(k, p, s);
-    const vorhanden = new Set(p.vorlagen.map(v => v.id));
+    const vorhanden = new Set(p.vorlagen.map(v => String(v.id)));
+    const jetztDa = p.anfordern.filter(id => ckVon(s, id) && !vorhanden.has(String(id)));
+    const nochOffen = p.anfordern.filter(id => !ckVon(s, id));
+    const nameVon = id => (ckVon(s, id) || {}).vorlage || (s.vorlagenAsd.find(x => gleich(x.id, id)) || {}).name || id;
+    const wahl = arten => s.liste.filter(c => !vorhanden.has(String(c.vorlageId)) && arten.includes(c.art)).map(c => `<option value="${e(c.vorlageId)}">${e(c.vorlage)}</option>`).join('');
     const ap = (k.ansprechListe || []).map(x => x.name).filter(Boolean);
     return `<h2>GfB-Checkliste: ${e(p.kunde.name)}</h2>
       <p><span class="badge ${asd ? '' : 'ind'}">${asd ? 'ASD-Kunde ' + e(p.kunde.nr) : 'Individual-Kunde, nichts nach myASI'}</span> <span class="badge">${e(p.status)}</span></p>
       <details class="sec" open><summary>1. Rahmen</summary><div class="body">
-        ${asd ? `<label>Ziel in myASI</label>
-        <div class="seg" role="group">${[['neu', 'Neue GfB anlegen'], ['aktualisieren', 'Bestehende GfB aktualisieren']].map(([v, t]) => `<button type="button" data-act="gfbSeg" data-gfbset="modus" data-v="${v}" aria-pressed="${p.modus === v}">${t}</button>`).join('')}</div>
-        ${p.modus === 'aktualisieren' ? `<label>Welche GfB in myASI (Name oder Nummer)</label><input data-gfb="myasiGfb" value="${e(p.myasiGfb)}" placeholder="z. B. Büro / Kasse oder 198498">` : ''}` : ''}
-        <label>Betreuungsbereich</label><input data-gfb="bereich" value="${e(p.bereich)}" list="gfbBereiche">
+        ${asd ? `<div class="f"><span>Ziel in myASI</span>
+        <div class="seg" role="group">${[['neu', 'Neue GfB anlegen'], ['aktualisieren', 'Bestehende GfB aktualisieren']].map(([v, t]) => `<button type="button" data-act="gfbSeg" data-gfbset="modus" data-v="${v}" aria-pressed="${p.modus === v}">${t}</button>`).join('')}</div></div>
+        ${p.modus === 'aktualisieren' ? `<label class="f"><span>Welche GfB in myASI (Name oder Nummer)</span><input type="text" data-gfb="myasiGfb" value="${e(p.myasiGfb)}" placeholder="z. B. Büro / Kasse oder 198498"></label>` : ''}` : ''}
+        <label class="f"><span>Betreuungsbereich</span><input type="text" data-gfb="bereich" value="${e(p.bereich)}" list="gfbBereiche"></label>
         <datalist id="gfbBereiche">${String(k.bereiche || '').split(/[;,]/).map(x => x.trim()).filter(Boolean).map(x => `<option value="${e(x)}">`).join('')}</datalist>
-        <label>Betriebsteil</label><input data-gfb="kopf.betriebsteil" value="${e(p.kopf.betriebsteil)}">
-        <label>Beratung mit</label><input data-gfb="kopf.beratungMit" value="${e(p.kopf.beratungMit)}" list="gfbAP">
+        <label class="f"><span>Betriebsteil</span><input type="text" data-gfb="kopf.betriebsteil" value="${e(p.kopf.betriebsteil)}"></label>
+        <label class="f"><span>Beratung mit</span><input type="text" data-gfb="kopf.beratungMit" value="${e(p.kopf.beratungMit)}" list="gfbAP"></label>
         <datalist id="gfbAP">${ap.map(x => `<option value="${e(x)}">`).join('')}</datalist>
-        <label>Datum</label><input type="date" data-gfb="kopf.datum" value="${e(p.kopf.datum)}">
-        <label>Fachkraft für Arbeitssicherheit / Firma</label><input data-gfb="kopf.sifa" value="${e(p.kopf.sifa)}" placeholder="Name / Firma (wird gemerkt)">
+        <label class="f"><span>Datum</span><input type="date" data-gfb="kopf.datum" value="${e(p.kopf.datum)}"></label>
+        <label class="f"><span>Fachkraft für Arbeitssicherheit / Firma</span><input type="text" data-gfb="kopf.sifa" value="${e(p.kopf.sifa)}" placeholder="Name / Firma (wird gemerkt)"></label>
       </div></details>
       <details class="sec" open><summary>2. Vorlagen aus myASI (${p.vorlagen.length})</summary><div class="body">
-        ${p.vorlagen.map(v => `<div class="row"><span class="grow">${e(v.name)}</span><button class="btn del" data-act="gfbVorlageWeg" data-id="${v.id}">entfernen</button></div>`).join('') || '<p class="mut">Noch keine Vorlage gewählt.</p>'}
+        ${p.vorlagen.map(v => `<div class="row"><span class="grow">${e(v.name)}</span><button class="btn del" data-act="gfbVorlageWeg" data-id="${e(v.id)}">entfernen</button></div>`).join('') || '<p class="mut">Noch keine Vorlage gewählt.</p>'}
+        ${jetztDa.length ? `<div class="hint"><b>Angeforderte Vorlagen sind jetzt da.</b>${jetztDa.map(id => `<div class="row" style="margin-top:6px"><span class="grow">${e(nameVon(id))}</span><button class="btn pri" data-act="gfbVorlage" data-id="${e(ckVon(s, id).vorlageId)}" data-anf="${e(id)}">übernehmen</button></div>`).join('')}</div>` : ''}
         ${vs.length ? `<h3>Vorschlag</h3>${vs.map(x => `<div class="row"><span class="grow">${e(x.name || x.id)} <span class="mut">(${e(x.grund)})</span></span>
-          ${x.ck ? `<button class="btn" data-act="gfbVorlage" data-id="${x.id}">übernehmen</button>` : `<button class="btn" data-act="gfbAnfordern" data-id="${x.id}">bei Claude anfordern</button>`}</div>`).join('')}` : ''}
-        <h3>Weitere Vorlage</h3>
+          ${x.ck ? `<button class="btn" data-act="gfbVorlage" data-id="${e(x.id)}">übernehmen</button>` : `<button class="btn" data-act="gfbAnfordern" data-id="${e(x.id)}">fehlt, anfordern</button>`}</div>`).join('')}` : ''}
+        <h3>Weitere Vorlage (${s.liste.filter(c => !vorhanden.has(String(c.vorlageId))).length} verfügbar)</h3>
         <div class="row"><select id="gfbVorlageWahl" style="flex:1"><option value="">Checkliste wählen …</option>
-          ${s.checklisten.filter(c => !vorhanden.has(c.vorlageId)).map(c => `<option value="${c.vorlageId}">${e(c.vorlage)}</option>`).join('')}</select>
+          <optgroup label="GfB-Basis-Checklisten">${wahl(['GfB-Basis'])}</optgroup><optgroup label="GfB-Ergänzungen">${wahl(['GfB-Ergänzung'])}</optgroup></select>
           <button class="btn" data-act="gfbVorlageAdd">hinzufügen</button></div>
-        <div class="row" style="margin-top:8px"><select id="gfbAnfWahl" style="flex:1"><option value="">Andere myASI-Vorlage (Checkliste noch nicht im Gerät) …</option>
-          ${s.vorlagenAsd.filter(x => !ckVon(s, x.id) && !p.anfordern.includes(x.id)).map(x => `<option value="${x.id}">${e((x.gruppe ? x.gruppe.replace(/^Eigene ASD DL Standards \/ /, '') + ': ' : '') + x.name)}</option>`).join('')}</select>
+        ${s.fehlend.filter(x => !p.anfordern.some(a => gleich(a, x.id))).length ? `<details style="margin-top:10px"><summary class="mut">Vorlage fehlt in der Liste? (${s.fehlend.length} myASI-Vorlagen noch nicht in Drive)</summary>
+          <div class="row" style="margin-top:8px"><select id="gfbAnfWahl" style="flex:1"><option value="">myASI-Vorlage wählen …</option>
+          ${s.fehlend.filter(x => !p.anfordern.some(a => gleich(a, x.id))).map(x => `<option value="${x.id}">${e((x.gruppe ? x.gruppe.replace(/^Eigene ASD DL Standards \/ /, '') + ': ' : '') + x.name)}</option>`).join('')}</select>
           <button class="btn" data-act="gfbAnfAdd">anfordern</button></div>
-        ${p.anfordern.length ? `<p class="mut">Bei Claude angefordert (kommt mit dem Paket): ${p.anfordern.map(id => e((s.vorlagenAsd.find(x => x.id === id) || {}).name || id)).join(', ')}</p>` : ''}
+          <p class="mut">Anfordern legt sofort einen Auftrag an. Claude lädt die Word-Vorlage beim nächsten „Aufträge abarbeiten“ aus myASI nach Drive (_Vorlagen_myASI) und liest den Katalog neu ein. Danach erscheint sie hier unter „Angeforderte Vorlagen sind jetzt da“.</p></details>` : ''}
+        ${nochOffen.length ? `<p class="mut">Angefordert, noch nicht in Drive: ${nochOffen.map(id => e(nameVon(id))).join(', ')}. Weiter mit „Aufträge abarbeiten“ im Chat.</p>` : ''}
       </div></details>
       ${p.vorlagen.map((v, vi) => checkliste(v, vi, ckVon(s, v.id))).join('')}
       <details class="sec" open><summary>${p.vorlagen.length + 3}. Abschluss</summary><div class="body">
-        <label>Hinweis an Claude (optional)</label><textarea data-gfb="hinweis" rows="3" placeholder="z. B. Fotos der Begehung vom … berücksichtigen">${e(p.hinweis)}</textarea>
+        <label class="f"><span>Hinweis an Claude (optional)</span><textarea data-gfb="hinweis" rows="3" placeholder="z. B. Fotos der Begehung vom … berücksichtigen">${e(p.hinweis)}</textarea></label>
         <p><button class="btn pri" data-act="gfbDrive" ${p.vorlagen.length ? '' : 'disabled'}>Speichern und nach Drive (Word erzeugen)</button></p>
         ${p.drive.json ? `<p class="mut">Gespeichert in ${e(p.drive.pfad || '050_Gefährdungsbeurteilungen')}: ${Object.entries(p.drive.docx || {}).map(([vid, id]) => `<a href="https://drive.google.com/file/d/${e(id)}/view" target="_blank" rel="noopener">${e(kurz((p.vorlagen.find(v => String(v.id) === vid) || {}).name || vid))}.docx</a>`).join(', ')}${p.drive.am ? ' · ' + new Date(p.drive.am).toLocaleString('de-DE') : ''}</p>` : ''}
         <p><button class="btn ye" data-act="gfbPaket" ${p.drive.json ? '' : 'disabled'}>Freigabepaket an Claude</button></p>
@@ -176,7 +228,7 @@ const GfB = (() => {
     const zahl = Object.values(v.w).filter(Boolean).length;
     return `<details class="sec" ${v._zu ? '' : 'open'} data-gfbopen="${vi}"><summary>${vi + 3}. ${e(ck.vorlage)} <span class="mut">(${zahl} angekreuzt)</span></summary><div class="body">
       <p><button class="btn" data-act="gfbLetzte" data-vi="${vi}">Aus letzter Checkliste dieses Kunden übernehmen</button></p>
-      ${ck.fragen.map((q, qi) => frage(v, vi, q, qi)).join('')}
+      ${(() => { let abs = null; return ck.fragen.map((q, qi) => { let h = ''; if (q.abschnitt && q.abschnitt !== abs) { abs = q.abschnitt; h = `<div class="ckl-abs">${e(abs)}</div>`; } return h + frage(v, vi, q, qi); }).join(''); })()}
     </div></details>`;
   }
 
@@ -186,8 +238,9 @@ const GfB = (() => {
     const jn = q.antwort ? `<div class="seg" role="group">${[['ja', 'Ja'], ['nein', 'Nein']].map(([key, t]) => `<button type="button" data-act="gfbSeg" data-gfbjn="${vi}.${q.antwort[key]}.${q.antwort[key === 'ja' ? 'nein' : 'ja']}" aria-pressed="${!!v.w[q.antwort[key]]}">${t}</button>`).join('')}</div>` : '';
     const bw = q.bewertung ? `<div class="seg" role="group">${q.bewertung.map(b => `<button type="button" data-act="gfbSeg" data-gfbbw="${vi}.${b.cb}.${q.bewertung.map(x => x.cb).join('-')}" aria-pressed="${!!v.w[b.cb]}">${e(b.text)}</button>`).join('')}</div>` : '';
     const frei = !q.optionen.some(o => o.freitext) && /sonst/i.test(q.frage);
-    return `<div class="ck"><div class="q">${q.nr ? e(q.nr) + '. ' : ''}${e(q.frage)}</div>${opt}${jn}${bw}
-      <input type="text" class="mut" style="margin-top:6px" data-gfbn="${vi}.${qi}" value="${e(v.n[qi] || '')}" placeholder="${frei ? 'Angabe' : 'Bemerkung (erscheint im Word unter „Ergänzende Angaben“)'}"></div>`;
+    const feld = q.feld ? `<input type="text" style="margin-top:6px" data-gfbf="${vi}.${qi}" value="${e((v.f || {})[qi] || '')}" placeholder="Angabe">` : '';
+    return `<div class="ck"><div class="q">${q.nr ? e(q.nr) + (/[.)]$/.test(q.nr) ? ' ' : '. ') : ''}${e(q.frage)}</div>${opt}${jn}${bw}${feld}
+      ${q.feld ? '' : `<input type="text" class="mut" style="margin-top:6px" data-gfbn="${vi}.${qi}" value="${e(v.n[qi] || '')}" placeholder="${frei ? 'Angabe' : 'Bemerkung (erscheint im Word unter „Ergänzende Angaben“)'}">`}</div>`;
   }
 
   // ---------- Word befüllen ----------
@@ -288,13 +341,16 @@ const GfB = (() => {
   }
 
   async function inDrive() {
-    const p = cur, s = await schema();
+    const p = cur, s = await quellen();
     const k = await DB.get('kunden', p.kundeId);
     if (!k) throw new Error('Kunde nicht im Gerät.');
     const dir = await kundenOrdner(k);
     for (const v of p.vorlagen) {
       const ck = ckVon(s, v.id); if (!ck) continue;
-      const blob = await wordFuellen(ck, v, p);
+      const blob = ck._kat
+        ? await Ckl.wordFuellen(ck._kat, { w: v.w, t: v.t, f: v.f || {}, n: v.n, m: {}, fotos: {} },
+          { kunde: p.kunde.name, nr: p.kunde.nr, sifa: p.kopf.sifa, beratungMit: p.kopf.beratungMit, betriebsteil: p.kopf.betriebsteil || p.bereich, datum: p.kopf.datum ? api.datumDE(p.kopf.datum) : '' }, {})
+        : await wordFuellen(ck, v, p);
       const name = `Checkliste-GfB_${san(kurz(ck.vorlage))}_${p.kopf.datum}.docx`;
       const alt = p.drive.docx[v.id];
       p.drive.docx[v.id] = await Drive.upload(alt ? name : name, DOCX, blob, dir, alt || undefined);
@@ -314,19 +370,19 @@ const GfB = (() => {
     const p = cur, v = p.vorlagen[vi];
     const k = await DB.get('kunden', p.kundeId);
     // zuerst im Gerät, dann in Drive suchen
-    const lokal = Object.values(await alle()).filter(x => x.id !== p.id && x.kundeId === p.kundeId && x.vorlagen.some(y => y.id === v.id)).sort((a, b) => b.geaendert.localeCompare(a.geaendert))[0];
-    let quelle = lokal && lokal.vorlagen.find(y => y.id === v.id);
+    const lokal = Object.values(await alle()).filter(x => x.id !== p.id && x.kundeId === p.kundeId && x.vorlagen.some(y => gleich(y.id, v.id))).sort((a, b) => b.geaendert.localeCompare(a.geaendert))[0];
+    let quelle = lokal && lokal.vorlagen.find(y => gleich(y.id, v.id));
     if (!quelle && navigator.onLine && k && k.driveFolderId) {
       const dir = await Drive.findFolder('050_Gefährdungsbeurteilungen', k.driveFolderId);
       if (dir) {
         const fs = await Drive.list(`name contains 'GfB-Paket_' and '${dir}' in parents and trashed=false`, 'files(id,name,modifiedTime)', 'modifiedTime desc');
         for (const f of fs) {
-          try { const j = await Drive.readJson(f.id); if (j.id === p.id) continue; const y = (j.vorlagen || []).find(z => z.id === v.id); if (y) { quelle = y; break; } } catch (_) {}
+          try { const j = await Drive.readJson(f.id); if (j.id === p.id) continue; const y = (j.vorlagen || []).find(z => gleich(z.id, v.id)); if (y) { quelle = y; break; } } catch (_) {}
         }
       }
     }
     if (!quelle) throw new Error('Keine frühere Checkliste mit dieser Vorlage gefunden.');
-    v.w = { ...quelle.w }; v.t = { ...quelle.t }; v.n = { ...quelle.n };
+    v.w = { ...quelle.w }; v.t = { ...quelle.t }; v.n = { ...quelle.n }; v.f = { ...(quelle.f || {}) };
     await sichern(p);
   }
 
@@ -339,7 +395,7 @@ const GfB = (() => {
       format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'gfb-paket', erstellt: jetzt, status: 'offen',
       kunde: p.kunde, paket: { fileId: p.drive.json, ordner: p.drive.ordner, docx: p.drive.docx, id: p.id },
       modus: p.modus, myasiGfb: p.myasiGfb, bereich: p.bereich,
-      vorlagen: p.vorlagen.map(v => ({ id: v.id, name: v.name })), anfordern: p.anfordern,
+      vorlagen: p.vorlagen.map(v => ({ id: v.id, name: v.name, ...(v.driveId ? { driveId: v.driveId } : {}), ...(typeof v.id === 'string' ? { hinweis: 'myASI-Vorlagen-ID unbekannt (aus Checklisten-Katalog), Vorlage über den Namen zuordnen' } : {}) })), anfordern: p.anfordern,
       hinweis: p.hinweis,
       regeln: asd
         ? 'ASD-Kunde. GfB nach myASI-Schema aus Checkliste, Fotos, Begehungsbericht und Stammdaten erstellen, als Datei in 050 ablegen. Übertragung nach myASI (Checkliste hochladen, GfB anlegen oder aktualisieren, zurücklesen) erst nach EINEM ausdrücklichen Ja im Chat für dieses Paket. Leistung ist ein eigener Vorgang mit eigenem Ja. Nichts erfinden, Unklares NICHT VERIFIZIERT.'
@@ -351,6 +407,24 @@ const GfB = (() => {
     await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_gfb-paket_${san(p.kunde.nr || p.kunde.name)}_${p.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
     p.status = 'Paket angefordert';
     await sichern(p);
+  }
+
+  // Fehlende myASI-Vorlage sofort als Auftrag an Claude (nicht erst mit dem Paket)
+  async function vorlageAnfordern(id) {
+    if (!navigator.onLine) throw new Error('Braucht Netz: Der Auftrag wird in Drive abgelegt.');
+    const q = await quellen();
+    const x = q.vorlagenAsd.find(y => gleich(y.id, id)) || { id, name: String(id) };
+    const jetzt = new Date().toISOString();
+    const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'vorlage-anfordern', erstellt: jetzt, status: 'offen',
+      kunde: cur.kunde, paket: { id: cur.id }, vorlagen: [{ id: x.id, name: x.name, gruppe: x.gruppe || '' }],
+      regeln: 'Word-Vorlage (Basis-Checkliste GfB) aus myASI „Dokumente“ nach myASI/_Vorlagen_myASI/02_ASD_Basis-Checklisten-GfB laden (Download nur nach Bestätigung im Chat), danach Checklisten-Katalog neu einlesen lassen. Nichts nach myASI schreiben.',
+      ergebnis: null };
+    await Drive.signIn(true);
+    const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
+    const auf = await Drive.ensureFolder('auftraege', app);
+    await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_vorlage-anfordern_${san(x.name).slice(0, 60)}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
+    if (!cur.anfordern.some(a => gleich(a, id))) cur.anfordern.push(id);
+    await sichern(cur);
   }
 
   // ---------- Eingaben ----------
@@ -367,6 +441,8 @@ const GfB = (() => {
       const ft = document.querySelector(`[data-gfbt="${vi}.${cb}"]`); if (ft) ft.hidden = !el.checked;
     } else if (el.dataset.gfbt) {
       const [vi, cb] = el.dataset.gfbt.split('.').map(Number); cur.vorlagen[vi].t[cb] = el.value;
+    } else if (el.dataset.gfbf) {
+      const [vi, qi] = el.dataset.gfbf.split('.').map(Number); const v = cur.vorlagen[vi]; v.f = v.f || {}; v.f[qi] = el.value;
     } else if (el.dataset.gfbn) {
       const [vi, qi] = el.dataset.gfbn.split('.').map(Number); cur.vorlagen[vi].n[qi] = el.value;
     } else return;
@@ -392,24 +468,25 @@ const GfB = (() => {
         if (!confirm('Checkliste aus diesem Gerät löschen? Dateien in Drive bleiben.')) return true;
         const a = await alle(); delete a[t.dataset.id]; await DB.setting('gfbPakete', a); if (cur && cur.id === t.dataset.id) cur = null; api.render(); return true;
       }
-      case 'gfbSchemaNeu': return los(() => schema(true), 'Vorlagen neu geladen.');
+      case 'gfbSchemaNeu': return los(() => quellen(true), 'Vorlagen neu geladen.');
       case 'gfbVorlage': case 'gfbVorlageAdd': {
-        const id = +(t.dataset.act === 'gfbVorlage' ? t.dataset.id : (document.getElementById('gfbVorlageWahl') || {}).value);
+        const id = idAus(t.dataset.act === 'gfbVorlage' ? t.dataset.id : (document.getElementById('gfbVorlageWahl') || {}).value);
         if (!id) { api.toast('Bitte Vorlage wählen.'); return true; }
-        const ck = ckVon(await schema(), id);
-        if (!cur.vorlagen.some(v => v.id === id)) cur.vorlagen.push({ id, name: ck.vorlage, w: {}, t: {}, n: {} });
+        const ck = ckVon(await quellen(), id);
+        if (!ck) { api.toast('Vorlage nicht im Gerät. Bitte „Vorlagen neu laden“.', 6000); return true; }
+        if (!cur.vorlagen.some(v => gleich(v.id, id))) cur.vorlagen.push({ id, name: ck.vorlage, driveId: ck.driveId, w: {}, t: {}, n: {}, f: {} });
+        if (t.dataset.anf) cur.anfordern = cur.anfordern.filter(a => !gleich(a, t.dataset.anf));
         await sichern(cur); api.render(); return true;
       }
       case 'gfbVorlageWeg': {
         if (!confirm('Vorlage mit allen Angaben aus dieser Checkliste entfernen?')) return true;
-        cur.vorlagen = cur.vorlagen.filter(v => v.id !== +t.dataset.id); delete cur.drive.docx[t.dataset.id];
+        cur.vorlagen = cur.vorlagen.filter(v => !gleich(v.id, t.dataset.id)); delete cur.drive.docx[t.dataset.id];
         await sichern(cur); api.render(); return true;
       }
       case 'gfbAnfordern': case 'gfbAnfAdd': {
-        const id = +(t.dataset.act === 'gfbAnfordern' ? t.dataset.id : (document.getElementById('gfbAnfWahl') || {}).value);
+        const id = idAus(t.dataset.act === 'gfbAnfordern' ? t.dataset.id : (document.getElementById('gfbAnfWahl') || {}).value);
         if (!id) { api.toast('Bitte Vorlage wählen.'); return true; }
-        if (!cur.anfordern.includes(id)) cur.anfordern.push(id);
-        await sichern(cur); api.render(); return true;
+        return los(() => vorlageAnfordern(id), 'Vorlage angefordert. Im Chat „Aufträge abarbeiten“ schreiben, danach ist sie hier wählbar.');
       }
       case 'gfbLetzte': return los(() => letzteUebernehmen(+t.dataset.vi), 'Angaben übernommen. Bitte prüfen.');
       case 'gfbDrive': if (!Vorgang.bestaetigen('GfB-Checkliste')) return true; t.disabled = true; return los(inDrive, 'In Drive gespeichert, Word-Dateien erzeugt.');
@@ -420,7 +497,7 @@ const GfB = (() => {
 
   function init(a) {
     api = a;
-    document.addEventListener('change', ev => { const el = ev.target; if (el.closest && el.closest('[data-gfb],[data-gfbw],[data-gfbt],[data-gfbn]')) eingabe(el); });
+    document.addEventListener('change', ev => { const el = ev.target; if (el.closest && el.closest('[data-gfb],[data-gfbw],[data-gfbt],[data-gfbn],[data-gfbf]')) eingabe(el); });
     document.addEventListener('toggle', ev => { const d = ev.target; if (cur && d.dataset && d.dataset.gfbopen !== undefined) { const v = cur.vorlagen[+d.dataset.gfbopen]; if (v) v._zu = !d.open; } }, true);
   }
 
@@ -431,5 +508,5 @@ const GfB = (() => {
         <span class="mut">${p.vorlagen.map(v => e(kurz(v.name))).join(', ') || 'keine Vorlage'}</span></span>
         <span class="badge ${p.status === 'Paket angefordert' ? 'ok' : ''}">${e(p.status)}</span></a>`).join('') };
   }
-  return { views, aktion, init, schema, alle, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; } } };
+  return { views, aktion, init, schema, quellen, alle, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; }, norm, ausKatalog } };
 })();
