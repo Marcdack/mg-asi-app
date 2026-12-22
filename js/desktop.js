@@ -50,7 +50,7 @@ const Desktop = (() => {
         if (j.format !== 'mg-asi-begehung/1') continue;
         liste.push({ id: f.id, name: f.name, geaendert: f.modifiedTime, kunde: j.kunde, datum: j.datum, beginn: j.beginn, ende: j.ende,
           anlass: j.anlass, fotos: (j.fotos || []).length, sdb: (j.sdb || []).length });
-      } catch (err) { console.warn('Begehung nicht lesbar', f.name, err); }
+      } catch (err) { console.warn('Begehung nicht lesbar', f.name, err); if (v) liste.push(v); }   // letzter bekannter Stand
     }
     liste.sort((a, b) => (b.datum + b.beginn).localeCompare(a.datum + a.beginn));
     const out = { geladen: new Date().toISOString(), liste };
@@ -64,8 +64,17 @@ const Desktop = (() => {
     const o = await ordner();
     const files = await Drive.list(`'${o.auf}' in parents and trashed=false`, 'files(id,name,modifiedTime)');
     const liste = [];
+    // Unveränderte Dateien nicht erneut lesen. Nicht lesbare zählen als Fehler, ein früher gelesener Stand bleibt gültig.
+    const alt = (await DB.setting('auftragCache')) || {}, cache = {};
+    let fehler = 0;
+    const lesen = async f => {
+      const c = alt[f.id];
+      if (c && c.g === f.modifiedTime) return (cache[f.id] = c).j;
+      try { return (cache[f.id] = { g: f.modifiedTime, j: await Drive.readJson(f.id) }).j; }
+      catch (err) { console.warn('Nicht lesbar', f.name, err); fehler++; if (c) return (cache[f.id] = c).j; throw err; }
+    };
     for (const f of files) {
-      try { const j = await Drive.readJson(f.id); liste.push({ ...j, fileId: f.id, geaendert: f.modifiedTime }); } catch (_) {}
+      try { const j = await lesen(f); liste.push({ ...j, fileId: f.id, geaendert: f.modifiedTime }); } catch (_) {}
     }
     // Ergebnisse legt Claude als eigene Dateien an (die Drive-Verknüpfung kann App-Dateien nicht ändern):
     // myASI/_app/ergebnisse/<auftrag-id>.json  {auftragId, status, ergebnis:{text, link, titel}, bearbeitet}
@@ -76,7 +85,7 @@ const Desktop = (() => {
       ef.sort((a, b) => a.modifiedTime.localeCompare(b.modifiedTime));
       for (const f of ef) {
         try {
-          const r = await Drive.readJson(f.id);
+          const r = await lesen(f);
           const id = r.auftragId || f.name.replace(/\.json$/, '');
           const a = liste.find(x => x.id === id);
           if (a) Object.assign(a, { status: r.status || a.status, ergebnis: r.ergebnis || a.ergebnis, bearbeitet: r.bearbeitet || f.modifiedTime });
@@ -84,7 +93,8 @@ const Desktop = (() => {
       }
     }
     liste.sort((a, b) => b.erstellt.localeCompare(a.erstellt));
-    const out = { geladen: new Date().toISOString(), liste };
+    const out = { geladen: new Date().toISOString(), liste, fehler };
+    await DB.setting('auftragCache', cache);
     await DB.setting('driveAuftraege', out);
     return out;
   }
@@ -187,21 +197,15 @@ const Desktop = (() => {
   const views = {
     async desk() {
       const { e } = api;
-      const b = await DB.setting('driveBegehungen');
-      const a = await DB.setting('driveAuftraege');
-      const offen = a ? a.liste.filter(x => x.status !== 'erledigt').length : '?';
       return `
         <h2>Zentrale</h2>
+        ${await Info.block()}
         <div class="tiles dtiles">
           ${MODS.map(m => m.plan
             ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
             : `<a class="dtile" style="--c:${m.c}" href="${m.href}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="go">öffnen</span></a>`).join('')}
         </div>
-        <div class="kpis">
-          <a class="kpi" href="#dbeg"><b>${b ? b.liste.length : '?'}</b><span>Begehungen in Drive</span></a>
-          <a class="kpi" href="#auftraege"><b>${offen}</b><span>offene Aufträge an Claude</span></a>
-        </div>
-        <div class="hint">Aufträge arbeitet Claude im Chat ab. Dort schreiben: „Aufträge abarbeiten“.</div>`;
+        <div class="hint" style="margin-top:14px">Aufträge arbeitet Claude im Chat ab. Dort schreiben: „Aufträge abarbeiten“.</div>`;
     },
 
     async dbeg(id) {
@@ -390,5 +394,6 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
+  const auftragName = typ => (AUFTRAGSTYPEN[typ] || WEITERE_TYPEN[typ] || {}).name || '';
+  return { views, aktion, init, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
 })();
