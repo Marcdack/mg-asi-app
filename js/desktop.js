@@ -96,7 +96,46 @@ const Desktop = (() => {
     const f = await Drive.findFile('ansicht.json', app);
     const j = f ? await Drive.readJson(f.id) : { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } };
     j.fileId = f ? f.id : null; j.app = app;
+    // Hier entfernte oder zurückgeholte Einträge, die noch nicht in Drive stehen (offline oder ohne Anmeldung)
+    const neu = (await DB.setting('ausNeu')) || [];
+    if (neu.length) {
+      for (const x of neu) ausSetzen(j, x);
+      const { fileId, app: _, ...daten } = j;
+      j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
+      const erledigt = new Set(neu.map(x => x.nr));
+      await DB.setting('ausNeu', ((await DB.setting('ausNeu')) || []).filter(x => !erledigt.has(x.nr)));
+    }
     await DB.setting('ansicht', j); return j;
+  }
+  function ausSetzen(j, { art, id, an }) {
+    const set = new Set(j.ausgeblendet[art] || []);
+    an ? set.add(id) : set.delete(id);
+    j.ausgeblendet[art] = [...set];
+  }
+  // Einträge aus einer Liste entfernen oder zurückholen, auch offline: sofort im Gerät, in Drive gleich oder beim nächsten Abgleich.
+  // Arten: begehungen (Datei-ID), ba (BA-ID), auftraege (Auftrags-ID), nachweise (Nachweis-ID)
+  async function entfernen(art, id, an = true) {
+    const x = { nr: DB.id('x'), art, id, an };
+    const j = (await DB.setting('ansicht')) || { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } };
+    ausSetzen(j, x);
+    await DB.setting('ansicht', j);
+    await DB.setting('ausNeu', [...((await DB.setting('ausNeu')) || []), x]);
+    if (navigator.onLine && Drive.angemeldet) { try { await ansichtLaden(); return true; } catch (err) { console.warn('Ansicht', err); } }
+    return false;
+  }
+  async function entfernt(art) { const a = await DB.setting('ansicht'); return new Set((a && a.ausgeblendet[art]) || []); }
+  // Hinweiszeile unter einer Liste: wie viele Einträge entfernt sind, mit Umschalter
+  const entferntHtml = (art, n, zeige) => n ? ` · ${n} entfernt <button type="button" class="btn" data-act="zeigeAus" data-art="${art}">${zeige ? 'entfernte verbergen' : 'entfernte anzeigen'}</button>` : '';
+  const entfKnopf = (art, id, weg, titel) => weg
+    ? `<button type="button" class="btn" data-act="entf" data-art="${art}" data-id="${api.e(id)}" data-an="0">Zurückholen</button>`
+    : Vorgang.wegKnopf('entf', id, 'Entfernen', `data-art="${art}" data-an="1" data-titel="${api.e(titel)}"`);
+  const zeigeWeg = async art => !!(await DB.setting('zeigeAus_' + art));
+
+  // Auftrag zu einem Vorgang aus dem geladenen Auftragsstand (BA: feld 'ba', GfB: feld 'paket'). Den Status setzt Claude über
+  // die Ergebnisdatei, der Vorgang selbst kennt nur „angefordert“. auftragId kennzeichnet die letzte Anforderung.
+  async function auftragZu(typ, feld, id, auftragId) {
+    const c = await DB.setting('driveAuftraege'), l = ((c && c.liste) || []).filter(x => x.typ === typ && x[feld] && x[feld].id === id);
+    return (auftragId ? l.find(x => x.id === auftragId) : l.sort((a, b) => b.erstellt.localeCompare(a.erstellt))[0]) || null;
   }
   async function ausblenden(id, an, art = 'begehungen') {
     const j = await ansichtLaden();
@@ -169,36 +208,39 @@ const Desktop = (() => {
       if (id) return detail(id);
       const { e, datumDE, uhr } = api;
       const c = await DB.setting('driveBegehungen');
-      const ans = await DB.setting('ansicht');
-      const aus = new Set(ans ? ans.ausgeblendet.begehungen || [] : []);
-      const zeige = !!(await DB.setting('zeigeAusgeblendet'));
+      const aus = await entfernt('begehungen'), zeige = await zeigeWeg('begehungen');
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [];
       const nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       return `
         <h2>Begehungen</h2>
         ${api.startInhalt ? await api.startInhalt() : ''}
         <div class="row" style="margin-top:18px"><h3 class="grow">Begehungen aus Drive</h3><button class="btn" data-act="dbegLaden">Neu laden</button></div>
-        ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${nAus ? ` · ${nAus} ausgeblendet <button class="btn" data-act="zeigeAus">${zeige ? 'ausgeblendete verbergen' : 'ausgeblendete anzeigen'}</button>` : ''}</p>` : '<div class="hint">Noch nicht geladen. „Neu laden“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
+        ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${entferntHtml('begehungen', nAus, zeige)}</p>` : '<div class="hint">Noch nicht geladen. „Neu laden“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
         ${c ? `<table class="tab"><thead><tr><th>Datum</th><th>Kunde</th><th>Anlass</th><th>Zeit</th><th>Fotos</th><th>SDB</th><th></th></tr></thead><tbody>
           ${liste.map(x => `<tr data-href="#dbeg/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
             <td>${datumDE(x.datum)}</td>
             <td>${e(x.kunde.name)} <span class="badge ${x.kunde.typ === 'ind' ? 'ind' : ''}">${x.kunde.typ === 'ind' ? 'Individual' : e(x.kunde.nr || 'ASD')}</span></td>
             <td>${e(x.anlass || '')}</td><td>${uhr(x.beginn)}–${uhr(x.ende) || '?'}</td><td>${x.fotos}</td><td>${x.sdb}</td>
-            <td><button class="btn" data-act="begAus" data-id="${e(x.id)}" data-an="${aus.has(x.id) ? '0' : '1'}">${aus.has(x.id) ? 'Einblenden' : 'Ausblenden'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">keine</td></tr>'}
+            <td>${entfKnopf('begehungen', x.id, aus.has(x.id), `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">keine</td></tr>'}
         </tbody></table>
-        <p class="mut">Ausblenden ändert nur diese Liste. Dateien in Drive und Stammdaten bleiben unverändert, die Einstellung gilt auf allen Geräten.</p>` : ''}`;
+        <p class="mut">Entfernen ändert nur diese Liste, auf allen Geräten. Dateien in Drive und Stammdaten bleiben unverändert.</p>` : ''}`;
     },
     async auftraege() {
       const { e, datumDE } = api;
       const c = await DB.setting('driveAuftraege');
+      const aus = await entfernt('auftraege'), zeige = await zeigeWeg('auftraege');
+      const name = x => (AUFTRAGSTYPEN[x.typ] || WEITERE_TYPEN[x.typ] || {}).name || x.typ;
+      const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       return `
         <div class="row"><h2 class="grow">Aufträge an Claude</h2><button class="btn" data-act="aufLaden">Neu laden</button></div>
         <div class="hint">Claude bearbeitet die Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst, und trägt hier Status und Ergebnis ein.</div>
-        ${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th></tr></thead><tbody>
-          ${c.liste.map(x => `<tr><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e((AUFTRAGSTYPEN[x.typ] || WEITERE_TYPEN[x.typ] || {}).name || x.typ)}${x.typ === 'ba-erstellen' && x.vorlage ? ` <span class="mut">${e(x.vorlage.farbe + ' ' + x.vorlage.name)}</span>` : ''}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
+        ${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th><th></th></tr></thead><tbody>
+          ${liste.map(x => `<tr class="${aus.has(x.id) ? 'ausgebl' : ''}"><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e(name(x))}${x.typ === 'ba-erstellen' && x.vorlage ? ` <span class="mut">${e(x.vorlage.farbe + ' ' + x.vorlage.name)}</span>` : ''}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
             <td>${e(x.kunde.name)}</td><td><span class="badge ${x.status === 'erledigt' ? 'ok' : x.status === 'klaerung' ? 'warn' : ''}">${e(STATUS_TXT[x.status] || x.status)}</span></td>
-            <td>${x.ergebnis && x.ergebnis.link && /^https:\/\//.test(x.ergebnis.link) ? `<a href="${e(x.ergebnis.link)}" target="_blank" rel="noopener">${e(x.ergebnis.titel || 'öffnen')}</a>` : e((x.ergebnis && x.ergebnis.text) || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">keine</td></tr>'}
-        </tbody></table>` : '<p class="mut">Noch nicht geladen.</p>'}`;
+            <td>${x.ergebnis && x.ergebnis.link && /^https:\/\//.test(x.ergebnis.link) ? `<a href="${e(x.ergebnis.link)}" target="_blank" rel="noopener">${e(x.ergebnis.titel || 'öffnen')}</a>` : e((x.ergebnis && x.ergebnis.text) || '')}</td>
+            <td>${entfKnopf('auftraege', x.id, aus.has(x.id), `Auftrag „${name(x)}“ (${x.kunde.name})`)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
+        </tbody></table>
+        <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${entferntHtml('auftraege', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen.</p>'}`;
     }
   };
 
@@ -294,9 +336,19 @@ const Desktop = (() => {
   async function aktion(t) {
     switch (t.dataset.act) {
       case 'dbegLaden': api.toast('Lade Begehungen aus Drive …'); await begehungenLaden(true); await auftraegeLaden(true); await ansichtLaden(); return api.render();
-      case 'begAus': t.disabled = true; await ausblenden(t.dataset.id, t.dataset.an === '1'); api.toast(t.dataset.an === '1' ? 'Ausgeblendet. Über „ausgeblendete anzeigen“ wieder sichtbar.' : 'Wieder eingeblendet.'); return api.render();
-      case 'zeigeAus': await DB.setting('zeigeAusgeblendet', !(await DB.setting('zeigeAusgeblendet'))); return api.render();
-      case 'aufLaden': await auftraegeLaden(true); return api.render();
+      case 'entf': {
+        const { art, id, titel } = t.dataset, an = t.dataset.an === '1';
+        if (an) {
+          const c = art === 'auftraege' && await DB.setting('driveAuftraege'), a = c && c.liste.find(x => x.id === id);
+          if (!Vorgang.entfernenOk({ was: titel, imDrive: true, ueberall: true,
+            zusatz: a && a.status !== 'erledigt' ? 'Achtung: Der Auftrag ist noch nicht erledigt. Entfernen zieht ihn nicht zurück, bei „Aufträge abarbeiten“ wird er trotzdem bearbeitet.' : '' })) return true;
+        }
+        const drive = await entfernen(art, id, an);
+        api.toast((an ? 'Aus der App entfernt.' : 'Wieder in der Liste.') + (drive ? '' : ' Für die anderen Geräte bitte noch abgleichen.'), 5000);
+        await api.render(); return true;
+      }
+      case 'zeigeAus': await DB.setting('zeigeAus_' + t.dataset.art, !(await zeigeWeg(t.dataset.art))); await api.render(); return true;
+      case 'aufLaden': await auftraegeLaden(true); await ansichtLaden(); return api.render();
       case 'auftrag': t.disabled = true; await auftragAnlegen(t.dataset.typ, t.dataset.id); return api.render();
       case 'ckBearb': ckEdit = t.dataset.id; return api.render();
       case 'ckAbbr': ckEdit = null; return api.render();
@@ -338,5 +390,5 @@ const Desktop = (() => {
     });
   }
 
-  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse };
+  return { views, aktion, init, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
 })();

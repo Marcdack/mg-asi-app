@@ -181,7 +181,7 @@ const Bn = (() => {
           ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="bnPdf" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}</div>` : ''}
         <p>
           <button type="button" class="btn" data-act="bnWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Word-Vorschau herunterladen</button>
-          ${n.status !== 'synchronisiert' ? `<button type="button" class="btn del" data-act="bnLoeschen" data-id="${e(n.id)}" style="margin-left:8px">Löschen (nur Gerät)</button>` : ''}
+          ${Vorgang.wegKnopf('bnLoeschen', n.id, 'Aus der App entfernen', 'style="margin-left:8px"')}
         </p>
         <p class="mut">Die App versendet nichts. Weitergabe an Kunde und BG Verkehr erst nach deiner Kontrolle der Datei in Drive.</p>`;
     }
@@ -209,12 +209,15 @@ const Bn = (() => {
     if (!k || k.typ !== 'asd') return '';
     const v = await vorhanden(k);
     const f = await fehlt(k);
+    // Entfernte Nachweise fehlen nur in dieser Liste; für „Erstbesuch: fehlt“ zählen sie weiter
+    const aus = await Desktop.entfernt('nachweise');
+    v.lokal = v.lokal.filter(x => x.status !== 'synchronisiert' || !aus.has(x.id)); v.drive = v.drive.filter(x => !aus.has(x.id));
     const n = v.lokal.length + v.drive.length;
     return `<details class="card" id="kBn" ${f ? 'open' : ''}><summary class="btn"><b>Betreuungsnachweise (${n})</b>${f ? ' <span class="badge warn">Erstbesuch: fehlt</span>' : ''}</summary>
       ${f ? `<div class="hint">Für diesen Kunden liegt noch kein Betreuungsnachweis vor. Beim Erstbesuch ist er Pflicht.
         <br><button type="button" class="btn" data-act="bnAlt" data-id="${e(k.id)}" style="margin-top:6px">Erstbesuch war schon vor der App</button></div>` : ''}
-      <div class="list card">${[...v.lokal.sort((a, b) => b.datum.localeCompare(a.datum)).map(x => `<a href="#bn/${e(x.id)}"><span class="grow">${api.datumDE(x.datum)} ${e(x.beginn || '')}${x.erstbesuch ? ' · Erstbesuch' : ''}</span><span class="badge ${x.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[x.status]}</span></a>`),
-        ...v.drive.map(x => `<a href="https://drive.google.com/file/d/${e(x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${api.datumDE(x.datum)} ${e(x.beginn || '')}${x.erstbesuch ? ' · Erstbesuch' : ''}</span><span class="badge ok">in Drive ↗</span></a>`)].join('') || '<span class="mut">keine</span>'}</div>
+      <div class="list card">${[...v.lokal.sort((a, b) => b.datum.localeCompare(a.datum)).map(x => `<div class="lrow"><a href="#bn/${e(x.id)}"><span class="grow">${api.datumDE(x.datum)} ${e(x.beginn || '')}${x.erstbesuch ? ' · Erstbesuch' : ''}</span><span class="badge ${x.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[x.status]}</span></a>${Vorgang.wegKnopf('bnLoeschen', x.id)}</div>`),
+        ...v.drive.map(x => `<div class="lrow"><a href="https://drive.google.com/file/d/${e(x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${api.datumDE(x.datum)} ${e(x.beginn || '')}${x.erstbesuch ? ' · Erstbesuch' : ''}</span><span class="badge ok">in Drive ↗</span></a>${Vorgang.wegKnopf('bnLoeschen', x.id)}</div>`)].join('') || '<span class="mut">keine</span>'}</div>
       <p><a class="btn pri" href="#bn/neu~${e(k.id)}">Neuer Betreuungsnachweis</a></p>
     </details>`;
   }
@@ -472,6 +475,7 @@ const Bn = (() => {
       n.ablage = { pfad: `myASI/${CONFIG.asdFolder}/${k.driveFolderName || k.nr + '_' + san(k.name)}/${ORDNER}/${n.datum}/${dateiname(n)}`, ordnerId: dir };
       n.status = 'synchronisiert'; n.syncAm = new Date().toISOString();
       await DB.put('nachweise', n); anzahl++;
+      if ((await Desktop.entfernt('nachweise')).has(n.id)) await Desktop.entfernen('nachweise', n.id, false);   // neu übertragen: wieder zeigen
       neuEintraege.push({ id: n.id, kunde: k.id, nr: k.nr, name: k.name, datum: n.datum, beginn: n.beginn, erstbesuch: !!n.erstbesuch, datei: dateiname(n), driveId: n.driveId, pdfId: n.pdfId || null, unterschriebenAm: n.sigAm || null, uebertragen: n.syncAm });
     }
     // Gemeinsame Übersicht lesen, eigene Einträge und „Erstbesuch vor der App“ ergänzen, zurückschreiben
@@ -593,10 +597,16 @@ const Bn = (() => {
         return true;
       }
       case 'bnLoeschen': {
-        const n = await DB.get('nachweise', t.dataset.id);
-        if (!confirm('Diesen Betreuungsnachweis aus dem Gerät löschen?' + (n.sig ? ' Die Unterschrift des Kunden geht verloren.' : ''))) return true;
-        await DB.del('nachweise', n.id);
-        location.hash = 'kunde/' + n.kundeId; return true;
+        const id = t.dataset.id, n = await DB.get('nachweise', id), x = (await liste()).eintraege.find(y => y.id === id);
+        if (!n && !x) { await api.render(); return true; }
+        const imDrive = !!(x || n.driveId), offen = n && n.status !== 'synchronisiert';
+        if (!Vorgang.entfernenOk({ was: `Betreuungsnachweis vom ${api.datumDE((n || x).datum)}`, imDrive, ueberall: true,
+          zusatz: offen && n.sig ? 'Achtung: Die Unterschrift des Kunden geht verloren.' : offen && imDrive ? 'Noch nicht übertragene Änderungen gehen verloren.' : '' })) return true;
+        const drive = imDrive ? await Desktop.entfernen('nachweise', id) : true;
+        if (n) await DB.del('nachweise', id);
+        api.toast('Aus der App entfernt.' + (drive ? '' : ' Für die anderen Geräte bitte noch abgleichen.'), 5000);
+        if (n && api.aktuell().name === 'bn') location.hash = 'kunde/' + n.kundeId; else await api.render();
+        return true;
       }
       case 'bnAlt': {
         if (!confirm('Erstbesuch für diesen Kunden als „vor der App erledigt“ markieren? Der Hinweis entfällt dann auf allen Geräten (nach dem Abgleich).')) return true;
