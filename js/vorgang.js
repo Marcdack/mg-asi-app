@@ -25,12 +25,13 @@ const Vorgang = (() => {
   async function abschliessen({ was, setzen, sync, render, toast, okSchonGefragt, angekommen }) {
     if (!okSchonGefragt && !okFrage(was)) return false;
     if (setzen && (await setzen()) === false) return false;
+    if (typeof Busy !== 'undefined') Busy.aus();
     if (!navigator.onLine) {
       await meldung('Gespeichert, noch nicht hochgeladen', `${was} ist im Gerät gespeichert. Es gibt gerade kein Netz. Der Upload nach Drive erfolgt beim nächsten Abgleich („Alles abgleichen“).`);
       render(); return true;
     }
-    const wahl = await dialog('Gespeichert', `${was} ist im Gerät gespeichert. Jetzt abgleichen und nach Drive hochladen?${Drive.angemeldet ? '' : ' Falls nötig, fragt Google nach der Anmeldung.'}`,
-      [['jetzt', 'Jetzt hochladen', 'pri'], ['spaeter', 'Später']]);
+    const wahl = await dialog('Gespeichert', `${was} ist im Gerät gespeichert. Jetzt nur diesen Vorgang nach Drive hochladen?${Drive.angemeldet ? '' : ' Falls nötig, fragt Google nach der Anmeldung.'}`,
+      [['jetzt', 'Speichern & abgleichen', 'pri'], ['spaeter', 'Nur speichern']]);
     if (wahl !== 'jetzt') {
       await meldung('Noch nicht hochgeladen', `${was} ist im Gerät gespeichert und wird beim nächsten Abgleich („Alles abgleichen“) nach Drive übertragen.`);
       render(); return true;
@@ -43,7 +44,7 @@ const Vorgang = (() => {
     }
     let ok = !r.fehler;
     if (ok && angekommen) { try { ok = await angekommen(); } catch (_) { ok = false; } }
-    if (ok) await meldung('Upload abgeschlossen', `${was} ist in Drive. ${r.n || 0} Datei(en) übertragen.`);
+    if (ok) await meldung('Upload abgeschlossen', `${was} ist in Drive angekommen. Übertragen wurde nur dieser Vorgang.`);
     else await meldung('Upload fehlgeschlagen', `${was} ist im Gerät gespeichert, aber nicht in Drive angekommen.${r.fehler ? ' Grund: ' + r.fehler : ''} Bitte mit Netz „Alles abgleichen“ tippen; unter Einstellungen hilft „Diagnose Abgleich“.`);
     return true;
   }

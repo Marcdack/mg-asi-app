@@ -423,8 +423,8 @@
   Ckl.init({ e, toast, datumDE, render: () => render() });
   GfBM.init({ e, toast, datumDE, render: () => render() });
   IndImport.init({ e, toast, render: () => render(), sync: () => sync(), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
-  Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: () => sync(), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
-  Pr.init({ e, toast, datumDE, render: () => render(), sync: () => sync(), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
+  Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  Pr.init({ e, toast, datumDE, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -606,7 +606,8 @@
           }
           if (b.beginn && new Date(ende) <= new Date(b.beginn)) { toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return; }
           if (await Bn.fehlt(await DB.get('kunden', b.kundeId)) && !confirm('Erstbesuch: Für diesen Kunden liegt noch kein unterschriebener Betreuungsnachweis vor (Pflicht).\n\nTrotzdem abschließen?\n\nAbbrechen: zurück, Nachweis über „Betreuungsnachweis ausfüllen“.')) return;
-          await Vorgang.abschliessen({ was: 'Begehung', sync, render, toast,
+          const bid = aktuell.arg;
+          await Vorgang.abschliessen({ was: 'Begehung', sync: () => sync(false, { art: 'besuch', id: bid }), render, toast,
             angekommen: async () => ((await DB.get('besuche', aktuell.arg)) || {}).status === 'synchronisiert',
             setzen: () => besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
           return render();
@@ -858,12 +859,80 @@
     return id;
   }
 
+  // Einen abgeschlossenen Besuch nach Drive übertragen (Fotos, SDB, Checklisten, Word, JSON); liefert Anzahl Dateien
+  async function besuchHochladen(b, ids, bNr, bAnz) {
+    let n = 0;
+    Busy.text(`Abgleich: Besuch ${bNr} von ${bAnz} übertragen …`);
+    const k = await DB.get('kunden', b.kundeId);
+    const kid = await kundenOrdner(k, ids, true);
+    const begDir = await Drive.ensureFolder(b.datum, await Drive.ensureFolder('040_Begehungen', kid));
+    const dateien = await DB.byIndex('dateien', 'besuch', b.id);
+    const fotos = dateien.filter(d => d.art === 'foto' && d.auswahl);
+    if (fotos.length) {
+      const bildDir = await Drive.ensureFolder(`${b.datum}_Begehung`, await Drive.ensureFolder('150_Bilder', kid));
+      fotos.forEach(f => { f.driveParent = f.driveParent || bildDir; });
+      let fNr = 0;
+      for (const f of fotos) {
+        fNr++;
+        if (f.driveId) continue;
+        Busy.text(`Abgleich: Besuch ${bNr} von ${bAnz}, Foto ${fNr} von ${fotos.length} …`);
+        f.dateiname = `${b.datum}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
+        f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir); f.driveParent = bildDir;
+        await DB.put('dateien', f); n++;
+      }
+    }
+    const sdbs = dateien.filter(d => d.art === 'sdb');
+    if (sdbs.length) {
+      const gDir = await Drive.ensureFolder('100_Gefahrstoffe', kid);
+      for (const s of sdbs) {
+        if (s.driveId) continue;
+        const ext = s.mime === 'application/pdf' ? 'pdf' : 'jpg';
+        s.driveName = `SDB_${sauber(s.produkt || 'unbenannt')}_${b.datum}.${ext}`;
+        s.driveId = await Drive.upload(s.driveName, s.mime, s.blob, gDir);
+        await DB.put('dateien', s); n++;
+      }
+    }
+    // Checklisten aus myASI: Original-Word befüllen (040 bzw. 050)
+    const fotoNamen = Object.fromEntries(fotos.filter(f => f.dateiname).map(f => [f.id, f.dateiname]));
+    const checklisten = await Ckl.abgleich(b, k, kid, begDir, fotoNamen);
+    // Begehungsdatei (JSON) für Desktop und Claude
+    const daten = {
+      format: 'mg-asi-begehung/1', app: CONFIG.appVersion, checklisteVersion: CHECKLISTE.version,
+      kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
+      datum: b.datum, beginn: b.beginn, ende: b.ende, anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
+      bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
+      fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId })),
+      sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
+      checklisten,
+      status: 'erfasst', uebertragen: new Date().toISOString()
+    };
+    // Checkliste zusätzlich als Word-Datei neben der Begehungsdatei
+    const hhmm = uhr(b.beginn).replace(':', '') || 'ohneZeit';
+    b.docxId = await Drive.upload(`Checkliste_${b.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(daten), begDir, b.docxId || undefined);
+    const wurzel = k.typ === 'ind' ? `myASI/${CONFIG.indFolder}` : `myASI/${CONFIG.asdFolder}`;
+    const kOrdner = k.driveFolderName || (k.typ === 'ind' ? sauber(k.name) : `${k.nr}_${sauber(k.name)}`);
+    daten.ablage = {
+      begehung: { pfad: `${wurzel}/${kOrdner}/040_Begehungen/${b.datum}`, ordnerId: begDir },
+      fotos: fotos.length ? { pfad: `${wurzel}/${kOrdner}/150_Bilder/${b.datum}_Begehung`, ordnerId: fotos[0].driveParent || null } : null,
+      sdb: sdbs.length ? { pfad: `${wurzel}/${kOrdner}/100_Gefahrstoffe` } : null,
+      checklisteDocx: b.docxId, kundenordnerId: kid
+    };
+    b.ablage = daten.ablage;
+    const name = `Begehung_${b.datum}_${hhmm}.json`;
+    b.jsonId = await Drive.upload(name, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), begDir, b.jsonId || undefined);
+    b.status = 'synchronisiert'; b.syncAm = new Date().toISOString(); b.ckGeaendert = false;
+    await DB.put('besuche', b); n++;
+    return n;
+  }
+
   // still: ohne Meldung und Neuaufbau, Ergebnis {n, fehler} wertet allesAbgleichen aus
-  async function sync(still = false) {
+  // nur: { art: 'besuch' | 'nachweis' | 'pruefung', id } überträgt ausschließlich diesen Vorgang (Marco 22.12.:
+  // „Speichern & abgleichen“ lädt nur die Daten des gerade abgeschlossenen Vorgangs hoch, nicht den ganzen Bestand)
+  async function sync(still = false, nur = null) {
     if (syncLaeuft) return;
     if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
     let fehler = null;
-    syncLaeuft = true; updSync('Abgleich …'); const ausS = Busy.an('Abgleich mit Drive …');
+    syncLaeuft = true; updSync('Abgleich …'); const ausS = Busy.an(nur ? 'Hochladen nach Drive: Anmeldung prüfen …' : 'Abgleich mit Drive …');
     let n = 0, nOrdner = 0;
     try {
       await Drive.signIn(true); Drive.cacheLeeren();
@@ -871,6 +940,15 @@
       if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
       const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
       if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
+      if (nur) {
+        const appDirN = await Drive.findFolder(CONFIG.appDataFolder, root) || await Drive.ensureFolder(CONFIG.appDataFolder, root);
+        const ko = k => kundenOrdner(k, ids, true);
+        if (nur.art === 'besuch') { const b = await DB.get('besuche', nur.id); if (b) n += await besuchHochladen(b, ids, 1, 1); }
+        else if (nur.art === 'nachweis') n += await Bn.abgleich(ko, appDirN, nur.id);
+        else if (nur.art === 'pruefung') n += await Pr.abgleich(ko, appDirN, nur.id);
+        await DB.setting('letzterFehler', null);
+        return { n, fehler: null };
+      }
 
       // Endgültig gelöschte Kunden (alle Geräte): nicht importieren, lokal entfernen
       const gelSync = geloeschtSet(await Desktop.ansichtLaden());
@@ -977,68 +1055,7 @@
       // 2. Abgeschlossene Besuche übertragen
       const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen' || (b.status === 'synchronisiert' && b.ckGeaendert));
       let bNr = 0;
-      for (const b of besuche) {
-        Busy.text(`Abgleich: Besuch ${++bNr} von ${besuche.length} übertragen …`);
-        const k = await DB.get('kunden', b.kundeId);
-        const kid = await kundenOrdner(k, ids, true);
-        const begDir = await Drive.ensureFolder(b.datum, await Drive.ensureFolder('040_Begehungen', kid));
-        const dateien = await DB.byIndex('dateien', 'besuch', b.id);
-        const fotos = dateien.filter(d => d.art === 'foto' && d.auswahl);
-        if (fotos.length) {
-          const bildDir = await Drive.ensureFolder(`${b.datum}_Begehung`, await Drive.ensureFolder('150_Bilder', kid));
-          fotos.forEach(f => { f.driveParent = f.driveParent || bildDir; });
-          let fNr = 0;
-          for (const f of fotos) {
-            fNr++;
-            if (f.driveId) continue;
-            Busy.text(`Abgleich: Besuch ${bNr} von ${besuche.length}, Foto ${fNr} von ${fotos.length} …`);
-            f.dateiname = `${b.datum}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
-            f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir); f.driveParent = bildDir;
-            await DB.put('dateien', f); n++;
-          }
-        }
-        const sdbs = dateien.filter(d => d.art === 'sdb');
-        if (sdbs.length) {
-          const gDir = await Drive.ensureFolder('100_Gefahrstoffe', kid);
-          for (const s of sdbs) {
-            if (s.driveId) continue;
-            const ext = s.mime === 'application/pdf' ? 'pdf' : 'jpg';
-            s.driveName = `SDB_${sauber(s.produkt || 'unbenannt')}_${b.datum}.${ext}`;
-            s.driveId = await Drive.upload(s.driveName, s.mime, s.blob, gDir);
-            await DB.put('dateien', s); n++;
-          }
-        }
-        // Checklisten aus myASI: Original-Word befüllen (040 bzw. 050)
-        const fotoNamen = Object.fromEntries(fotos.filter(f => f.dateiname).map(f => [f.id, f.dateiname]));
-        const checklisten = await Ckl.abgleich(b, k, kid, begDir, fotoNamen);
-        // Begehungsdatei (JSON) für Desktop und Claude
-        const daten = {
-          format: 'mg-asi-begehung/1', app: CONFIG.appVersion, checklisteVersion: CHECKLISTE.version,
-          kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
-          datum: b.datum, beginn: b.beginn, ende: b.ende, anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
-          bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
-          fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId })),
-          sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
-          checklisten,
-          status: 'erfasst', uebertragen: new Date().toISOString()
-        };
-        // Checkliste zusätzlich als Word-Datei neben der Begehungsdatei
-        const hhmm = uhr(b.beginn).replace(':', '') || 'ohneZeit';
-        b.docxId = await Drive.upload(`Checkliste_${b.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(daten), begDir, b.docxId || undefined);
-        const wurzel = k.typ === 'ind' ? `myASI/${CONFIG.indFolder}` : `myASI/${CONFIG.asdFolder}`;
-        const kOrdner = k.driveFolderName || (k.typ === 'ind' ? sauber(k.name) : `${k.nr}_${sauber(k.name)}`);
-        daten.ablage = {
-          begehung: { pfad: `${wurzel}/${kOrdner}/040_Begehungen/${b.datum}`, ordnerId: begDir },
-          fotos: fotos.length ? { pfad: `${wurzel}/${kOrdner}/150_Bilder/${b.datum}_Begehung`, ordnerId: fotos[0].driveParent || null } : null,
-          sdb: sdbs.length ? { pfad: `${wurzel}/${kOrdner}/100_Gefahrstoffe` } : null,
-          checklisteDocx: b.docxId, kundenordnerId: kid
-        };
-        b.ablage = daten.ablage;
-        const name = `Begehung_${b.datum}_${hhmm}.json`;
-        b.jsonId = await Drive.upload(name, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), begDir, b.jsonId || undefined);
-        b.status = 'synchronisiert'; b.syncAm = new Date().toISOString(); b.ckGeaendert = false;
-        await DB.put('besuche', b); n++;
-      }
+      for (const b of besuche) n += await besuchHochladen(b, ids, ++bNr, besuche.length);
       // 2a. Betreuungsnachweise (Word in 020_Betreuungsnachweise) und gemeinsame Übersicht in _app
       n += await Bn.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
       // 2b. Regal- und Leiterprüfungen (200_Regal und Leiterprüfungen) mit Protokoll und Auftrag an Claude
