@@ -444,10 +444,10 @@ const Bn = (() => {
   const dateiname = n => `Betreuungsnachweis_${n.datum}_${(n.beginn || '0000').replace(':', '')}.docx`;
 
   // ---------- Abgleich (aus app.js sync) ----------
-  async function abgleich(kundenOrdner, appDir) {
+  async function abgleich(kundenOrdner, appDir, nurId) {
     let anzahl = 0;
     try { Busy.text('Abgleich: Vorlage Betreuungsnachweis prüfen …'); await vorlageLaden(true); } catch (err) { console.warn('Vorlage Betreuungsnachweis', err); }
-    const offen = (await DB.all('nachweise')).filter(n => n.status === 'unterschrieben');
+    const offen = (await DB.all('nachweise')).filter(n => n.status === 'unterschrieben' && (!nurId || n.id === nurId));
     const v = await DB.setting('bnVorlage');
     const neuEintraege = [];
     let i = 0;
@@ -538,7 +538,8 @@ const Bn = (() => {
         if (!Vorgang.okFrage('Betreuungsnachweis')) return true;
         const png = await unterschreiben(n, k);
         if (!png) return true;
-        await Vorgang.abschliessen({ was: 'Betreuungsnachweis', okSchonGefragt: true, sync: api.sync, render: api.render, toast: api.toast,
+        await Vorgang.abschliessen({ was: 'Betreuungsnachweis', okSchonGefragt: true, sync: () => api.sync({ art: 'nachweis', id: n.id }), render: api.render, toast: api.toast,
+          angekommen: async () => ((await DB.get('nachweise', n.id)) || {}).status === 'synchronisiert',
           setzen: () => aendern(n.id, x => { x.sig = png; x.sigAm = new Date().toISOString(); x.status = 'unterschrieben'; }) });
         return true;
       }

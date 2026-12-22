@@ -598,7 +598,8 @@ const Pr = (() => {
             `Unterschrift (Auftraggeber)${p.kundeName ? ': ' + e(p.kundeName) : ''}`);
           if (!png && !confirm('Ohne Unterschrift des Auftraggebers abschließen?\n\nAbbrechen: Prüfung bleibt offen, Unterschrift später.')) return true;
         }
-        await Vorgang.abschliessen({ was: TEIL[p.teil], okSchonGefragt: true, sync: api.sync, render: api.render, toast: api.toast,
+        await Vorgang.abschliessen({ was: TEIL[p.teil], okSchonGefragt: true, sync: () => api.sync({ art: 'pruefung', id }), render: api.render, toast: api.toast,
+          angekommen: async () => ((await DB.get('pruefungen', id)) || {}).status === 'synchronisiert',
           setzen: () => aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
         return true;
       }
@@ -824,9 +825,9 @@ const Pr = (() => {
   const dateiname = (p, ext) => `${p.teil === 'regal' ? 'Regalpruefung' : 'Leiterpruefung'}_${p.datum}_${hhmm(p.beginn).replace(':', '') || '0000'}${ext === 'json' ? '' : '_ENTWURF'}.${ext}`;
 
   // ---------- Abgleich (aus app.js sync) ----------
-  async function abgleich(kundenOrdner, appDir) {
+  async function abgleich(kundenOrdner, appDir, nurId) {
     let anzahl = 0;
-    const offen = (await DB.all('pruefungen')).filter(p => p.status === 'abgeschlossen');
+    const offen = (await DB.all('pruefungen')).filter(p => p.status === 'abgeschlossen' && (!nurId || p.id === nurId));
     let i = 0;
     for (const p of offen) {
       i++;

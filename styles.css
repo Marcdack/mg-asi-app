@@ -188,3 +188,9 @@ details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-styl
 .prthumbs .fthumbw img{width:64px;height:64px;object-fit:cover;border-radius:6px}
 .prcodes{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
 .prcodes .chk{font-size:14px}
+
+/* Dialog Speichern/Hochladen (v0.6.26) */
+.vg{position:fixed;inset:0;z-index:1100;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}
+.vg-box{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:460px;width:100%}
+.vg-box h3{margin:0 0 8px}
+.vg-kn{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
