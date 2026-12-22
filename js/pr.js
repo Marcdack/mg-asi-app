@@ -382,8 +382,11 @@ const Pr = (() => {
         <div class="card"><h3>Bemerkungen des Prüfers</h3><textarea data-prf="bemerkung" rows="4" ${dis}>${e(p.bemerkung || '')}</textarea></div>
         <div class="card"><h3>Abschluss</h3>
           ${p.status === 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}"></label>
-            <p><button type="button" class="btn ye" data-act="prAbschluss">Speichern und abschließen</button></p>
-            <p class="mut">Ablauf: Rückfrage, ob alles in Ordnung ist, dann Unterschrift des Auftraggebers (oder bewusst ohne), dann die Bestätigung zum Hochladen. Erst danach ist die Erfassung gesperrt und der Abgleich überträgt Fotos, Erfassungsdatei und Prüfprotokoll (Word und PDF, ENTWURF) nach ${e(ORDNER)}. Bis dahin kannst du jederzeit weitere Angaben und Fotos aus der Galerie ergänzen.</p>` : ''}
+            ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">
+              <p><button type="button" class="btn" data-act="prUnterschrift">Unterschrift neu einholen</button> <button type="button" class="btn" data-act="prSigWeg">Unterschrift verwerfen</button></p>`
+              : `<p><button type="button" class="btn ye" data-act="prUnterschrift">1. Unterschrift des Auftraggebers einholen</button></p>`}
+            <p><button type="button" class="btn ${p.sig ? 'ye' : ''}" data-act="prAbschluss">${p.sig ? '2. ' : ''}Speichern &amp; abgleichen</button></p>
+            <p class="mut">Ablauf: zuerst die Unterschrift des Auftraggebers einholen, danach „Speichern &amp; abgleichen“. Es folgt die Rückfrage, ob alles in Ordnung ist, und die Bestätigung zum Hochladen. Hochgeladen wird nur diese Prüfung (Fotos, Erfassungsdatei, Prüfprotokoll Word und PDF als ENTWURF nach ${e(ORDNER)}). Ändert sich nach der Unterschrift noch etwas, die Unterschrift bitte neu einholen.</p>` : ''}
           ${p.status !== 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}" ${p.status === 'synchronisiert' && p.sig ? 'disabled' : ''}></label>
             ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">`
               : `<p><button type="button" class="btn" data-act="prUnterschrift">Nachträglich vom Auftraggeber unterschreiben lassen</button></p>`}
@@ -589,15 +592,10 @@ const Pr = (() => {
         if (p.beginn && new Date(ende) <= new Date(p.beginn)) { api.toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return true; }
         if (warn.length && !confirm('Hinweise:\n- ' + warn.join('\n- ') + '\n\nTrotzdem abschließen?')) return true;
         Busy.aus();
+        // Unterschrift ist ein eigener Schritt davor (Marco 22.12.); hier nur noch prüfen, ob sie vorliegt
+        if (!p.sig && !confirm('Es liegt keine Unterschrift des Auftraggebers vor. Ohne Unterschrift speichern?\n\nAbbrechen: zuerst „Unterschrift des Auftraggebers einholen“.')) return true;
+        const png = p.sig || null;
         if (!Vorgang.okFrage(TEIL[p.teil])) return true;
-        // Erst die Unterschrift des Auftraggebers, dann abschließen: so startet kein Abgleich mit unvollständigem Protokoll
-        let png = p.sig || null;
-        if (!png) {
-          const k = await DB.get('kunden', p.kundeId) || {};
-          png = await Bn.pad(`<b>${e(TEIL[p.teil])}</b> · ${e(k.name || '')} · ${api.datumDE(p.datum)}<br><span>Kenntnisnahme des Prüfergebnisses durch den Auftraggeber</span>`,
-            `Unterschrift (Auftraggeber)${p.kundeName ? ': ' + e(p.kundeName) : ''}`);
-          if (!png && !confirm('Ohne Unterschrift des Auftraggebers abschließen?\n\nAbbrechen: Prüfung bleibt offen, Unterschrift später.')) return true;
-        }
         await Vorgang.abschliessen({ was: TEIL[p.teil], okSchonGefragt: true, sync: () => api.sync({ art: 'pruefung', id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('pruefungen', id)) || {}).status === 'synchronisiert',
           setzen: () => aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
@@ -610,10 +608,17 @@ const Pr = (() => {
         const png = await Bn.pad(`<b>${e(TEIL[p.teil])}</b> · ${e(k.name || '')} · ${api.datumDE(p.datum)}<br><span>Kenntnisnahme des Prüfergebnisses durch den Auftraggeber</span>`,
           `Unterschrift (Auftraggeber)${p.kundeName ? ': ' + e(p.kundeName) : ''}`);
         if (!png) return true;
+        const nachher = p.status !== 'erfassung';
         await aendern(id, x => { x.sig = png; x.sigAm = new Date().toISOString(); if (x.status === 'synchronisiert') x.status = 'abgeschlossen'; });
+        if (!nachher) { api.toast('Unterschrift übernommen. Jetzt „Speichern & abgleichen“.', 5000); api.render(); return true; }
         api.toast('Unterschrift gespeichert. Das Protokoll wird beim nächsten Abgleich neu erzeugt.', 5000);
-        if (navigator.onLine && Drive.angemeldet) api.sync(); else api.render();
+        if (navigator.onLine) await api.sync({ art: 'pruefung', id }); else api.render();
         return true;
+      }
+      case 'prSigWeg': {
+        if (!confirm('Unterschrift des Auftraggebers verwerfen?')) return true;
+        await aendern(id, x => { x.sig = null; x.sigAm = null; });
+        api.render(); return true;
       }
       case 'prOeffnen': {
         const p = await DB.get('pruefungen', id);
