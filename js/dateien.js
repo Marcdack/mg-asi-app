@@ -14,6 +14,9 @@ const Dateien = (() => {
     return new File([b], name, { type: mime || b.type });
   }
 
+  // Hinweis, wenn der Browser das Teilen erst nach einem weiteren Antippen erlaubt (auch für Kundendokumente)
+  const bereitHtml = () => bereit ? `<div class="hint">„${api.e(bereit.file.name)}“ ist geladen. <button class="btn pri" data-act="dateiTeilenJetzt">Jetzt teilen</button></div>` : '';
+
   const views = {
     async dateien(arg) {
       const e = api.e;
@@ -37,7 +40,7 @@ const Dateien = (() => {
         <p class="mut">Ablage: ${pfad.map(p => p.id === ordner ? `<b>${e(p.name)}</b>` : `<a href="${link(p.id)}">${e(p.name)}</a>`).join(' / ')}</p>
         <p><button class="btn" data-act="ordnerNeu" data-busy="Ordner wird in Drive angelegt" data-id="${e(ordner)}">+ Ordner anlegen</button>
           <a class="btn" href="https://drive.google.com/drive/folders/${e(ordner)}" target="_blank" rel="noopener" style="margin-left:8px">In Google Drive öffnen ↗</a></p>
-        ${bereit ? `<div class="hint">„${e(bereit.file.name)}“ ist geladen. <button class="btn pri" data-act="dateiTeilenJetzt">Jetzt teilen</button></div>` : ''}
+        ${bereitHtml()}
         <div class="list card">
           ${ordner !== k.driveFolderId ? `<a href="${link(namen.get(ordner).parent)}"><span class="grow">↑ übergeordneter Ordner</span></a>` : ''}
           ${inhalt.map(f => f.mimeType === FOLDER
@@ -89,5 +92,5 @@ const Dateien = (() => {
     }
     return false;
   }
-  return { views, aktion, init: a => { api = a; } };
+  return { views, aktion, bereitHtml, init: a => { api = a; } };
 })();
