@@ -225,7 +225,7 @@ const Kd = (() => {
       return dokument(arg);
     }
   };
-  const wegKnopf = id => `<button type="button" class="btn del" data-act="kdLoeschen" data-id="${e(id)}" aria-label="Dokument aus der App entfernen">Entfernen</button>`;
+  const wegKnopf = id => Vorgang.wegKnopf('kdLoeschen', id);
   const zeile = (n, titel) => `<div class="lrow"><a href="#kd/${e(n.id)}"><span class="grow">${titel}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${wegKnopf(n.id)}</div>`;
   const zeileDrive = (x, titel) => `<div class="lrow"><a href="https://drive.google.com/file/d/${e(x.pdfId || x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${titel}</span><span class="badge ok">in Drive ↗</span></a>${wegKnopf(x.id)}</div>`;
   // Auswahl der hinterlegten Dokumente, nach Gruppen; ohne Kunde nur zur Ansicht
@@ -478,18 +478,13 @@ const Kd = (() => {
         const id = t.dataset.id, n = await DB.get('dokumente', id), x = (await eintraegeSichtbar()).find(y => y.id === id);
         if (!n && !x) { api.render(); return true; }
         const k = n && await DB.get('kunden', n.kundeId), imDrive = !!(x || n.driveId || n.pdfId);
-        const frage = `„${(n || x).name}“ (${k ? k.name : x ? x.kundeName : '?'}, ${api.datumDE((n || x).datum)}) aus der App entfernen?\n\n` +
-          (imDrive ? 'Die bereits übertragenen Dateien bleiben in Drive im Kundenordner.' : 'Das Dokument wurde noch nicht nach Drive übertragen und ist danach endgültig weg.') +
-          (imDrive && n && n.status !== 'synchronisiert' ? ' Noch nicht übertragene Änderungen gehen verloren.' : '');
-        Busy.aus();
-        if (!confirm(frage)) return true;
+        if (!Vorgang.entfernenOk({ was: `„${(n || x).name}“ (${k ? k.name : x ? x.kundeName : '?'}, ${api.datumDE((n || x).datum)})`, imDrive, ueberall: true,
+          zusatz: imDrive && n && n.status !== 'synchronisiert' ? 'Noch nicht übertragene Änderungen gehen verloren.' : '' })) return true;
         if (imDrive) { const weg = (await DB.setting('kdWeg')) || {}; weg[id] = new Date().toISOString(); await DB.setting('kdWeg', weg); }
         if (n) await DB.del('dokumente', id);
-        api.toast(imDrive ? 'Aus der App entfernt. Auf anderen Geräten nach „Alles abgleichen“.' : 'Aus der App entfernt.', 5000);
+        api.toast(imDrive ? 'Aus der App entfernt. Für die anderen Geräte bitte noch abgleichen.' : 'Aus der App entfernt.', 5000);
         if (n && location.hash === '#kd/' + id) { location.hash = 'kunde/' + n.kundeId; return true; }
-        const offen = !!document.querySelector('#kKd[open]');   // Abschnitt beim Kunden bleibt aufgeklappt
         await api.render();
-        if (offen && document.getElementById('kKd')) document.getElementById('kKd').open = true;
         return true;
       }
     }

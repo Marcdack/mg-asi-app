@@ -147,9 +147,20 @@ const GfB = (() => {
     }
   };
 
+  // Status der Liste: Nach „Paket angefordert“ zählt der Auftrag an Claude
+  async function zeile(p, mitKunde) {
+    const a = p.status === 'Paket angefordert' ? await Desktop.auftragZu('gfb-paket', 'paket', p.id, p.auftragId) : null;
+    const st = a && { 'in-arbeit': 'Paket in Arbeit', erledigt: 'Paket erledigt', klaerung: 'Klärung nötig' }[a.status] || p.status;
+    const kl = a && a.status === 'erledigt' ? 'ok' : a && a.status === 'klaerung' ? 'warn' : '';
+    const vorl = p.vorlagen.map(v => e(kurz(v.name))).join(', ') || 'keine Vorlage', datum = api.datumDE(p.kopf.datum);
+    return `<div class="lrow"><a href="#gfb/${e(p.id)}"><span class="grow">${mitKunde ? e(p.kunde.name) : datum + (p.bereich ? ' · ' + e(p.bereich) : '')}<br>
+        <span class="mut">${mitKunde ? datum + ' · ' : ''}${vorl}</span></span>
+        <span class="badge ${kl}">${e(st)}</span></a>${Vorgang.wegKnopf('gfbLoeschen', p.id)}</div>`;
+  }
   async function uebersicht() {
     const ps = Object.values(await alle()).sort((a, b) => b.geaendert.localeCompare(a.geaendert));
     const kunden = (await DB.all('kunden')).filter(k => !k.hauptId || true).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const zeilen = []; for (const p of ps) zeilen.push(await zeile(p, true));
     let s = null; try { s = await quellen(); } catch (err) { s = null; }
     return `<h2>Gefährdungsbeurteilung</h2>
       <div class="card"><h3>Neue Checkliste</h3>
@@ -159,11 +170,8 @@ const GfB = (() => {
           <button class="btn pri" data-act="gfbNeu">Anlegen</button></div></div>
       <p><a class="btn" href="#gfbm">GfB aus myASI ansehen</a></p>
       <h3>Checklisten im Gerät</h3>
-      <div class="list card">${ps.map(p => `<div class="lrow"><a href="#gfb/${e(p.id)}"><span class="grow">${e(p.kunde.name)}<br>
-        <span class="mut">${api.datumDE(p.kopf.datum)} · ${p.vorlagen.map(v => e(kurz(v.name))).join(', ') || 'keine Vorlage'}</span></span>
-        <span class="badge ${p.status === 'Paket angefordert' ? 'ok' : ''}">${e(p.status)}</span></a>
-        <button type="button" class="btn del" data-act="gfbLoeschen" data-id="${e(p.id)}">Löschen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
-      <p class="mut">Löschen entfernt die Checkliste nur aus diesem Gerät. In Drive gespeicherte Dateien bleiben.</p>
+      <div class="list card">${zeilen.join('') || '<span class="mut">keine</span>'}</div>
+      <p class="mut">Entfernen nimmt die Checkliste nur aus diesem Gerät. In Drive gespeicherte Dateien bleiben.</p>
       <p class="mut">Vorlagen: ${s ? `${s.liste.length} GfB-Checklisten direkt wählbar${s.kat ? `, Katalog vom ${new Date(s.kat.erstellt).toLocaleDateString('de-DE')}` : ''}` : 'noch nicht geladen'}.
         <button class="btn" data-act="gfbSchemaNeu">Vorlagen neu laden</button></p>`;
   }
@@ -390,9 +398,9 @@ const GfB = (() => {
     const p = cur;
     if (!p.drive.json) throw new Error('Erst in Drive speichern.');
     const asd = p.kunde.typ === 'asd';
-    const jetzt = new Date().toISOString();
+    const jetzt = new Date().toISOString(), auftragId = DB.id('a');
     const auftrag = {
-      format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'gfb-paket', erstellt: jetzt, status: 'offen',
+      format: 'mg-asi-auftrag/1', id: auftragId, typ: 'gfb-paket', erstellt: jetzt, status: 'offen',
       kunde: p.kunde, paket: { fileId: p.drive.json, ordner: p.drive.ordner, docx: p.drive.docx, id: p.id },
       modus: p.modus, myasiGfb: p.myasiGfb, bereich: p.bereich,
       vorlagen: p.vorlagen.map(v => ({ id: v.id, name: v.name, ...(v.driveId ? { driveId: v.driveId } : {}), ...(typeof v.id === 'string' ? { hinweis: 'myASI-Vorlagen-ID unbekannt (aus Checklisten-Katalog), Vorlage über den Namen zuordnen' } : {}) })), anfordern: p.anfordern,
@@ -405,8 +413,9 @@ const GfB = (() => {
     const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
     const auf = await Drive.ensureFolder('auftraege', app);
     await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_gfb-paket_${san(p.kunde.nr || p.kunde.name)}_${p.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
-    p.status = 'Paket angefordert';
+    p.status = 'Paket angefordert'; p.auftragId = auftragId;
     await sichern(p);
+    await Desktop.auftraegeLaden(true);
   }
 
   // Fehlende myASI-Vorlage sofort als Auftrag an Claude (nicht erst mit dem Paket)
@@ -465,8 +474,10 @@ const GfB = (() => {
     switch (t.dataset.act) {
       case 'gfbNeu': { const id = (document.getElementById('gfbKunde') || {}).value; if (!id) { api.toast('Bitte Kunde wählen.'); return true; } location.hash = 'gfb/neu~' + id; return true; }
       case 'gfbLoeschen': {
-        if (!confirm('Checkliste aus diesem Gerät löschen? Dateien in Drive bleiben.')) return true;
-        const a = await alle(); delete a[t.dataset.id]; await DB.setting('gfbPakete', a); if (cur && cur.id === t.dataset.id) cur = null; api.render(); return true;
+        const a = await alle(), p = a[t.dataset.id]; if (!p) { await api.render(); return true; }
+        if (!Vorgang.entfernenOk({ was: `GfB-Checkliste ${p.kunde.name} vom ${api.datumDE(p.kopf.datum)}`, imDrive: !!p.drive.json,
+          zusatz: p.drive.json ? 'Änderungen seit dem letzten Speichern in Drive gehen verloren.' : '' })) return true;
+        delete a[t.dataset.id]; await DB.setting('gfbPakete', a); if (cur && cur.id === t.dataset.id) cur = null; api.toast('Aus der App entfernt.'); await api.render(); return true;
       }
       case 'gfbSchemaNeu': return los(() => quellen(true), 'Vorlagen neu geladen.');
       case 'gfbVorlage': case 'gfbVorlageAdd': {
@@ -504,9 +515,8 @@ const GfB = (() => {
   // für die Kundendaten: Checklisten dieses Kunden im Gerät
   async function kundenListe(k) {
     const ps = Object.values(await alle()).filter(p => p.kundeId === k.id).sort((a, b) => b.geaendert.localeCompare(a.geaendert));
-    return { anzahl: ps.length, html: ps.map(p => `<a href="#gfb/${e(p.id)}"><span class="grow">${api.datumDE(p.kopf.datum)}${p.bereich ? ' · ' + e(p.bereich) : ''}<br>
-        <span class="mut">${p.vorlagen.map(v => e(kurz(v.name))).join(', ') || 'keine Vorlage'}</span></span>
-        <span class="badge ${p.status === 'Paket angefordert' ? 'ok' : ''}">${e(p.status)}</span></a>`).join('') };
+    const html = []; for (const p of ps) html.push(await zeile(p, false));
+    return { anzahl: ps.length, html: html.join('') };
   }
   return { views, aktion, init, schema, quellen, alle, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; }, norm, ausKatalog } };
 })();
