@@ -363,7 +363,7 @@ const Kd = (() => {
         } catch (err) { console.warn('PDF', err); n.pdfFehler = err.message || String(err); }
       }
       const kk = await DB.get('kunden', k.id) || k;   // Ordnername kann beim Anlegen ergänzt worden sein
-      n.ablage = { pfad: `${kk.driveFolderName || kk.name}/${ordner}/${dateiname(n)}`, ordnerId: dir };
+      n.ablage = { pfad: `${await Dateien.kundenPfad(kk)}/${ordner}/${dateiname(n)}`, ordnerId: dir };
       n.status = 'synchronisiert'; n.syncAm = new Date().toISOString();
       await DB.put('dokumente', n);
       eintraege.push({ id: n.id, kunde: api.kSchl(kk), kundeName: kk.name, name: n.name, gruppe: n.gruppe, datum: n.f.Stand || n.datum, datei: dateiname(n), driveId: n.driveId || null, pdfId: n.pdfId || null, uebertragen: n.syncAm });

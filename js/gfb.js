@@ -364,7 +364,7 @@ const GfB = (() => {
       p.drive.docx[v.id] = await Drive.upload(alt ? name : name, DOCX, blob, dir, alt || undefined);
     }
     p.drive.ordner = dir;
-    p.drive.pfad = `myASI/${k.typ === 'ind' ? CONFIG.indFolder : CONFIG.asdFolder}/${k.driveFolderName || k.name}/050_Gefährdungsbeurteilungen`;
+    p.drive.pfad = `${await Dateien.kundenPfad(k)}/050_Gefährdungsbeurteilungen`;
     p.drive.am = new Date().toISOString();
     if (p.status === 'Entwurf') p.status = 'in Drive';
     const out = { ...p }; delete out._neu;

@@ -97,7 +97,7 @@ table.kv td:first-child{color:var(--mut);width:45%}
 .pkrow select{width:auto;max-width:280px}
 .neg{color:#e5484d;font-weight:600}
 .lrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
-.lrow a{flex:1;border-bottom:0!important}
+.lrow a{flex:1}.lrow a:not(.btn){border-bottom:0!important}
 .btn.del{color:#e5484d;border-color:#e5484d55;background:none}
 tr.ausgebl td{opacity:.5}
 .lrow.ausgebl a{opacity:.5}
@@ -106,6 +106,13 @@ tr.ausgebl td{opacity:.5}
 .top .back{background:transparent;border:1px solid #fff6;color:#fff;font-size:22px;line-height:1;padding:6px 12px;border-radius:8px;cursor:pointer}
 .top .back[hidden]{display:none}
 .lrow.standort{padding-left:28px;border-left:3px solid #0d5c6355}
+/* Kundenliste: Hauptstandort klappt seine Standorte auf */
+.list .lrow.kind>a:not(.btn),.list .lrow .klapp{flex:1;border-bottom:0;min-width:0}
+.list .lrow .klapp{cursor:pointer;font:inherit}
+.list .lrow.kind>a.btn{flex:0 0 auto;width:auto;padding:8px 14px}
+.klapp .pfeil{flex:0 0 auto;width:10px;height:10px;margin:0 8px 0 4px;border-right:3px solid var(--pe);border-bottom:3px solid var(--pe);transform:rotate(-45deg);transition:transform .15s}
+.klapp[aria-expanded=true] .pfeil{transform:rotate(45deg)}
+@media(max-width:700px){.lrow.kind{flex-wrap:wrap;justify-content:flex-end;padding-bottom:8px}.list .lrow.kind>a:not(.btn),.list .lrow .klapp{flex:1 0 100%}}
 
 /* GfB-Checkliste */
 .chk{display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:400}
