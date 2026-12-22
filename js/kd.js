@@ -144,6 +144,13 @@ const Kd = (() => {
   const leerNeu = () => ({ allgemein: { asd: {}, ind: {} }, kunden: {} });
   const mische = (a = {}, b = {}) => { const o = { ...a }; for (const [f, x] of Object.entries(b)) if (!o[f] || o[f].am <= x.am) o[f] = x; return o; };
   const liste = async () => (await DB.setting('kdListe')) || leer();
+  // Aus der App entfernte Dokumente (Marco 22.12.2026): Die Dateien in Drive bleiben. In der Übersicht steht dann entfernt = Zeitpunkt,
+  // damit der Eintrag auf keinem Gerät zurückkommt. kdWeg {id: Zeitpunkt} = hier entfernt, noch nicht übertragen (geht auch offline).
+  const istWeg = (x, am) => !!am && am >= (x.uebertragen || '');   // danach neu übertragene Fassungen gelten wieder
+  async function eintraegeSichtbar() {
+    const weg = (await DB.setting('kdWeg')) || {};
+    return (await liste()).eintraege.filter(x => !istWeg(x, x.entfernt) && !istWeg(x, weg[x.id]));
+  }
   const offeneAngaben = async () => (await DB.setting('kdNeu')) || leerNeu();
   async function angaben(k) {
     const l = await liste(), neu = await offeneAngaben();
@@ -199,7 +206,7 @@ const Kd = (() => {
     const r = NUR_EINES.find(x => x.muster.test(n.name.normalize('NFC')));
     if (!r || !k) return null;
     const lokal = await DB.byIndex('dokumente', 'kunde', k.id), ids = new Set(lokal.map(x => x.id)), key = api.kSchl(k);
-    const andere = [...lokal, ...(await liste()).eintraege.filter(x => x.kunde === key && !ids.has(x.id))]
+    const andere = [...lokal, ...(await eintraegeSichtbar()).filter(x => x.kunde === key && !ids.has(x.id))]
       .filter(x => x.id !== n.id && x.name !== n.name && r.muster.test(x.name.normalize('NFC')));
     if (!andere.length) return null;
     return `Für diesen Kunden ist bereits ${r.text} angelegt: ${[...new Set(andere.map(x => `„${x.name}“ vom ${api.datumDE(x.datum)}`))].join(', ')}. Die Aushänge geben nicht ganz dasselbe vor, je Gebäude sollte nur einer hängen.`;
@@ -218,14 +225,15 @@ const Kd = (() => {
       return dokument(arg);
     }
   };
-  const zeile = (n, titel) => `<a href="#kd/${e(n.id)}"><span class="grow">${titel}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>`;
-  const zeileDrive = (x, titel) => `<a href="https://drive.google.com/file/d/${e(x.pdfId || x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${titel}</span><span class="badge ok">in Drive ↗</span></a>`;
+  const wegKnopf = id => `<button type="button" class="btn del" data-act="kdLoeschen" data-id="${e(id)}" aria-label="Dokument aus der App entfernen">Entfernen</button>`;
+  const zeile = (n, titel) => `<div class="lrow"><a href="#kd/${e(n.id)}"><span class="grow">${titel}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${wegKnopf(n.id)}</div>`;
+  const zeileDrive = (x, titel) => `<div class="lrow"><a href="https://drive.google.com/file/d/${e(x.pdfId || x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${titel}</span><span class="badge ok">in Drive ↗</span></a>${wegKnopf(x.id)}</div>`;
   // Auswahl der hinterlegten Dokumente, nach Gruppen; ohne Kunde nur zur Ansicht
   function auswahl(c, kundeId) {
     if (!c) return `<div class="hint">Die Vorlagen sind noch nicht im Gerät. Mit Netz einmal laden, danach geht das Ausfüllen auch offline.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>`;
     return c.gruppen.map(g => {
       const vs = c.vorlagen.filter(v => v.gruppe === g);
-      return `<h3>${e(g)}</h3>${vs.length ? `<div class="tiles" style="margin-bottom:14px">${vs.map(v => v.fehler ? `<span class="btn tile" aria-disabled="true" style="opacity:.6;cursor:default">${e(v.name)}<small>Vorlage nicht lesbar: ${e(v.fehler)}</small></span>`
+      return `<h3>${e(g)}</h3>${vs.length ? `<div class="tiles kd-tiles">${vs.map(v => v.fehler ? `<span class="btn tile" aria-disabled="true" style="opacity:.6;cursor:default">${e(v.name)}<small>Vorlage nicht lesbar: ${e(v.fehler)}</small></span>`
         : kundeId ? `<a class="btn tile" href="#kd/neu~${e(kundeId)}~${encodeURIComponent(v.key)}">${e(v.name)}<small>ausfüllen</small></a>`
           : `<button type="button" class="btn tile" data-act="kdErstKunde">${e(v.name)}<small>zuerst Kunde wählen</small></button>`).join('')}</div>` : '<p class="mut">Noch keine Vorlage hinterlegt.</p>'}`;
     }).join('');
@@ -241,7 +249,7 @@ const Kd = (() => {
     const c = await DB.setting('kdVorlagen');
     const lokal = await DB.all('dokumente'), ids = new Set(lokal.map(n => n.id));
     const eintr = [...lokal.map(n => ({ d: n.datum + n.zeit, h: zeile(n, `${e(kn[n.kundeId] || '?')}<br><span class="mut">${e(n.name)} · ${api.datumDE(n.datum)}</span>`) })),
-      ...(await liste()).eintraege.filter(x => !ids.has(x.id)).map(x => ({ d: x.datum, h: zeileDrive(x, `${e(x.kundeName)}<br><span class="mut">${e(x.name)} · ${api.datumDE(x.datum)}</span>`) }))]
+      ...(await eintraegeSichtbar()).filter(x => !ids.has(x.id)).map(x => ({ d: x.datum, h: zeileDrive(x, `${e(x.kundeName)}<br><span class="mut">${e(x.name)} · ${api.datumDE(x.datum)}</span>`) }))]
       .sort((a, b) => b.d.localeCompare(a.d));
     return `<h2>Kundendokumente</h2>
       <div class="card"><label class="f"><span>1. Kunde</span><select id="kdKunde"><option value="">bitte wählen</option>
@@ -250,6 +258,7 @@ const Kd = (() => {
       ${auswahl(c, wahl)}
       <h3>Erstellte Dokumente</h3>
       <div class="list card">${eintr.slice(0, 50).map(x => x.h).join('') || '<span class="mut">keine</span>'}</div>
+      ${eintr.length ? '<p class="mut">Entfernen nimmt das Dokument nur aus der App. Bereits übertragene Dateien bleiben in Drive.</p>' : ''}
       ${eintr.length > 50 ? `<p class="mut">Die neuesten 50 von ${eintr.length}. Ältere stehen beim jeweiligen Kunden.</p>` : ''}
       <details class="card sec"><summary><b>Eigene Vorlagen ergänzen</b></summary>
         <p><b>Word:</b> An die gewünschten Stellen Platzhalter in doppelten geschweiften Klammern schreiben, z. B. {{Firma}} oder {{Ersthelfer}}, und die Datei in Drive in den passenden Gruppenordner legen: myASI/${PFAD.join('/')}. Danach „Alles abgleichen“.</p>
@@ -299,7 +308,7 @@ const Kd = (() => {
           <p class="mut">Hochgeladen wird nur dieses Dokument, ${n.art === 'pdf' ? 'als PDF' : 'als Word und PDF'} nach ${e(ordner)}.</p>`
           : `<p><button type="button" class="btn" data-act="kdOeffnen" data-id="${e(n.id)}">Wieder öffnen und bearbeiten</button></p>`}
         <p><button type="button" class="btn" data-act="kdWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Vorschau herunterladen</button>
-          ${n.status !== 'synchronisiert' ? `<button type="button" class="btn del" data-act="kdLoeschen" data-id="${e(n.id)}" style="margin-left:8px">Löschen (nur Gerät)</button>` : ''}</p>
+          <button type="button" class="btn del" data-act="kdLoeschen" data-id="${e(n.id)}" style="margin-left:8px">Aus der App entfernen</button></p>
       </div>
       ${n.ablage ? `<h3>Übergabe an den Kunden</h3><div class="card"><p style="overflow-wrap:anywhere">Ablage: ${e(n.ablage.pfad)}</p>
         ${n.seitenWarnung ? `<p><span class="badge warn">PDF hat ${e(n.seitenWarnung)} Seiten</span> Vorgesehen: ${v ? e(v.seiten) : 1}. Bitte lange Einträge kürzen.</p>` : ''}
@@ -318,7 +327,7 @@ const Kd = (() => {
     if (!k) return '';
     const l = (await DB.byIndex('dokumente', 'kunde', k.id)).sort((a, b) => b.datum.localeCompare(a.datum));
     const ids = new Set(l.map(n => n.id)), key = api.kSchl(k);
-    const d = (await liste()).eintraege.filter(x => x.kunde === key && !ids.has(x.id));
+    const d = (await eintraegeSichtbar()).filter(x => x.kunde === key && !ids.has(x.id));
     return `<details class="card" id="kKd"><summary class="btn"><b>Kundendokumente (${l.length + d.length})</b></summary>
       <div class="list card">${[...l.map(n => zeile(n, `${e(n.name)} · ${api.datumDE(n.datum)}`)), ...d.map(x => zeileDrive(x, `${e(x.name)} · ${api.datumDE(x.datum)}`))].join('') || '<span class="mut">keine</span>'}</div>
       ${auswahl(await DB.setting('kdVorlagen'), k.id)}
@@ -370,6 +379,8 @@ const Kd = (() => {
     if (l.format !== FORMAT) throw new Error('Übersicht Kundendokumente hat ein unbekanntes Format.');
     const neuA = await offeneAngaben();
     let geaendert = eintraege.length > 0;
+    const weg = (await DB.setting('kdWeg')) || {};
+    for (const x of l.eintraege) if (istWeg(x, weg[x.id]) && !istWeg(x, x.entfernt)) { x.entfernt = weg[x.id]; geaendert = true; }
     const fertig = [];   // [Art, Schlüssel, Feld, Zeit] der übertragenen Angaben
     for (const t of ['asd', 'ind']) for (const [name, x] of Object.entries(neuA.allgemein[t])) {
       l.allgemein[t] = mische(l.allgemein[t], { [name]: x }); fertig.push(['allgemein', t, name, x.am]);
@@ -388,6 +399,14 @@ const Kd = (() => {
       await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined);
     }
     await DB.setting('kdListe', l);
+    const wegJetzt = (await DB.setting('kdWeg')) || {};
+    for (const [id, am] of Object.entries(weg)) if (wegJetzt[id] === am) delete wegJetzt[id];
+    await DB.setting('kdWeg', wegJetzt);
+    // Auf einem anderen Gerät entfernt: auch hier aus der Liste nehmen, angefangene Bearbeitungen bleiben
+    for (const x of l.eintraege.filter(x => istWeg(x, x.entfernt))) {
+      const n = await DB.get('dokumente', x.id);
+      if (n && n.status === 'synchronisiert' && istWeg({ uebertragen: n.syncAm }, x.entfernt)) await DB.del('dokumente', n.id);
+    }
     // Nur entfernen, was übertragen ist; inzwischen neu erfasste Angaben bleiben offen
     const jetzt = await offeneAngaben();
     for (const [art, s, name, am] of fertig) {
@@ -455,10 +474,23 @@ const Kd = (() => {
         return true;
       }
       case 'kdLoeschen': {
-        const n = await DB.get('dokumente', t.dataset.id);
-        if (!confirm(`„${n.name}“ aus dem Gerät löschen?${n.ablage ? ' Die Dateien in Drive bleiben.' : ''}`)) return true;
-        await DB.del('dokumente', n.id);
-        location.hash = 'kunde/' + n.kundeId; return true;
+        await kette;
+        const id = t.dataset.id, n = await DB.get('dokumente', id), x = (await eintraegeSichtbar()).find(y => y.id === id);
+        if (!n && !x) { api.render(); return true; }
+        const k = n && await DB.get('kunden', n.kundeId), imDrive = !!(x || n.driveId || n.pdfId);
+        const frage = `„${(n || x).name}“ (${k ? k.name : x ? x.kundeName : '?'}, ${api.datumDE((n || x).datum)}) aus der App entfernen?\n\n` +
+          (imDrive ? 'Die bereits übertragenen Dateien bleiben in Drive im Kundenordner.' : 'Das Dokument wurde noch nicht nach Drive übertragen und ist danach endgültig weg.') +
+          (imDrive && n && n.status !== 'synchronisiert' ? ' Noch nicht übertragene Änderungen gehen verloren.' : '');
+        Busy.aus();
+        if (!confirm(frage)) return true;
+        if (imDrive) { const weg = (await DB.setting('kdWeg')) || {}; weg[id] = new Date().toISOString(); await DB.setting('kdWeg', weg); }
+        if (n) await DB.del('dokumente', id);
+        api.toast(imDrive ? 'Aus der App entfernt. Auf anderen Geräten nach „Alles abgleichen“.' : 'Aus der App entfernt.', 5000);
+        if (n && location.hash === '#kd/' + id) { location.hash = 'kunde/' + n.kundeId; return true; }
+        const offen = !!document.querySelector('#kKd[open]');   // Abschnitt beim Kunden bleibt aufgeklappt
+        await api.render();
+        if (offen && document.getElementById('kKd')) document.getElementById('kKd').open = true;
+        return true;
       }
     }
     return false;
