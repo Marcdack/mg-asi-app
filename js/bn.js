@@ -170,8 +170,10 @@ const Bn = (() => {
           <p>SiFa: ${v && v.sifa ? 'hinterlegte Unterschrift wird eingesetzt.' : '<span class="badge warn">keine hinterlegte Unterschrift gefunden</span> (Drive: myASI/' + PFAD.join('/') + '/' + SIFA + ')'}</p>
           <label class="f"><span>Name des Unterzeichners (Kunde), in Druckschrift</span><input type="text" data-bnd="kundeName" value="${e(n.kundeName || '')}" ${dis}></label>
           ${n.sig ? `<p>Kunde: unterschrieben ${n.sigAm ? 'am ' + new Date(n.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-bnsig="${e(n.id)}" alt="Unterschrift des Kunden">` : ''}
-          ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="bnUnterschrift" data-id="${e(n.id)}">Unterschreiben lassen, speichern und abschließen</button></p>
-            <p class="mut">Nach der Unterschrift ist der Inhalt gesperrt. Änderungen danach nur mit neuer Unterschrift.</p>`
+          ${n.status === 'entwurf' ? `${n.sig ? `<p><button type="button" class="btn" data-act="bnSig" data-id="${e(n.id)}">Unterschrift neu einholen</button> <button type="button" class="btn" data-act="bnSigWeg" data-id="${e(n.id)}">Unterschrift verwerfen</button></p>`
+              : `<p><button type="button" class="btn ye" data-act="bnSig" data-id="${e(n.id)}">1. Kunde unterschreiben lassen</button></p>`}
+            <p><button type="button" class="btn ${n.sig ? 'ye' : ''}" data-act="bnUnterschrift" data-id="${e(n.id)}">${n.sig ? '2. ' : ''}Speichern &amp; abgleichen</button></p>
+            <p class="mut">Ablauf: zuerst die Unterschrift des Kunden einholen, danach „Speichern &amp; abgleichen“. Hochgeladen wird nur dieser Nachweis. Nach dem Speichern ist der Inhalt gesperrt; ändert sich vorher noch etwas, die Unterschrift bitte neu einholen.</p>`
             : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>
               ${n.status === 'synchronisiert' ? `<p><button type="button" class="btn" data-act="bnNeu" data-id="${e(n.id)}">Word und PDF neu erzeugen (gleicher Inhalt, aktuelle Vorlage)</button></p>` : ''}`}
         </div>
@@ -533,15 +535,31 @@ const Bn = (() => {
         if (!n || n.status !== 'entwurf') return true;
         if (!(n.f.firma || '').trim()) { api.toast('Firma fehlt.'); return true; }
         if (!TAETIG.some(x => n.cb[x.k]) && !(n.notiz || '').trim()) { api.toast('Bitte mindestens eine Tätigkeit ankreuzen oder eine Notiz eintragen.', 5000); return true; }
-        const k = await DB.get('kunden', n.kundeId);
+        if (!n.sig) { api.toast('Bitte zuerst „Kunde unterschreiben lassen“.', 5000); return true; }
         Busy.aus();
         if (!Vorgang.okFrage('Betreuungsnachweis')) return true;
-        const png = await unterschreiben(n, k);
-        if (!png) return true;
+        const png = n.sig;
         await Vorgang.abschliessen({ was: 'Betreuungsnachweis', okSchonGefragt: true, sync: () => api.sync({ art: 'nachweis', id: n.id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('nachweise', n.id)) || {}).status === 'synchronisiert',
-          setzen: () => aendern(n.id, x => { x.sig = png; x.sigAm = new Date().toISOString(); x.status = 'unterschrieben'; }) });
+          setzen: () => aendern(n.id, x => { x.sig = x.sig || png; x.sigAm = x.sigAm || new Date().toISOString(); x.status = 'unterschrieben'; }) });
         return true;
+      }
+      case 'bnSig': {   // Unterschrift als eigener Schritt vor dem Speichern (Marco 22.12.)
+        const n = await DB.get('nachweise', t.dataset.id);
+        if (!n || n.status !== 'entwurf') return true;
+        if (!(n.f.firma || '').trim()) { api.toast('Firma fehlt.'); return true; }
+        if (!TAETIG.some(x => n.cb[x.k]) && !(n.notiz || '').trim()) { api.toast('Bitte mindestens eine Tätigkeit ankreuzen oder eine Notiz eintragen.', 5000); return true; }
+        Busy.aus();
+        const png = await unterschreiben(n, await DB.get('kunden', n.kundeId));
+        if (!png) return true;
+        await aendern(n.id, x => { x.sig = png; x.sigAm = new Date().toISOString(); });
+        api.toast('Unterschrift übernommen. Jetzt „Speichern & abgleichen“.', 5000);
+        api.render(); return true;
+      }
+      case 'bnSigWeg': {
+        if (!confirm('Unterschrift des Kunden verwerfen?')) return true;
+        await aendern(t.dataset.id, x => { x.sig = null; x.sigAm = null; });
+        api.render(); return true;
       }
       case 'bnOeffnen': {
         const n = await DB.get('nachweise', t.dataset.id);

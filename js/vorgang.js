@@ -31,7 +31,7 @@ const Vorgang = (() => {
       render(); return true;
     }
     const wahl = await dialog('Gespeichert', `${was} ist im Gerät gespeichert. Jetzt nur diesen Vorgang nach Drive hochladen?${Drive.angemeldet ? '' : ' Falls nötig, fragt Google nach der Anmeldung.'}`,
-      [['jetzt', 'Speichern & abgleichen', 'pri'], ['spaeter', 'Nur speichern']]);
+      [['jetzt', 'Jetzt hochladen', 'pri'], ['spaeter', 'Später hochladen']]);
     if (wahl !== 'jetzt') {
       await meldung('Noch nicht hochgeladen', `${was} ist im Gerät gespeichert und wird beim nächsten Abgleich („Alles abgleichen“) nach Drive übertragen.`);
       render(); return true;
