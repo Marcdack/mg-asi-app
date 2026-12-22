@@ -372,7 +372,7 @@ const Kd = (() => {
     if (fehler.length) throw new Error('Kundendokumente: ' + fehler.join('; ') + '.');
     return eintraege.length;
   }
-  async function uebersichtAbgleichen(appDir, eintraege) {
+  async function uebersichtAbgleichen(appDir, eintraege = []) {
     Busy.text('Abgleich: Übersicht Kundendokumente …');
     const f = (await Drive.list(`name='${LISTE}' and '${appDir}' in parents and trashed=false`, 'files(id,modifiedTime)', 'modifiedTime desc'))[0];
     const l = f ? await Drive.readJson(f.id) : leer();
@@ -498,5 +498,5 @@ const Kd = (() => {
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
     });
   }
-  return { views, aktion, init, kundenBlock, abgleich, vorlagenLaden, word, _test: { felderLesen, pdfSeiten, ziel } };
+  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, word, _test: { felderLesen, pdfSeiten, ziel } };
 })();

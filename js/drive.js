@@ -142,10 +142,32 @@ const Drive = (() => {
     body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
     body.append('file', blob, name || 'datei');
     const url = fileId
-      ? `${UP}/files/${fileId}?uploadType=multipart&supportsAllDrives=true`
-      : `${UP}/files?uploadType=multipart&supportsAllDrives=true`;
+      ? `${UP}/files/${fileId}?uploadType=multipart&supportsAllDrives=true&fields=id,modifiedTime`
+      : `${UP}/files?uploadType=multipart&supportsAllDrives=true&fields=id,modifiedTime`;
     const r = await call(url, { method: fileId ? 'PATCH' : 'POST', body });
-    return (await r.json()).id;
+    const j = await r.json();
+    selbst.set(j.id, j.modifiedTime);
+    return j.id;
+  }
+
+  // ---------- Änderungsprüfung ----------
+  // Eine einzige kleine Anfrage meldet, welche Dateien sich seit dem gemerkten Punkt geändert haben (Drive Changes API).
+  // Von diesem Gerät selbst hochgeladene Stände sind mit „selbst“ gekennzeichnet.
+  const selbst = new Map();
+  async function aenderungsPunkt() { return (await (await call(`${API}/changes/startPageToken?supportsAllDrives=true`)).json()).startPageToken; }
+  // liefert { punkt, dateien:[{id, name, ordner, selbst}] } oder null, wenn der Punkt nicht mehr gilt oder zu viel aufgelaufen ist
+  async function aenderungen(punkt) {
+    const dateien = [];
+    for (let seite = 0; seite < 5; seite++) {
+      const p = { pageToken: punkt, pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', fields: 'nextPageToken,newStartPageToken,changes(fileId,file(name,mimeType,modifiedTime))' };
+      let j;
+      try { j = await (await call(`${API}/changes?${new URLSearchParams(p)}`)).json(); }
+      catch (err) { if (/Drive: (400|404|410)/.test(err.message)) return null; throw err; }
+      for (const c of j.changes || []) if (c.file) dateien.push({ id: c.fileId, name: c.file.name || '', ordner: c.file.mimeType === FOLDER, selbst: !!c.file.modifiedTime && selbst.get(c.fileId) === c.file.modifiedTime });
+      if (j.newStartPageToken) return { punkt: j.newStartPageToken, dateien };
+      punkt = j.nextPageToken;
+    }
+    return null;
   }
 
   async function readJson(fileId) {
@@ -181,6 +203,6 @@ const Drive = (() => {
     }
   }
   function cacheLeeren() { cache.clear(); }
-  return { signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
+  return { aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();

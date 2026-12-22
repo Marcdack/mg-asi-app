@@ -136,7 +136,9 @@ const BA = (() => {
     const files = await Drive.list(`'${dir}' in parents and trashed=false`, 'files(id,name,modifiedTime)');
     const liste = [], vorher = new Map(((c && c.liste) || []).map(x => [x.fileId, x]));
     for (const f of files) {
-      try { const j = await Drive.readJson(f.id); if (j.format === 'mg-asi-ba/1') liste.push({ ...j, fileId: f.id }); }
+      const v = vorher.get(f.id);
+      if (v && v._mod === f.modifiedTime) { liste.push(v); continue; }   // unverändert, nicht neu lesen
+      try { const j = await Drive.readJson(f.id); if (j.format === 'mg-asi-ba/1') liste.push({ ...j, fileId: f.id, _mod: f.modifiedTime }); }
       catch (err) { console.warn('BA nicht lesbar', f.name, err); if (vorher.has(f.id)) liste.push(vorher.get(f.id)); }   // letzter bekannter Stand
     }
     liste.sort((a, b) => (b.geaendert || '').localeCompare(a.geaendert || ''));
@@ -146,7 +148,7 @@ const BA = (() => {
   }
   async function speichern() {
     const b = cur; b.geaendert = new Date().toISOString();
-    const { _vorhanden, _open, ...daten } = b;
+    const { _vorhanden, _open, _mod, ...daten } = b;
     const dir = await baOrdner();
     b.fileId = await Drive.upload(`BA_${b.id}.json`, 'application/json', new Blob([JSON.stringify({ ...daten, fileId: undefined }, null, 2)], { type: 'application/json' }), dir, b.fileId || undefined);
     const c = (await DB.setting('driveBA')) || { geladen: new Date().toISOString(), liste: [] };
@@ -213,7 +215,7 @@ const BA = (() => {
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       const st = new Map(); for (const x of liste) st.set(x.id, await stand(x));
       return `
-        <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn" data-act="modul" data-m="ba">Betriebsanweisungen abgleichen</button><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button></div>
+        <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button></div>
         <div class="hint">Farbvorlage wird automatisch aus Gegenstand und Beschreibung nach der Farblogik des Masterregelwerks V3 bestimmt. Die Word-Datei erstellt Claude aus der Originalvorlage, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>
         ${c ? `<table class="tab"><thead><tr><th>Gegenstand</th><th>Kunde</th><th>Vorlage</th><th>Status</th><th>Geändert</th><th></th></tr></thead><tbody>
           ${liste.map(x => { const t = BAVM[x.vorlage], s = st.get(x.id); return `<tr data-href="#ba/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
@@ -224,7 +226,7 @@ const BA = (() => {
             <td>${datumDE((x.geaendert || '').slice(0, 10))}</td>
             <td>${Desktop.entfKnopf('ba', x.id, aus.has(x.id), `Betriebsanweisung „${x.kopf.gegenstand || 'ohne Gegenstand'}“${x.kunde ? ` (${x.kunde.name})` : ''}`)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
         </tbody></table>
-        <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${Desktop.entferntHtml('ba', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen. „Betriebsanweisungen abgleichen“ holt die Entwürfe aus Drive.</p>'}`;
+        <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${Desktop.entferntHtml('ba', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen. „Alles abgleichen“ holt die Entwürfe aus Drive.</p>'}`;
     }
   };
 

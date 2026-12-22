@@ -478,8 +478,11 @@ const Bn = (() => {
       if ((await Desktop.entfernt('nachweise')).has(n.id)) await Desktop.entfernen('nachweise', n.id, false);   // neu übertragen: wieder zeigen
       neuEintraege.push({ id: n.id, kunde: k.id, nr: k.nr, name: k.name, datum: n.datum, beginn: n.beginn, erstbesuch: !!n.erstbesuch, datei: dateiname(n), driveId: n.driveId, pdfId: n.pdfId || null, unterschriebenAm: n.sigAm || null, uebertragen: n.syncAm });
     }
-    // Gemeinsame Übersicht lesen, eigene Einträge und „Erstbesuch vor der App“ ergänzen, zurückschreiben
-    if (!appDir) return anzahl;
+    if (appDir) await uebersicht(appDir, neuEintraege);
+    return anzahl;
+  }
+  // Gemeinsame Übersicht lesen, eigene Einträge und „Erstbesuch vor der App“ ergänzen, zurückschreiben
+  async function uebersicht(appDir, neuEintraege = []) {
     Busy.text('Abgleich: Übersicht Betreuungsnachweise …');
     const merk = (await DB.setting('bnAltNeu')) || [];
     const f = (await Drive.list(`name='${LISTE}' and '${appDir}' in parents and trashed=false`, 'files(id,modifiedTime)', 'modifiedTime desc'))[0];
@@ -494,7 +497,6 @@ const Bn = (() => {
     }
     await DB.setting('bnAltNeu', []);
     await DB.setting('bnListe', l);
-    return anzahl;
   }
 
   // ---------- Eingaben und Knöpfe ----------
@@ -634,5 +636,5 @@ const Bn = (() => {
       if (ev.target.matches && ev.target.matches('textarea[data-bnd="notiz"]')) { const i = document.getElementById('bnNotizInfo'); if (i) i.innerHTML = notizInfo(ev.target.value); }
     });
   }
-  return { views, aktion, init, nachRender, kundenBlock, besuchHinweis, fehlt, abgleich, vorlageLaden, word, pad, _test: { zeilen, adresse } };
+  return { views, aktion, init, nachRender, kundenBlock, besuchHinweis, fehlt, abgleich, uebersicht, vorlageLaden, word, pad, _test: { zeilen, adresse } };
 })();
