@@ -194,3 +194,12 @@ details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-styl
 .vg-box{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:16px;max-width:460px;width:100%}
 .vg-box h3{margin:0 0 8px}
 .vg-kn{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+
+/* Marco 22.12.: alle klickbaren Knöpfe gelb unterlegt (Ton wie „Alles abgleichen“).
+   Ausnahmen mit Bedeutung: Auswahlleisten (ja/nein, Ampel) und gedrückte Umschalter behalten ihre Farbe. */
+.btn,.btn.pri,.btn.ye{background:var(--ye);border-color:var(--ye);color:#1d1a00;font-weight:600}
+.btn small,.tile small,.tile.ye small{color:#4a3d00}
+.btn.del,.btn.warn{background:var(--ye);border:2px solid #b3261e;color:#8c1d18}
+.btn.warn[aria-pressed=true]{background:#c62f22;border-color:#c62f22;color:#fff}
+.ckl-zus .btn[aria-pressed=true]{background:var(--amb);border-color:var(--amb);color:#fff}
+.top .back{background:var(--ye);border-color:var(--ye);color:#1d1a00;font-weight:600}
