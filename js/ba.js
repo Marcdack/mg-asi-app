@@ -213,7 +213,7 @@ const BA = (() => {
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       const st = new Map(); for (const x of liste) st.set(x.id, await stand(x));
       return `
-        <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn" data-act="baLaden">Neu laden</button><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button></div>
+        <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn" data-act="modul" data-m="ba">Betriebsanweisungen abgleichen</button><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button></div>
         <div class="hint">Farbvorlage wird automatisch aus Gegenstand und Beschreibung nach der Farblogik des Masterregelwerks V3 bestimmt. Die Word-Datei erstellt Claude aus der Originalvorlage, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>
         ${c ? `<table class="tab"><thead><tr><th>Gegenstand</th><th>Kunde</th><th>Vorlage</th><th>Status</th><th>Geändert</th><th></th></tr></thead><tbody>
           ${liste.map(x => { const t = BAVM[x.vorlage], s = st.get(x.id); return `<tr data-href="#ba/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
@@ -224,7 +224,7 @@ const BA = (() => {
             <td>${datumDE((x.geaendert || '').slice(0, 10))}</td>
             <td>${Desktop.entfKnopf('ba', x.id, aus.has(x.id), `Betriebsanweisung „${x.kopf.gegenstand || 'ohne Gegenstand'}“${x.kunde ? ` (${x.kunde.name})` : ''}`)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
         </tbody></table>
-        <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${Desktop.entferntHtml('ba', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen. „Neu laden“ holt die Entwürfe aus Drive.</p>'}`;
+        <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${Desktop.entferntHtml('ba', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen. „Betriebsanweisungen abgleichen“ holt die Entwürfe aus Drive.</p>'}`;
     }
   };
 
@@ -346,7 +346,6 @@ const BA = (() => {
   async function aktion(t) {
     const run = async (fn, ok) => { try { await fn(); if (ok) api.toast(ok); } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); } api.render(); return true; };
     switch (t.dataset.act) {
-      case 'baLaden': return run(async () => { await listeLaden(true); await Desktop.auftraegeLaden(true); await Desktop.ansichtLaden(); });
       case 'baNeu': neu(); location.hash = 'ba/' + cur.id; cur._neu = true; return true;
       case 'baFarbe': if (cur.vw) cur.vw.man = false; cur.pkManuell = false; neuBerechnen(); api.render(); return true;
       case 'baPkWeg': { const i = +t.dataset.i; cur.pk[i] = (cur.pk[i] || []).filter(c => c !== t.dataset.c); cur.pkManuell = true; api.render(); return true; }

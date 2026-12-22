@@ -37,6 +37,7 @@ const Info = (() => {
     for (const n of await DB.all('nachweise')) if (n.status !== 'synchronisiert') dazu(n.status === 'entwurf' ? 'entwurf' : 'wartet', 'Betreuungsnachweis', n.kundeId, n.datum, '#bn/' + n.id);
     for (const d of await DB.all('dokumente')) if (d.status !== 'synchronisiert') dazu(d.status === 'entwurf' ? 'entwurf' : 'wartet', d.name || 'Kundendokument', d.kundeId, d.datum, '#kd/' + d.id);
     for (const p of Object.values(await GfB.alle())) if (p.status === 'Entwurf') dazu('entwurf', 'GfB-Checkliste', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
+      else if (GfB.offen(p)) dazu('wartet', 'GfB-Checkliste (geändert)', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
     for (const k of Object.values(kunden)) if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
     return out;
   }
@@ -87,8 +88,6 @@ const Info = (() => {
   }
   const MELDEN = ['Gerätestand melden', melden], GERAETE = ['Andere Geräte', geraeteLaden];
   const AUFTR = ['Aufträge', () => Desktop.auftraegeLaden(true)], BAS = ['Betriebsanweisungen', () => BA.listeLaden(true)];
-  // nach dem vollen Abgleich (Begehungen und Ansicht sind dort schon geholt)
-  const nachAbgleich = () => schritte([MELDEN, AUFTR, BAS, GERAETE]);
   // letzter Schritt von „Alles abgleichen“
   async function abschluss(vollstaendig) { await melden(); await geraeteLaden(); if (vollstaendig) await standSetzen(); }
 
@@ -249,5 +248,5 @@ const Info = (() => {
     window.addEventListener('offline', () => neuZeichnen());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - letzter > PAUSE) nachladen(false); });
   }
-  return { init, views, aktion, block, nachladen, nachAbgleich, abschluss, warten };
+  return { init, views, aktion, block, nachladen, abschluss, warten, melden, lokal };
 })();

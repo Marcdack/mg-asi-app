@@ -218,8 +218,8 @@ const Desktop = (() => {
       return `
         <h2>Begehungen</h2>
         ${api.startInhalt ? await api.startInhalt() : ''}
-        <div class="row" style="margin-top:18px"><h3 class="grow">Begehungen aus Drive</h3><button class="btn" data-act="dbegLaden">Neu laden</button></div>
-        ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${entferntHtml('begehungen', nAus, zeige)}</p>` : '<div class="hint">Noch nicht geladen. „Neu laden“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
+        <div class="row" style="margin-top:18px"><h3 class="grow">Begehungen aus Drive</h3><button class="btn" data-act="modul" data-m="begehungen">Begehungen abgleichen</button></div>
+        ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${entferntHtml('begehungen', nAus, zeige)}</p>` : '<div class="hint">Noch nicht geladen. „Begehungen abgleichen“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
         ${c ? `<table class="tab"><thead><tr><th>Datum</th><th>Kunde</th><th>Anlass</th><th>Zeit</th><th>Fotos</th><th>SDB</th><th></th></tr></thead><tbody>
           ${liste.map(x => `<tr data-href="#dbeg/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
             <td>${datumDE(x.datum)}</td>
@@ -236,7 +236,7 @@ const Desktop = (() => {
       const name = x => (AUFTRAGSTYPEN[x.typ] || WEITERE_TYPEN[x.typ] || {}).name || x.typ;
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       return `
-        <div class="row"><h2 class="grow">Aufträge an Claude</h2><button class="btn" data-act="aufLaden">Neu laden</button></div>
+        <div class="row"><h2 class="grow">Aufträge an Claude</h2><button class="btn" data-act="modul" data-m="auftraege">Aufträge abgleichen</button></div>
         <div class="hint">Claude bearbeitet die Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst, und trägt hier Status und Ergebnis ein.</div>
         ${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th><th></th></tr></thead><tbody>
           ${liste.map(x => `<tr class="${aus.has(x.id) ? 'ausgebl' : ''}"><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e(name(x))}${x.typ === 'ba-erstellen' && x.vorlage ? ` <span class="mut">${e(x.vorlage.farbe + ' ' + x.vorlage.name)}</span>` : ''}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
@@ -339,7 +339,6 @@ const Desktop = (() => {
 
   async function aktion(t) {
     switch (t.dataset.act) {
-      case 'dbegLaden': api.toast('Lade Begehungen aus Drive …'); await begehungenLaden(true); await auftraegeLaden(true); await ansichtLaden(); return api.render();
       case 'entf': {
         const { art, id, titel } = t.dataset, an = t.dataset.an === '1';
         if (an) {
@@ -352,7 +351,6 @@ const Desktop = (() => {
         await api.render(); return true;
       }
       case 'zeigeAus': await DB.setting('zeigeAus_' + t.dataset.art, !(await zeigeWeg(t.dataset.art))); await api.render(); return true;
-      case 'aufLaden': await auftraegeLaden(true); await ansichtLaden(); return api.render();
       case 'auftrag': t.disabled = true; await auftragAnlegen(t.dataset.typ, t.dataset.id); return api.render();
       case 'ckBearb': ckEdit = t.dataset.id; return api.render();
       case 'ckAbbr': ckEdit = null; return api.render();

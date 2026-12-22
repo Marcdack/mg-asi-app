@@ -592,8 +592,8 @@ const Bn = (() => {
       }
       case 'bnNeu': {   // Inhalt und Unterschrift bleiben, nur die Dateien werden mit der aktuellen Vorlage ersetzt
         await aendern(t.dataset.id, x => { if (x.status === 'synchronisiert') x.status = 'unterschrieben'; });
-        api.toast('Wird beim nächsten Abgleich mit der aktuellen Vorlage neu erzeugt.');
-        if (navigator.onLine) api.sync(); else api.render();
+        if (navigator.onLine) await api.sync({ art: 'nachweis', id: t.dataset.id }, true);
+        else { api.toast('Wird beim nächsten Abgleich mit der aktuellen Vorlage neu erzeugt.'); api.render(); }
         return true;
       }
       case 'bnLoeschen': {

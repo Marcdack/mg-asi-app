@@ -461,7 +461,7 @@ const Kd = (() => {
       }
       case 'kdNeu': {
         await aendern(t.dataset.id, x => { if (x.status === 'synchronisiert') x.status = 'bereit'; });
-        await api.sync({ art: 'dokument', id: t.dataset.id }); return true;
+        await api.sync({ art: 'dokument', id: t.dataset.id }, true); return true;
       }
       case 'kdWord': {
         await kette;

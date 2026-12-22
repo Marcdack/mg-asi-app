@@ -98,9 +98,28 @@ const GfB = (() => {
   const ckVon = (q, id) => q.liste.find(c => gleich(c.vorlageId, id));
 
   async function alle() { return (await DB.setting('gfbPakete')) || {}; }
-  async function sichern(p) {
-    p.geaendert = new Date().toISOString();
+  // inhalt: Angaben geändert. Lag die Checkliste schon in Drive, wird sie beim nächsten Abgleich dort aktualisiert.
+  async function sichern(p, inhalt = true) {
+    if (inhalt) { p.geaendert = new Date().toISOString(); if (p.drive.json) p.driveOffen = p.geaendert; }
     const a = await alle(); a[p.id] = p; await DB.setting('gfbPakete', a);
+  }
+
+  // Checklisten von vor 0.6.42 haben noch kein driveOffen: dort zählt eine Änderung deutlich nach dem letzten Speichern in Drive.
+  const offen = p => !!(p.drive && p.drive.json) && (p.driveOffen === undefined ? p.status === 'in Drive' && new Date(p.geaendert) - new Date(p.drive.am) > 60000 : !!p.driveOffen);
+  // Abgleich (aus app.js): in Drive gespeicherte und danach geänderte Checklisten dort aktualisieren. Entwürfe, die noch nie
+  // gespeichert wurden, bleiben wie in den anderen Modulen im Gerät.
+  async function abgleich(kundenOrdnerApp) {
+    const liste = Object.values(await alle()).filter(offen), fehler = [];
+    let n = 0;
+    for (const x of liste) {
+      Busy.text(`Abgleich: GfB-Checkliste ${++n} von ${liste.length} …`);
+      const p = cur && cur.id === x.id ? cur : x;
+      try { await inDrive(p, kundenOrdnerApp); }
+      catch (err) { console.error(err); await sichern(p, false);   // schon angelegte Dateien merken, sonst entstehen beim nächsten Mal Doppel
+        fehler.push(`${x.kunde.name}: ${err.message || err}`); }
+    }
+    if (fehler.length) throw new Error(fehler.join('; '));
+    return n;
   }
 
   function neu(k) {
@@ -348,11 +367,11 @@ const GfB = (() => {
     return Drive.ensureFolder('050_Gefährdungsbeurteilungen', k.driveFolderId);
   }
 
-  async function inDrive() {
-    const p = cur, s = await quellen();
+  async function inDrive(p = cur, ordnerFn = null) {
+    const s = await quellen(), standVorher = p.driveOffen;
     const k = await DB.get('kunden', p.kundeId);
     if (!k) throw new Error('Kunde nicht im Gerät.');
-    const dir = await kundenOrdner(k);
+    const dir = ordnerFn ? await Drive.ensureFolder('050_Gefährdungsbeurteilungen', await ordnerFn(k)) : await kundenOrdner(k);
     for (const v of p.vorlagen) {
       const ck = ckVon(s, v.id); if (!ck) continue;
       const blob = ck._kat
@@ -367,11 +386,12 @@ const GfB = (() => {
     p.drive.pfad = `${await Dateien.kundenPfad(k)}/050_Gefährdungsbeurteilungen`;
     p.drive.am = new Date().toISOString();
     if (p.status === 'Entwurf') p.status = 'in Drive';
-    const out = { ...p }; delete out._neu;
+    const out = { ...p }; delete out._neu; delete out.driveOffen;
     p.drive.json = await Drive.upload(`GfB-Paket_${p.kopf.datum}_${p.id}.json`, 'application/json', new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }), dir, p.drive.json || undefined);
     // Datei-ID in die gespeicherte Fassung zurückschreiben
-    await Drive.upload(null, 'application/json', new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), dir, p.drive.json);
-    await sichern(p);
+    await Drive.upload(null, 'application/json', new Blob([JSON.stringify({ ...p, driveOffen: undefined }, null, 2)], { type: 'application/json' }), dir, p.drive.json);
+    if (p.driveOffen === standVorher) p.driveOffen = null;   // während des Hochladens Geändertes bleibt offen
+    await sichern(p, false);
   }
 
   async function letzteUebernehmen(vi) {
@@ -414,7 +434,7 @@ const GfB = (() => {
     const auf = await Drive.ensureFolder('auftraege', app);
     await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_gfb-paket_${san(p.kunde.nr || p.kunde.name)}_${p.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
     p.status = 'Paket angefordert'; p.auftragId = auftragId;
-    await sichern(p);
+    await sichern(p, false);
     await Desktop.auftraegeLaden(true);
   }
 
@@ -500,7 +520,7 @@ const GfB = (() => {
         return los(() => vorlageAnfordern(id), 'Vorlage angefordert. Im Chat „Aufträge abarbeiten“ schreiben, danach ist sie hier wählbar.');
       }
       case 'gfbLetzte': return los(() => letzteUebernehmen(+t.dataset.vi), 'Angaben übernommen. Bitte prüfen.');
-      case 'gfbDrive': if (!Vorgang.bestaetigen('GfB-Checkliste')) return true; t.disabled = true; return los(inDrive, 'In Drive gespeichert, Word-Dateien erzeugt.');
+      case 'gfbDrive': if (!Vorgang.bestaetigen('GfB-Checkliste')) return true; t.disabled = true; return los(() => inDrive(), 'In Drive gespeichert, Word-Dateien erzeugt.');
       case 'gfbPaket': t.disabled = true; return los(paketAnfordern, 'Freigabepaket angelegt. Im Chat „Aufträge abarbeiten“ schreiben.');
     }
     return false;
@@ -518,5 +538,5 @@ const GfB = (() => {
     const html = []; for (const p of ps) html.push(await zeile(p, false));
     return { anzahl: ps.length, html: html.join('') };
   }
-  return { views, aktion, init, schema, quellen, alle, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; }, norm, ausKatalog } };
+  return { views, aktion, init, schema, quellen, alle, offen, abgleich, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; }, norm, ausKatalog } };
 })();
