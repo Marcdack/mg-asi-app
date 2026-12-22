@@ -193,6 +193,18 @@ const Kd = (() => {
   const dateiname = n => `${san(n.name)}_${n.f.Stand || n.datum}_${n.zeit.replace(':', '')}.${n.art === 'pdf' ? 'pdf' : 'docx'}`;
   const fehlend = (n, v) => v.felder.filter(x => !x.frei && !wertText(x.name, n.f[x.name])).map(x => x.name);
 
+  // Dokumente, von denen beim selben Kunden nur eines aushängen soll (Marco 22.12.2026: warnen, nicht sperren)
+  const NUR_EINES = [{ muster: /^(Brandschutzordnung Teil A|Brände verhüten)/i, text: 'eine Brandschutzordnung Teil A' }];
+  async function doppelt(n, k) {
+    const r = NUR_EINES.find(x => x.muster.test(n.name.normalize('NFC')));
+    if (!r || !k) return null;
+    const lokal = await DB.byIndex('dokumente', 'kunde', k.id), ids = new Set(lokal.map(x => x.id)), key = api.kSchl(k);
+    const andere = [...lokal, ...(await liste()).eintraege.filter(x => x.kunde === key && !ids.has(x.id))]
+      .filter(x => x.id !== n.id && x.name !== n.name && r.muster.test(x.name.normalize('NFC')));
+    if (!andere.length) return null;
+    return `Für diesen Kunden ist bereits ${r.text} angelegt: ${[...new Set(andere.map(x => `„${x.name}“ vom ${api.datumDE(x.datum)}`))].join(', ')}. Die Aushänge geben nicht ganz dasselbe vor, je Gebäude sollte nur einer hängen.`;
+  }
+
   // ---------- Ansichten ----------
   const views = {
     async kd(arg) {
@@ -271,13 +283,14 @@ const Kd = (() => {
         <input type="${typ(name)}" data-kdf="${e(name)}" value="${e(w)}" ${vs.length ? `list="${lid}"` : ''} ${dis}></label>
         ${vs.length ? `<datalist id="${lid}">${vs.map(x => `<option value="${e(x)}">`).join('')}</datalist>` : ''}${hilfe ? `<p class="mut" style="margin-top:-4px">${hilfe}</p>` : ''}`;
     };
-    const stamm = [], weitere = [];
+    const stamm = [], weitere = [], warnung = await doppelt(n, k.id ? k : null);
     for (const x of v ? v.felder : []) (spez(x.name).aus ? stamm : weitere).push(await feld(x));
     const ordner = ziel(n.gruppe);
     return `<h2>${e(n.name)}</h2>
       <p class="mut">${e(k.name || '')} · ${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</p>
       <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></div>
       ${!v ? '<div class="hint">Die Vorlage zu diesem Dokument ist nicht im Gerät oder wurde in Drive umbenannt oder entfernt.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>' : ''}
+      ${warnung ? `<div class="hint" id="kdDoppelt"><span class="badge warn">Achtung</span> ${e(warnung)}</div>` : ''}
       ${stamm.length ? `<h3>Aus den Kundendaten</h3><div class="card">${stamm.join('')}<p class="mut">Änderungen gelten nur für dieses Dokument, Kundenstamm und myASI bleiben unverändert.</p></div>` : ''}
       ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.</p></div>` : ''}
       <h3>Abschluss</h3>
@@ -412,8 +425,9 @@ const Kd = (() => {
         await kette;
         const n = await DB.get('dokumente', t.dataset.id), v = n && await vorlage(n.vorlage);
         if (!n || n.status !== 'entwurf' || !v) return true;
-        const f = fehlend(n, v);
+        const f = fehlend(n, v), warnung = await doppelt(n, await DB.get('kunden', n.kundeId));
         Busy.aus();
+        if (warnung && !confirm(`${warnung}\n\nTrotzdem speichern?`)) return true;
         if (f.length && !confirm(`Noch nicht ausgefüllt:\n${f.join(', ')}\n\nDiese Stellen bleiben im Dokument leer. Trotzdem speichern?`)) return true;
         await Vorgang.abschliessen({ was: n.name, sync: () => api.sync({ art: 'dokument', id: n.id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('dokumente', n.id)) || {}).status === 'synchronisiert',
