@@ -208,3 +208,11 @@ details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-styl
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(img/wz_mg.png) center 82%/min(78vw,520px) auto no-repeat;opacity:.08}
 .desk body::before{background-position:calc(50% + 100px) 62%;background-size:min(55vw,760px) auto}
 @media print{body::before{display:none}}
+
+/* Marco 22.12. (mobil): gelb nur als Umrandung, Feld dunkel (gefülltes Gelb war zu grell) */
+html:not(.desk) .btn,html:not(.desk) .btn.pri,html:not(.desk) .btn.ye{background:var(--card);border:2px solid var(--ye);color:var(--ink);font-weight:600}
+html:not(.desk) .btn small,html:not(.desk) .tile small,html:not(.desk) .tile.ye small{color:var(--mut)}
+html:not(.desk) .btn.del,html:not(.desk) .btn.warn{background:var(--card);border:2px solid #e5484d;color:#ff7b6e}
+html:not(.desk) .btn.warn[aria-pressed=true]{background:#c62f22;border-color:#c62f22;color:#fff}
+html:not(.desk) .ckl-zus .btn[aria-pressed=true]{background:var(--amb);border-color:var(--amb);color:#fff}
+html:not(.desk) .top .back{background:transparent;border:2px solid var(--ye);color:#fff}
