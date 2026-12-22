@@ -27,13 +27,13 @@ const Vorgang = (() => {
     if (setzen && (await setzen()) === false) return false;
     if (typeof Busy !== 'undefined') Busy.aus();
     if (!navigator.onLine) {
-      await meldung('Gespeichert, noch nicht hochgeladen', `${was} ist im Gerät gespeichert. Es gibt gerade kein Netz. Der Upload nach Drive erfolgt beim nächsten Abgleich („Alles abgleichen“).`);
+      await meldung('Gespeichert, noch nicht hochgeladen', `${was} ist im Gerät gespeichert. Es gibt gerade kein Netz. Die App lädt den Vorgang selbst hoch, sobald sie wieder Netz und eine gültige Google-Anmeldung hat.`);
       render(); return true;
     }
     const wahl = await dialog('Gespeichert', `${was} ist im Gerät gespeichert. Jetzt nur diesen Vorgang nach Drive hochladen?${Drive.angemeldet ? '' : ' Falls nötig, fragt Google nach der Anmeldung.'}`,
       [['jetzt', 'Jetzt hochladen', 'pri'], ['spaeter', 'Später hochladen']]);
     if (wahl !== 'jetzt') {
-      await meldung('Noch nicht hochgeladen', `${was} ist im Gerät gespeichert und wird beim nächsten Abgleich („Alles abgleichen“) nach Drive übertragen.`);
+      await meldung('Noch nicht hochgeladen', `${was} ist im Gerät gespeichert und wird beim nächsten Öffnen der App oder mit „Alles abgleichen“ nach Drive übertragen.`);
       render(); return true;
     }
     let r;

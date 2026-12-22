@@ -2,7 +2,7 @@
 // die App liest die Datei ein und legt sie als myASI/_app/gfb_myasi.json ab (alle Geräte laden sie von dort).
 // Wurde nur ein Kunde gelesen, ersetzt die Datei nur diesen Kunden im gemeinsamen Stand. Nach myASI wird nichts geschrieben.
 const GfBM = (() => {
-  let api = null, quelle = null, stand = null, geprueft = 0;
+  let api = null, quelle = null, stand = null;
   const DATEI = 'gfb_myasi.json';
   const e = s => api.e(s);
 
@@ -12,22 +12,15 @@ const GfBM = (() => {
     return 'javascript:' + encodeURIComponent('(function(){' + code + '\nmgAsiGfbLesen();})();void 0;');
   }
 
-  // Stand: im Gerät zwischengespeichert, bei Netz höchstens alle 5 Minuten mit Drive verglichen
-  // Ohne erzwingen wird sofort der Gerätestand gezeigt und Drive im Hintergrund geprüft;
-  // ist dort ein neuerer Stand, wird die Ansicht neu aufgebaut.
+  // Stand im Gerät. Ob es in Drive einen neueren gibt, meldet die Änderungsprüfung in app.js (dann laden(true)).
   async function laden(erzwingen) {
     if (!stand) stand = (await DB.setting('gfbMyasi')) || null;
-    if (navigator.onLine && (erzwingen || Date.now() - geprueft > 300000)) {
-      geprueft = Date.now();
-      const pruefung = vonDrive(!!erzwingen);
-      if (erzwingen || !stand) await pruefung;
-      else pruefung.then(neu => { if (neu && /^#gfbm/.test(location.hash)) api.render(); });
-    }
+    if (navigator.onLine && (erzwingen || !stand)) await vonDrive(!!erzwingen);
     return stand && stand.daten;
   }
   async function vonDrive(interaktiv) {
     try {
-      await Drive.signIn(interaktiv);
+      if (!(await Drive.bereit())) { if (!interaktiv) return false; await Drive.signIn(true); }
       const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
       const f = await Drive.findFile(DATEI, app);
       if (f && (!stand || stand.modified !== f.modifiedTime)) {
@@ -200,5 +193,5 @@ const GfBM = (() => {
     api = a;
     document.addEventListener('change', ev => { if (ev.target.dataset.act === 'gfbmDatei' && ev.target.files[0]) Busy.lauf('Datei wird eingelesen und in Drive gespeichert …', () => datei(ev.target.files[0])).catch(err => api.toast(err.message, 7000)); });
   }
-  return { views, aktion, init, laden, anzahl, kundenBlock, _test: { setStand: s => { stand = s; geprueft = Date.now(); }, zusammenfuehren } };
+  return { views, aktion, init, laden, anzahl, kundenBlock, _test: { setStand: s => { stand = s; }, zusammenfuehren } };
 })();

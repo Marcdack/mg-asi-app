@@ -152,7 +152,7 @@
           <a class="btn tile" href="#pr">Regal / Leiter<small>Prüfung erfassen</small></a>
           <a class="btn tile" href="#kd">Kundendokumente<small>Alarmplan u. a.</small></a>
           ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
-          <button class="btn tile" data-act="modul" data-m="begehungen">Abgleichen: ${warten.length}<small>Begehungen warten auf Drive</small></button>` : ''}
+          <a class="btn tile" href="#info/wartet">Wartet: ${warten.length}<small>Begehungen noch nicht in Drive</small></a>` : ''}
         </div>
         ${mitZaehler ? '' : await Info.block()}
         <div class="card" style="margin-top:12px">
@@ -313,7 +313,7 @@
         <div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
           <span class="grow">${e(x.kunde.name)}<br><span class="mut">${datumDE(x.datum)} · ${x.fotos} Fotos</span></span>
           <span class="badge ok">in Drive</span></a>
-          ${Desktop.entfKnopf('begehungen', x.id, false, `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „⟳ Begehungen“ oben holt sie aus Drive.'}</span>`}</div>
+          ${Desktop.entfKnopf('begehungen', x.id, false, `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.'}</span>`}</div>
         ${dc ? `<p class="mut">Stand ${new Date(dc.geladen).toLocaleString('de-DE')}. Laufende Erfassungen bleiben auf dem Gerät, auf dem sie erfasst werden.</p>` : ''}`;
     },
 
@@ -380,7 +380,7 @@
 
         <div class="card">
           ${b.status === 'erfassung' ? `<button class="btn pri" data-act="abschliessen">Speichern und abschließen</button>
-            <p class="mut">Danach werden die ausgewählten Fotos, SDB und die Checkliste beim nächsten Abgleich nach Drive übertragen.</p>` : ''}
+            <p class="mut">Danach werden die ausgewählten Fotos, SDB und die Checkliste nach Drive übertragen, ohne Netz selbsttätig beim nächsten Öffnen mit Verbindung.</p>` : ''}
           ${b.status === 'abgeschlossen' ? `<button class="btn ye" data-act="besuchHoch">Diese Begehung hochladen</button> <button class="btn" data-act="oeffnen">wieder öffnen</button>` : ''}
           ${b.status === 'synchronisiert' ? `<p class="mut">Weiterbearbeitung am Desktop.</p>` : ''}
         </div>
@@ -444,17 +444,17 @@
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Foto.init({ toast, render: () => render() });
-  MyASI.init({ e, toast, render: () => render(), sync: () => abgleichen('kunden') });
+  MyASI.init({ e, toast, render: () => render(), sync: () => abgleichen({ nur: ['kunden'] }) });
   Dateien.init({ e, toast, render: () => render() });
   GfB.init({ e, toast, datumDE, render: () => render() });
   Ckl.init({ e, toast, datumDE, render: () => render() });
   GfBM.init({ e, toast, datumDE, render: () => render() });
-  IndImport.init({ e, toast, render: () => render(), sync: () => abgleichen('kunden'), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
+  IndImport.init({ e, toast, render: () => render(), sync: () => abgleichen({ nur: ['kunden'] }), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
   Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Pr.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
 
-  Info.init({ e, toast, datumDE, render: () => render(), aktuell: () => aktuell, updSync: () => updSync(), belegt: () => syncLaeuft });
+  Info.init({ e, toast, datumDE, render: () => render() });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -466,7 +466,6 @@
     urlsFreigeben();
     const y = window.scrollY;
     aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
-    updSync();
     const ausR = Busy.an('Lädt …');
     try { $view.innerHTML = await views[aktuell.name](aktuell.arg); }
     catch (err) { console.error(err); $view.innerHTML = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
@@ -477,6 +476,7 @@
     const nav = document.querySelector(`[data-nav="${aktuell.name}"]`);
     if (nav) nav.setAttribute('aria-current', 'page');
     nachRender(y);
+    updSync();
   }
   async function nachRender(y) {
     const sp = document.getElementById('speicher');
@@ -516,7 +516,7 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') eingabeSichern(); });
   window.addEventListener('pagehide', eingabeSichern);
-  window.addEventListener('hashchange', () => { schritte++; backZeigen(); const w = eingabeSichern(); setTimeout(() => { window.scrollTo(0, 0); render(); }, w ? 250 : 0); });
+  window.addEventListener('hashchange', () => { schritte++; backZeigen(); const w = eingabeSichern(); setTimeout(() => { window.scrollTo(0, 0); render().then(() => automatik('wechsel')); }, w ? 250 : 0); });
   backZeigen();
   // Dauerhaften Speicher still anfragen (Chrome/Android entscheidet selbst, bei installierter App meist ja).
   const schutz = () => { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); };
@@ -577,7 +577,7 @@
           if (online && online === CONFIG.appVersion) { toast(`Aktuell: Version ${online}.`); return; }
           return updateLaden(online);
         }
-        case 'alles': return abgleichen(null, true);
+        case 'alles': return abgleichen({ update: true });
         case 'kundeLoeschen': {
           const k = await DB.get('kunden', t.dataset.id); if (!k) return;
           if (!navigator.onLine) { toast('Endgültiges Löschen gilt für alle Geräte und braucht deshalb Netz.', 5000); return; }
@@ -652,9 +652,9 @@
           return render();
         }
         case 'oeffnen': await besuchAendern(b => { b.status = 'erfassung'; }); return render();
-        case 'modul': return abgleichen(t.dataset.m);
+        case 'zumInfo': location.hash = 'info'; return;
         case 'besuchHoch': return vorgangHochladen({ art: 'besuch', id: aktuell.arg }, true);
-        case 'anmelden': await Drive.signIn(true); toast('Google-Anmeldung erfolgreich.'); updSync(); return;
+        case 'anmelden': await Drive.signIn(true); toast('Google-Anmeldung erfolgreich.'); ausB(); automatik('angemeldet'); return;
         case 'persist': {
           const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
           toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
@@ -809,73 +809,155 @@
   }
 
   // ---------- Abgleich mit Drive ----------
-  // Drei klar getrennte Umfänge (Marco 22.12.2026):
+  // Knöpfe (Marco 22.12.2026, sparsam und übersichtlich):
   //   abgleichen()          „Alles abgleichen“: sämtliche Module hoch und herunter, Vorlagen, Infocenter, App-Version
-  //   abgleichen('<modul>') Knopf rechts im Kopf und „Abgleichen“ in der Modulansicht: nur die Daten dieses Moduls
   //   vorgangHochladen(nur) „Speichern & abgleichen“: nur dieser eine Vorgang
-  // Neue Module: hier in MODULE, ANSICHT_MODUL und schritteListe() eintragen, sonst fehlen sie im Abgleich.
-  const MODULE = { kunden: 'Kunden', begehungen: 'Begehungen', nachweise: 'Nachweise', pruefungen: 'Regal/Leiter', dokumente: 'Dokumente', gfb: 'GfB', ba: 'BA', auftraege: 'Aufträge' };
-  const ANSICHT_MODUL = { kunden: 'kunden', kunde: 'kunden', 'neuer-individual': 'kunden', 'ind-bearbeiten': 'kunden', 'ind-import': 'kunden', 'adr-bearbeiten': 'kunden', myasi: 'kunden', dateien: 'kunden',
-    dbeg: 'begehungen', besuche: 'begehungen', besuch: 'begehungen', cklwahl: 'begehungen', bn: 'nachweise', pr: 'pruefungen', kd: 'dokumente', gfb: 'gfb', gfbm: 'gfb', ba: 'ba', auftraege: 'auftraege' };
-  let syncLaeuft = false;
-  // Knopf rechts im Kopf: in einem Modul gleicht er nur dieses ab, sonst (Zentrale, Start, Infocenter, Einstellungen) zeigt er nur den Verbindungsstand
-  function updSync() {
-    const m = ANSICHT_MODUL[aktuell.name], netz = navigator.onLine;
-    $sync.textContent = syncLaeuft ? 'Abgleich …' : !netz ? 'offline' : m ? `⟳ ${MODULE[m]}` : Drive.angemeldet ? 'verbunden' : 'nicht angemeldet';
-    $sync.disabled = syncLaeuft || !netz || !m;
-    $sync.classList.toggle('stand', !m || !netz);
-    if (m) $sync.dataset.m = m; else delete $sync.dataset.m;
-    const t = m && netz ? `Nur ${MODULE[m]} abgleichen` : '';
-    $sync.title = t; $sync.dataset.busy = t;
-    if (t && !syncLaeuft) $sync.setAttribute('aria-label', t); else $sync.removeAttribute('aria-label');
-    document.getElementById('allesBtn').disabled = syncLaeuft;
-  }
-  window.addEventListener('online', () => { updSync(); if (Drive.angemeldet) abgleichen(); });
-  window.addEventListener('offline', () => updSync());
+  // Selbsttätig (automatik): beim Öffnen, bei der Rückkehr in die App, bei wieder vorhandenem Netz und beim Wechsel in eine
+  // Hauptansicht. Eine kleine Anfrage fragt, ob sich in Drive etwas geändert hat, höchstens alle PAUSE Minuten; geladen wird nur
+  // der geänderte Bestand. Kein Takt, kein Anmeldefenster, keine Vorlagen, nichts während einer Bearbeitung.
+  // Neue Module: in schritteListe() (hoch und herunter) und TEILE (Änderungsprüfung) eintragen, in Info.lokal() mit „modul“.
+  const PAUSE = 5 * 60000;
+  let syncLaeuft = false, prueft = null, geprueft = 0, versuch = 0, hochOffen = false, standNr = 0;
 
-  // Anmeldung und Zielordner, gemeinsam für alle Umfänge
-  async function abgleichStart() {
-    await Drive.signIn(true); await Info.warten(); Drive.cacheLeeren();
+  // Anzeige rechts im Kopf: Stand, wartende Vorgänge, offline oder „Anmelden“
+  async function updSync() {
+    const nr = ++standNr, setze = (text, act, titel) => {
+      if (nr !== standNr) return;
+      $sync.textContent = text; $sync.title = titel; $sync.setAttribute('aria-label', titel);
+      $sync.classList.toggle('stand', act !== 'anmelden'); $sync.disabled = !act; $sync.dataset.act = act || '';
+    };
+    document.getElementById('allesBtn').disabled = syncLaeuft;
+    if (syncLaeuft || prueft) return setze(syncLaeuft ? 'Abgleich …' : 'prüft …', '', 'Abgleich mit Drive läuft');
+    const wart = (await Info.lokal()).filter(x => x.stand === 'wartet').length;
+    if (!navigator.onLine) return setze(wart ? `offline · ${wart}` : 'offline', 'zumInfo', `Kein Netz${wart ? `, ${wart} Vorgänge warten auf das Hochladen` : ''}`);
+    if (!(await Drive.bereit())) return setze('Anmelden', 'anmelden', 'Bei Google anmelden, damit die App Drive prüfen kann');
+    if (wart) return setze(`${wart} ${wart === 1 ? 'wartet' : 'warten'}`, 'zumInfo', `${wart} Vorgänge warten auf das Hochladen`);
+    const z = ((await DB.setting('infoStand')) || {}).zeit, t = z && new Date(z);
+    const kurz = !t ? 'kein Stand' : t.toDateString() === new Date().toDateString() ? 'Stand ' + uhr(t) : 'Stand ' + t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+    setze(kurz, 'zumInfo', t ? `Daten aus Drive, Stand ${t.toLocaleString('de-DE')}` : 'Noch nichts aus Drive geladen');
+  }
+
+  // ---------- Selbsttätig ----------
+  // [Bestand, passende Dateinamen, laden]. eigene: auch vom Gerät selbst hochgeladene Dateien zählen (Liste zeigt den Stand in Drive)
+  const inApp = async fn => fn(await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId));
+  const TEILE = [
+    { name: 'Kunden', re: /^(kunden_asd|kunde)\.json$/, laden: async () => kundenAbgleich(await kundenIds(), await inApp(x => x)), nurGeaendert: true },
+    { name: 'Entfernte Einträge', re: /^ansicht\.json$/, laden: () => Desktop.ansichtLaden() },
+    { name: 'Begehungen', re: /^Begehung_.*\.json$/, eigene: true, laden: () => Desktop.begehungenLaden(true) },
+    { name: 'Betriebsanweisungen', re: /^BA_.*\.json$/, laden: () => BA.listeLaden(true) },
+    { name: 'Betreuungsnachweise', re: /^betreuungsnachweise\.json$/, laden: () => inApp(Bn.uebersicht) },
+    { name: 'Kundendokumente', re: /^kundendokumente\.json$/, laden: () => inApp(Kd.uebersicht) },
+    { name: 'GfB aus myASI', re: /^gfb_myasi\.json$/, laden: () => GfBM.laden(true), nurGeaendert: true },
+    { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
+  ];
+  // Aufträge und Ergebnisse von Claude: Auftrag_*.json bzw. <auftrag-id>.json, also jede JSON-Datei ohne bekannten anderen Namen
+  const ANDERE_JSON = /^(GfB-Paket_|Regalpruefung_|Leiterpruefung_|checklisten_katalog|gfb_checklisten|piktogramme|kunden_asd_)/;
+  TEILE.push({ name: 'Aufträge', eigene: true, trifft: n => /\.json$/.test(n) && !ANDERE_JSON.test(n) && !TEILE.some(t => t.re && t.re.test(n)), laden: () => Desktop.auftraegeLaden(true) });
+  const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
+
+  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gfb', 'ba', 'dbeg'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
+  const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg) || !!document.querySelector('.vg');
+  // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
+  function leiseZeichnen() {
+    if (inBearbeitung() || !(OBEN.includes(aktuell.name) || aktuell.name === 'kunde')) return;
+    const a = document.activeElement;
+    if ((a && a.matches('input,textarea,select')) || [...$view.querySelectorAll('input[type=search],select')].some(x => x.value && x.id !== 'kdKunde')) return;
+    render();
+  }
+
+  // anlass: 'start' | 'zurueck' | 'netz' | 'angemeldet' | 'wechsel'
+  async function automatik(anlass) {
+    if (anlass !== 'wechsel') hochOffen = (await Info.lokal()).some(x => x.stand === 'wartet');
+    if (!navigator.onLine || syncLaeuft || prueft || inBearbeitung() || !(await Drive.bereit())) return updSync();
+    if (syncLaeuft || prueft) return;
+    // Liegengebliebene abgeschlossene Vorgänge hochladen. Bei eingeschaltetem Datensparmodus nur über „Alles abgleichen“.
+    if (hochOffen && !(navigator.connection && navigator.connection.saveData) && Date.now() - versuch > (anlass === 'angemeldet' ? 0 : PAUSE)) {
+      const module = [...new Set((await Info.lokal()).filter(x => x.stand === 'wartet').map(x => x.modul))];
+      if (module.length) { hochOffen = false; versuch = Date.now(); const r = await abgleichen({ nur: module, still: true }); if (r && !r.fehler) { versuch = 0; geprueft = 0; } }
+    }
+    hochOffen = false;
+    if (syncLaeuft || prueft || !['start', 'angemeldet'].includes(anlass) && Date.now() - geprueft < PAUSE) return updSync();
+    prueft = pruefen(); updSync();
+    let neu = false;
+    try { neu = await prueft; } catch (err) { console.warn('Prüfung', err); }
+    finally { prueft = null; updSync(); }
+    if (neu) leiseZeichnen();
+  }
+  async function pruefen() {
+    geprueft = Date.now();
+    Drive.hintergrund(true);
+    const fehler = [];
+    let geladen = 0;
+    try {
+      const alt = await DB.setting('drivePunkt'), g = alt ? await Drive.aenderungen(alt) : null;
+      const punkt = g ? g.punkt : await Drive.aenderungsPunkt();
+      const teile = g ? TEILE.filter(t => g.dateien.some(f => trifft(t, f))) : TEILE.filter(t => !t.nurGeaendert);   // ohne gültigen Punkt einmal alle Listen
+      for (const t of teile) {
+        try { await t.laden(); geladen++; } catch (err) { console.warn(t.name, err); fehler.push(`${t.name}: ${err.message || err}`); }
+      }
+      if (!fehler.length && punkt !== alt) await DB.setting('drivePunkt', punkt);   // sonst beim nächsten Mal erneut
+      try { await Info.melden(); } catch (err) { fehler.push(`Gerätestand: ${err.message || err}`); }
+    } catch (err) { console.warn('Prüfung', err); fehler.push(err.message || String(err)); }
+    finally { Drive.hintergrund(false); }
+    await Info.standSetzen(fehler);
+    return geladen > 0 || fehler.length > 0 || ['desk', 'start', 'info'].includes(aktuell.name);
+  }
+  window.addEventListener('online', () => automatik('netz'));
+  window.addEventListener('offline', () => updSync());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') automatik('zurueck'); });
+
+  // ---------- Auf Knopfdruck ----------
+  async function kundenIds() {
     const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
     if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
     const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
     if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
-    return { ids, appDir: await Drive.ensureFolder(CONFIG.appDataFolder, root), ko: k => kundenOrdner(k, ids, true) };
+    return ids;
+  }
+  // Anmeldung und Zielordner. still: nie ein Anmeldefenster öffnen
+  async function abgleichStart(still = false) {
+    if (!still) await Drive.signIn(true);
+    if (prueft) await Promise.race([prueft.catch(() => {}), new Promise(r => setTimeout(r, 20000))]);   // laufende Prüfung abwarten
+    Drive.hintergrund(still); Drive.cacheLeeren();
+    const ids = await kundenIds();
+    return { ids, appDir: await Drive.ensureFolder(CONFIG.appDataFolder, ids.root), ko: k => kundenOrdner(k, ids, true) };
   }
 
-  // [Name, Module, Funktion]. Eine zurückgegebene Zahl sind übertragene Dateien/Vorgänge. Reihenfolge: Kunden zuerst (Ordner),
-  // dann hochladen, danach den Stand der anderen Geräte holen.
+  // [Name, Modul (nur Schritte, die hochladen), Funktion]. Eine zurückgegebene Zahl sind übertragene Dateien/Vorgänge.
+  // Reihenfolge: Kunden zuerst (Ordner), dann hochladen, danach den Stand der anderen Geräte holen.
   const schritteListe = c => [
-    ['Kunden', ['kunden'], () => kundenAbgleich(c.ids, c.appDir)],
-    ['Checklisten-Katalog', ['begehungen', 'gfb'], () => Ckl.katalog(true)],
-    ['Begehungen hochladen', ['begehungen'], () => besucheHochladen(c.ids)],
-    ['Betreuungsnachweise', ['nachweise'], () => Bn.abgleich(c.ko, c.appDir)],
-    ['Vorlage Betreuungsnachweis', ['nachweise'], () => Bn.vorlageLaden(true)],
-    ['Regal- und Leiterprüfungen', ['pruefungen'], () => Pr.abgleich(c.ko, c.appDir)],
-    ['Kundendokumente', ['dokumente'], () => Kd.abgleich(c.ko, c.appDir)],
-    ['Vorlagen Kundendokumente', ['dokumente'], () => Kd.vorlagenLaden()],
-    ['GfB-Vorlagen', ['gfb'], () => GfB.schema(true)],
-    ['GfB-Checklisten', ['gfb'], () => GfB.abgleich(c.ko)],
-    ['GfB aus myASI', ['gfb'], () => GfBM.laden(true)],
-    ['Betriebsanweisungen', ['ba'], () => BA.listeLaden(true)],
-    ['Begehungen aus Drive', ['begehungen'], () => Desktop.begehungenLaden(true)],
-    ['Aufträge', ['begehungen', 'pruefungen', 'gfb', 'ba', 'auftraege'], () => Desktop.auftraegeLaden(true)],   // liefert den Bearbeitungsstand in den Modullisten
-    ['Entfernte Einträge', ['begehungen', 'nachweise', 'ba', 'auftraege'], () => Desktop.ansichtLaden()]
+    ['Kunden', 'kunden', () => kundenAbgleich(c.ids, c.appDir)],
+    ['Checklisten-Katalog', null, () => Ckl.katalog(true)],
+    ['Begehungen hochladen', 'begehungen', () => besucheHochladen(c.ids)],
+    ['Betreuungsnachweise', 'nachweise', () => Bn.abgleich(c.ko, c.appDir)],
+    ['Vorlage Betreuungsnachweis', null, () => Bn.vorlageLaden(true)],
+    ['Regal- und Leiterprüfungen', 'pruefungen', () => Pr.abgleich(c.ko, c.appDir)],
+    ['Kundendokumente', 'dokumente', () => Kd.abgleich(c.ko, c.appDir)],
+    ['Vorlagen Kundendokumente', null, () => Kd.vorlagenLaden()],
+    ['GfB-Vorlagen', null, () => GfB.schema(true)],
+    ['GfB-Checklisten', 'gfb', () => GfB.abgleich(c.ko)],
+    ['GfB aus myASI', null, () => GfBM.laden(true)],
+    ['Betriebsanweisungen', null, () => BA.listeLaden(true)],
+    ['Begehungen aus Drive', null, () => Desktop.begehungenLaden(true)],
+    ['Aufträge', null, () => Desktop.auftraegeLaden(true)],
+    ['Entfernte Einträge', null, () => Desktop.ansichtLaden()]
   ];
 
   // Ein Fehler in einem Schritt hält die übrigen nicht auf, wird am Ende aber genannt. Nach myASI wird nichts geschrieben.
+  // nur: Module, deren Vorgänge hochgeladen werden (sonst alles); still: selbsttätig, ohne Anmeldefenster;
   // update: danach die App-Version prüfen und laden (nur Knopf „Alles abgleichen“)
-  async function abgleichen(modul = null, update = false) {
-    if (syncLaeuft) { toast('Abgleich läuft bereits.'); return; }
-    if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
-    const titel = modul ? `${MODULE[modul]} abgleichen` : 'Alles abgleichen', fehler = [];
+  async function abgleichen({ nur = null, still = false, update = false } = {}) {
+    if (syncLaeuft) { if (!still) toast('Abgleich läuft bereits.'); return; }
+    if (!navigator.onLine) { if (!still) toast('Kein Netz. Abgleich später.'); return; }
+    const titel = !nur ? 'Alles abgleichen' : still ? 'Wartende Vorgänge hochladen' : 'Kunden abgleichen', fehler = [];
     syncLaeuft = true; updSync();
     const aus = Busy.an(titel + ' …');
     let n = 0;
     try {
-      const c = await abgleichStart();
-      const liste = schritteListe(c).filter(([, m]) => !modul || m.includes(modul));
-      if (!modul) liste.push(['Infocenter', [], () => Info.abschluss(!fehler.length)]);
+      const c = await abgleichStart(still);
+      const punkt = nur ? null : await Drive.aenderungsPunkt();   // vor dem Laden merken, damit nichts dazwischen verloren geht
+      const liste = schritteListe(c).filter(([, m]) => !nur || nur.includes(m));
+      if (!nur) liste.push(['Infocenter', null, () => Info.abschluss(!fehler.length)]);
       for (let i = 0; i < liste.length; i++) {
         const [name, , fn] = liste[i];
         Busy.text(`${titel}: ${name} (${i + 1} von ${liste.length}) …`);
@@ -885,8 +967,9 @@
           if (i < liste.length - 1 && (!navigator.onLine || !Drive.angemeldet)) { fehler.push('Verbindung oder Anmeldung verloren, übrige Schritte nicht ausgeführt'); break; }
         }
       }
-      if (fehler.length) { toast(`${modul ? MODULE[modul] + ': nicht' : 'Nicht'} vollständig abgeglichen. Fehler bei: ${fehler.join('; ')}.`, 12000); return { n, fehler: fehler.join('; ') }; }
-      if (modul) { toast(`${MODULE[modul]} abgeglichen: ${n} Übertragung(en) nach Drive. Andere Module wurden nicht abgeglichen.`, 5000); return { n, fehler: null }; }
+      if (fehler.length) { toast(`${nur ? titel + ': nicht vollständig' : 'Nicht vollständig abgeglichen'}. Fehler bei: ${fehler.join('; ')}.`, 12000); return { n, fehler: fehler.join('; ') }; }
+      if (nur) { toast(still ? 'Wartende Vorgänge wurden nach Drive hochgeladen.' : `Kunden abgeglichen: ${n} Übertragung(en) nach Drive.`, 5000); return { n, fehler: null }; }
+      await DB.setting('drivePunkt', punkt); geprueft = Date.now();
       await DB.setting('letzterAbgleich', new Date().toISOString());
       const offen = await Info.lokal(), ent = offen.filter(x => x.stand === 'entwurf').length, wart = offen.length - ent;
       const zusatz = (wart ? ` Achtung: ${wart} Vorgang/Vorgänge konnten nicht übertragen werden, siehe Infocenter.` : '') + (ent ? ` ${ent} Entwurf/Entwürfe noch nicht abgeschlossen, bleiben nur in diesem Gerät.` : '');
@@ -900,9 +983,10 @@
       return { n, fehler: null };
     } catch (err) { console.error(err); fehler.push(err.message || String(err)); toast(fehler[0], 7000); return { n, fehler: fehler[0] }; }
     finally {
-      try { if (fehler.length) await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: `${titel}: ${fehler.join('; ')}` }); else if (!modul) await DB.setting('letzterFehler', null); } catch (_) {}
-      syncLaeuft = false; aus(); updSync(); render();
-      if (modul) standMelden();
+      try { if (fehler.length) await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: `${titel}: ${fehler.join('; ')}` }); else if (!nur) await DB.setting('letzterFehler', null); } catch (_) {}
+      Drive.hintergrund(false);
+      syncLaeuft = false; aus(); updSync(); if (still) leiseZeichnen(); else render();
+      if (nur && !still) standMelden();   // selbsttätig folgt ohnehin die Prüfung
     }
   }
 
@@ -920,12 +1004,13 @@
       else if (nur.art === 'pruefung') n = await Pr.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'dokument') n = await Kd.abgleich(c.ko, c.appDir, nur.id);
       await DB.setting('letzterFehler', null);
+      geprueft = 0;   // nächster Wechsel in eine Liste prüft einmal, damit der Vorgang dort steht
       if (mitMeldung) toast('In Drive gespeichert. Übertragen wurde nur dieser Vorgang.', 5000);
     } catch (err) { console.error(err); fehler = err.message || String(err); toast(fehler, 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: fehler }); }
     finally { syncLaeuft = false; aus(); updSync(); render(); if (!fehler) standMelden(); }
     return { n, fehler };
   }
-  // Eigenen Gerätestand fürs Infocenter im Hintergrund melden, ohne andere Module nachzuladen
+  // Eigenen Gerätestand fürs Infocenter im Hintergrund melden (nur wenn er sich geändert hat)
   const standMelden = () => { if (navigator.onLine && Drive.angemeldet) Info.melden().catch(err => console.warn('Gerätestand', err)); };
 
   // Kunde aus diesem Gerät löschen, mit bereits übertragenen Besuchen. Nicht übertragene Besuche verhindern das Löschen.
@@ -1167,7 +1252,5 @@
     }).catch(err => console.warn('SW', err));
   }
 
-  updSync();
-  render();
-  Info.nachladen(false).then(() => updSync());   // beim Öffnen selbst nachladen, solange die Google-Anmeldung gilt
+  render().then(() => automatik('start'));
 })();

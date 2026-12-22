@@ -7,8 +7,7 @@ const Info = (() => {
   const PRUEF = { regal: 'Regalprüfung', leiter: 'Leiterprüfung' };
   const AUFTRAG = { 'vorlage-anfordern': 'Vorlage anfordern' };
   const STUFEN = { entwuerfe: 'Entwürfe', wartet: 'Wartet auf Abgleich', auftraege: 'Offene Aufträge', klaerung: 'Klärung nötig', ergebnisse: 'Neue Ergebnisse' };
-  const PAUSE = 5 * 60000;   // beim Zurückkehren in die App höchstens alle 5 Minuten selbst nachladen
-  let api, laufend = null, letzter = 0, hinweis = '', kette = Promise.resolve();
+  let api, kette = Promise.resolve();
 
   // ---------- Gerät ----------
   async function geraet() {
@@ -24,11 +23,12 @@ const Info = (() => {
     return g;
   }
 
-  // Offene Vorgänge in diesem Gerät, über alle Module. stand: 'entwurf' | 'wartet'
+  // Offene Vorgänge in diesem Gerät, über alle Module. stand: 'entwurf' | 'wartet'; modul: Schritt in app.js schritteListe()
   async function lokal() {
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     const out = [];
-    const dazu = (stand, art, kundeId, datum, href, kunde) => out.push({ stand, art, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
+    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gfb: 'gfb', kunde: 'kunden' };
+    const dazu = (stand, art, kundeId, datum, href, kunde) => out.push({ stand, modul: MODUL[href.slice(1).split('/')[0]], art, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
     for (const b of await DB.all('besuche')) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
       else if (b.status === 'abgeschlossen' || b.ckGeaendert) dazu('wartet', b.ckGeaendert ? 'Begehung (Checkliste geändert)' : 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
@@ -42,19 +42,23 @@ const Info = (() => {
     return out;
   }
 
-  // Eigenen Stand nach Drive melden. Nacheinander, damit nie zwei Dateien für dasselbe Gerät entstehen.
-  const melden = () => (kette = kette.catch(() => {}).then(meldenJetzt));
-  async function meldenJetzt() {
+  // Eigenen Stand nach Drive melden, nur wenn sich etwas geändert hat (immer: auch sonst). Nacheinander, damit nie zwei Dateien
+  // für dasselbe Gerät entstehen.
+  const melden = (immer = false) => (kette = kette.catch(() => {}).then(() => meldenJetzt(immer)));
+  async function meldenJetzt(immer) {
     const g = await geraet();
-    const daten = { format: 'mg-asi-geraet/1', id: g.id, name: g.name, art: g.art, app: CONFIG.appVersion, gemeldet: new Date().toISOString(),
-      eintraege: (await lokal()).map(({ href, ...x }) => x),
+    const inhalt = { format: 'mg-asi-geraet/1', id: g.id, name: g.name, art: g.art, app: CONFIG.appVersion,
+      eintraege: (await lokal()).map(({ href, modul, ...x }) => x),
       gesehen: (await DB.setting('infoGesehen')) || [], weg: (await DB.setting('infoWeg')) || [] };
+    const abdruck = JSON.stringify(inhalt);
+    if (!immer && (await DB.setting('geraetAbdruck')) === abdruck) return;
+    const daten = { ...inhalt, gemeldet: new Date().toISOString() };
     let id = await DB.setting('geraetDatei');
     if (id && !(await Drive.aktiv(id))) id = null;   // in Drive gelöscht: neu anlegen
     const dir = id ? null : await Drive.ensureFolder('geraete', await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId));
     const neu = await Drive.upload(`Geraet_${g.id}.json`, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, id || undefined);
     await DB.setting('geraetDatei', neu);
-    await DB.setting('geraetGemeldet', daten.gemeldet);
+    await DB.setting('geraetGemeldet', daten.gemeldet); await DB.setting('geraetAbdruck', abdruck);
   }
 
   // Stände der anderen Geräte lesen. Eine gerade nicht lesbare Datei behält den zuletzt bekannten Stand.
@@ -73,53 +77,13 @@ const Info = (() => {
     await DB.setting('geraete', { geladen: new Date().toISOString(), liste: [...nachId.values()] });
   }
 
-  // ---------- Nachladen ----------
-  // Schritte mit eigenem Fehlerfang; der Stand gilt nur als neu, wenn alle Schritte durchgelaufen sind.
-  async function schritte(liste) {
-    const fehler = [];
-    for (const [name, fn] of liste) { try { await fn(); } catch (err) { console.warn('Infocenter', name, err); fehler.push(`${name}: ${err.message || err}`); } }
-    await standSetzen(fehler);
-    return fehler;
-  }
+  // Stand der Daten aus Drive (app.js: Prüfung und „Alles abgleichen“); gilt nur als neu, wenn alles geklappt hat
   async function standSetzen(fehler = []) {
     const s = (await DB.setting('infoStand')) || {};
     await DB.setting('infoStand', fehler.length ? { ...s, fehler } : { zeit: new Date().toISOString(), fehler: [] });
-    letzter = Date.now(); hinweis = '';
   }
-  const MELDEN = ['Gerätestand melden', melden], GERAETE = ['Andere Geräte', geraeteLaden];
-  const AUFTR = ['Aufträge', () => Desktop.auftraegeLaden(true)], BAS = ['Betriebsanweisungen', () => BA.listeLaden(true)];
   // letzter Schritt von „Alles abgleichen“
-  async function abschluss(vollstaendig) { await melden(); await geraeteLaden(); if (vollstaendig) await standSetzen(); }
-
-  // interaktiv: Knopf „Aktualisieren“, darf die Google-Anmeldung öffnen. Sonst nur mit gültiger Anmeldung, nie mit Fenster.
-  async function nachladen(interaktiv) {
-    if (!navigator.onLine) { hinweis = 'offline'; return false; }
-    if (interaktiv) { await Drive.signIn(true); if (laufend) await laufend; }
-    if (laufend) return laufend;
-    if (api.belegt()) return false;
-    laufend = (async () => {
-      if (!interaktiv && !(await Drive.bereit())) { hinweis = 'anmeldung'; return false; }
-      const aus = Busy.an('Infocenter wird aktualisiert …');
-      zeigeLauf();
-      Drive.hintergrund(!interaktiv);
-      try {
-        const f = await schritte([MELDEN, ['Ansicht', () => Desktop.ansichtLaden()], ['Begehungen', () => Desktop.begehungenLaden(true)], AUFTR, BAS, GERAETE]);
-        if (f.length && !Drive.angemeldet) hinweis = 'anmeldung';
-        return !f.length;
-      } finally { Drive.hintergrund(false); aus(); }
-    })();
-    try { return await laufend; }
-    catch (err) { console.warn('Infocenter', err); return false; }
-    finally { laufend = null; api.updSync(); neuZeichnen(); }
-  }
-  // Abgleich wartet, bis ein laufendes Nachladen fertig ist (höchstens 20 s)
-  const warten = () => laufend ? Promise.race([laufend.catch(() => {}), new Promise(r => setTimeout(r, 20000))]) : Promise.resolve();
-  function zeigeLauf() { document.querySelectorAll('[data-infostand]').forEach(el => { el.textContent = 'wird aktualisiert …'; }); }
-  function neuZeichnen() {
-    const a = document.activeElement;
-    if (!['desk', 'start', 'info'].includes(api.aktuell().name) || (a && a.matches('input,textarea,select'))) return;
-    api.render();
-  }
+  async function abschluss(vollstaendig) { await melden(true); await geraeteLaden(); if (vollstaendig) await standSetzen(); }
 
   // ---------- Auswertung ----------
   async function sammeln() {
@@ -156,10 +120,9 @@ const Info = (() => {
   async function standZeile() {
     const s = (await DB.setting('infoStand')) || {};
     const grund = !navigator.onLine ? 'Kein Netz, angezeigt wird der zuletzt geladene Stand.'
-      : hinweis === 'anmeldung' ? 'Keine gültige Google-Anmeldung, bitte „Aktualisieren“ antippen.'
+      : !(await Drive.bereit()) ? 'Keine gültige Google-Anmeldung, bitte oben „Anmelden“ antippen.'
         : (s.fehler || []).length ? `Nicht vollständig aktualisiert (${s.fehler.join('; ')}).` : '';
-    return `<div class="row infostand"><span class="mut grow"><span data-infostand>${laufend ? 'wird aktualisiert …' : 'Stand ' + zeit(s.zeit)}</span>${grund ? `<br>${api.e(grund)}` : ''}</span>
-      <button type="button" class="btn" data-act="infoLaden" data-busy="Infocenter wird aktualisiert">Aktualisieren</button></div>`;
+    return `<p class="mut infostand">Stand ${zeit(s.zeit)}${grund ? `<br>${api.e(grund)}` : ''}</p>`;
   }
   // Block für Zentrale (PC) und Start (Handy)
   async function block() {
@@ -194,11 +157,11 @@ const Info = (() => {
         ${nur ? '<p><a class="btn" href="#info">Alles anzeigen</a></p>' : ''}
         ${await standZeile()}
         ${d.fehlerAuftraege ? `<div class="hint">${d.fehlerAuftraege} Datei(en) zu Aufträgen konnten nicht gelesen werden, die Zahlen können zu niedrig sein.</div>` : ''}
-        ${!d.geladen && (!nur || !['entwuerfe', 'wartet'].includes(nur)) ? '<div class="hint">Aufträge wurden auf diesem Gerät noch nicht geladen. „Aktualisieren“ holt sie aus Drive.</div>' : ''}
+        ${!d.geladen && (!nur || !['entwuerfe', 'wartet'].includes(nur)) ? '<div class="hint">Aufträge wurden auf diesem Gerät noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.</div>' : ''}
         ${sek('klaerung', d.klaerung.map(auftrag).join(''))}
         ${sek('ergebnisse', d.ergebnisse.map(auftrag).join(''), d.ergebnisse.length > 1 ? '<p><button type="button" class="btn" data-act="infoGesehen" data-alle="1">Alle als gesehen markieren</button></p>' : '')}
         ${sek('auftraege', d.auftraege.map(auftrag).join(''), d.auftraege.length ? '<div class="hint">Claude bearbeitet Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>' : '')}
-        ${sek('wartet', d.wartet.map(vorgang).join(''), d.wartet.length ? '<p class="mut">Abgeschlossen, aber noch nicht in Drive. Auf dem genannten Gerät „Alles abgleichen“ antippen.</p>' : '')}
+        ${sek('wartet', d.wartet.map(vorgang).join(''), d.wartet.length ? '<p class="mut">Abgeschlossen, aber noch nicht in Drive. Das genannte Gerät lädt sie beim nächsten Öffnen der App mit Netz und Google-Anmeldung selbst hoch.</p>' : '')}
         ${sek('entwuerfe', d.entwuerfe.map(vorgang).join(''), d.entwuerfe.some(x => !x.href) ? '<p class="mut">Entwürfe anderer Geräte lassen sich nur auf dem genannten Gerät öffnen.</p>' : '')}
         <p class="d-only"><a class="btn" href="#auftraege">Alle Aufträge</a></p>
         ${nur ? '' : `<h3>Geräte</h3>
@@ -209,7 +172,7 @@ const Info = (() => {
             ${Vorgang.wegKnopf('infoWeg', wegKey(x), 'Entfernen', `data-titel="${e(x.name)}"`)}</div>`).join('') || '<span class="mut">Noch kein anderes Gerät. Es erscheint nach seinem ersten Abgleich ab Version 0.6.39.</span>'}
         </div>
         ${doppelt ? '<div class="hint">Zwei Geräte haben denselben Namen. Bitte auf einem davon den Namen ändern, damit sie unterscheidbar sind.</div>' : ''}
-        <p class="mut">Jedes Gerät meldet beim Abgleich und beim Öffnen der App, was dort noch offen ist. Änderungen danach sind hier erst nach der nächsten Meldung zu sehen.</p>`}`;
+        <p class="mut">Jedes Gerät meldet beim Öffnen und Benutzen der App, wenn sich dort offene Vorgänge geändert haben.</p>`}`;
     }
   };
 
@@ -222,10 +185,6 @@ const Info = (() => {
   }
   async function aktion(t) {
     switch (t.dataset.act) {
-      case 'infoLaden':
-        if (!navigator.onLine) { api.toast('Kein Netz. Angezeigt wird der zuletzt geladene Stand.'); return true; }
-        if (api.belegt()) { api.toast('Abgleich läuft bereits.'); return true; }
-        api.toast(await nachladen(true) ? 'Infocenter aktualisiert.' : 'Nicht vollständig aktualisiert, siehe Hinweis im Infocenter.', 5000); return true;
       case 'infoGesehen': await merken('infoGesehen', t.dataset.alle ? (await sammeln()).ergebnisse.map(gesehenKey) : [t.dataset.key]); return true;
       case 'infoWeg':
         Busy.aus();
@@ -245,8 +204,6 @@ const Info = (() => {
       api.toast('Name gespeichert.');
       if (navigator.onLine && await Drive.bereit()) melden().catch(err => console.warn('Gerätestand', err));
     });
-    window.addEventListener('offline', () => neuZeichnen());
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - letzter > PAUSE) nachladen(false); });
   }
-  return { init, views, aktion, block, nachladen, abschluss, warten, melden, lokal };
+  return { init, views, aktion, block, abschluss, melden, lokal, geraeteLaden, standSetzen };
 })();
