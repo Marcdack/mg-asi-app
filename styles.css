@@ -27,6 +27,9 @@ main{max-width:860px;margin:0 auto;padding:14px 14px 96px;outline:none}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .tile{min-height:88px;flex-direction:column;align-items:flex-start;justify-content:flex-end;font-weight:600}
 .tile small{font-weight:400;color:var(--mut)}
+/* Kundendokumente: lange Titel wie „Brandschutzordnung“ passen ohne Trennung in die Kachel */
+.kd-tiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));margin-bottom:14px}
+.kd-tiles .tile{overflow-wrap:anywhere;text-align:left}
 label.f{display:block;margin:0 0 10px}
 label.f span{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}
 input[type=text],input[type=tel],input[type=email],input[type=number],input[type=date],input[type=time],input[type=search],select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
