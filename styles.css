@@ -8,7 +8,8 @@ h2{font-size:20px;margin:4px 0 12px}h3{font-size:17px;margin:0 0 8px}
 .top{position:sticky;top:0;z-index:5;background:#0d5c63;color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;gap:10px}
 .plate{display:flex;align-items:center;flex:0 0 auto;padding:3px 6px;border-radius:6px;background:var(--ye)}.plate img{height:30px;width:auto;display:block}
 .top h1{font-size:20px;margin:0;flex:1}
-.sync{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:16px;padding:4px 10px;font-size:13px}
+.sync{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:16px;padding:4px 10px;font-size:13px;white-space:nowrap}
+.sync:not(.stand){border:2px solid var(--ye);font-size:14px;font-weight:600;padding:5px 11px}.sync:disabled:not(.stand){opacity:.6}
 .alles{background:var(--ye);color:#1d1a00;border:0;border-radius:16px;padding:6px 12px;font-size:14px;font-weight:600;white-space:nowrap}.alles:disabled{opacity:.6}
 .alles .lang{display:none}.desk .alles .lang{display:inline}
 main{max-width:860px;margin:0 auto;padding:14px 14px 96px;outline:none}

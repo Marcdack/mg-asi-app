@@ -152,7 +152,7 @@
           <a class="btn tile" href="#pr">Regal / Leiter<small>Prüfung erfassen</small></a>
           <a class="btn tile" href="#kd">Kundendokumente<small>Alarmplan u. a.</small></a>
           ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
-          <button class="btn tile" data-act="sync">Abgleich: ${warten.length}<small>Begehungen warten auf Drive</small></button>` : ''}
+          <button class="btn tile" data-act="modul" data-m="begehungen">Abgleichen: ${warten.length}<small>Begehungen warten auf Drive</small></button>` : ''}
         </div>
         ${mitZaehler ? '' : await Info.block()}
         <div class="card" style="margin-top:12px">
@@ -313,7 +313,7 @@
         <div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
           <span class="grow">${e(x.kunde.name)}<br><span class="mut">${datumDE(x.datum)} · ${x.fotos} Fotos</span></span>
           <span class="badge ok">in Drive</span></a>
-          ${Desktop.entfKnopf('begehungen', x.id, false, `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „abgleichen“ holt sie aus Drive.'}</span>`}</div>
+          ${Desktop.entfKnopf('begehungen', x.id, false, `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „⟳ Begehungen“ oben holt sie aus Drive.'}</span>`}</div>
         ${dc ? `<p class="mut">Stand ${new Date(dc.geladen).toLocaleString('de-DE')}. Laufende Erfassungen bleiben auf dem Gerät, auf dem sie erfasst werden.</p>` : ''}`;
     },
 
@@ -381,7 +381,7 @@
         <div class="card">
           ${b.status === 'erfassung' ? `<button class="btn pri" data-act="abschliessen">Speichern und abschließen</button>
             <p class="mut">Danach werden die ausgewählten Fotos, SDB und die Checkliste beim nächsten Abgleich nach Drive übertragen.</p>` : ''}
-          ${b.status === 'abgeschlossen' ? `<button class="btn ye" data-act="sync">Jetzt abgleichen</button> <button class="btn" data-act="oeffnen">wieder öffnen</button>` : ''}
+          ${b.status === 'abgeschlossen' ? `<button class="btn ye" data-act="besuchHoch">Diese Begehung hochladen</button> <button class="btn" data-act="oeffnen">wieder öffnen</button>` : ''}
           ${b.status === 'synchronisiert' ? `<p class="mut">Weiterbearbeitung am Desktop.</p>` : ''}
         </div>
         <p><button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}">Aus der App entfernen</button></p>`;
@@ -444,17 +444,17 @@
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Foto.init({ toast, render: () => render() });
-  MyASI.init({ e, toast, render: () => render(), sync: () => sync() });
+  MyASI.init({ e, toast, render: () => render(), sync: () => abgleichen('kunden') });
   Dateien.init({ e, toast, render: () => render() });
   GfB.init({ e, toast, datumDE, render: () => render() });
   Ckl.init({ e, toast, datumDE, render: () => render() });
   GfBM.init({ e, toast, datumDE, render: () => render() });
-  IndImport.init({ e, toast, render: () => render(), sync: () => sync(), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
-  Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
-  Pr.init({ e, toast, datumDE, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
-  Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: nur => sync(false, nur), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  IndImport.init({ e, toast, render: () => render(), sync: () => abgleichen('kunden'), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
+  Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  Pr.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
+  Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
 
-  Info.init({ e, toast, datumDE, render: () => render(), aktuell: () => aktuell, updSync: () => updSync(), belegt: () => syncLaeuft || allesLaeuft });
+  Info.init({ e, toast, datumDE, render: () => render(), aktuell: () => aktuell, updSync: () => updSync(), belegt: () => syncLaeuft });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -466,6 +466,7 @@
     urlsFreigeben();
     const y = window.scrollY;
     aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
+    updSync();
     const ausR = Busy.an('Lädt …');
     try { $view.innerHTML = await views[aktuell.name](aktuell.arg); }
     catch (err) { console.error(err); $view.innerHTML = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
@@ -576,7 +577,7 @@
           if (online && online === CONFIG.appVersion) { toast(`Aktuell: Version ${online}.`); return; }
           return updateLaden(online);
         }
-        case 'alles': return allesAbgleichen();
+        case 'alles': return abgleichen(null, true);
         case 'kundeLoeschen': {
           const k = await DB.get('kunden', t.dataset.id); if (!k) return;
           if (!navigator.onLine) { toast('Endgültiges Löschen gilt für alle Geräte und braucht deshalb Netz.', 5000); return; }
@@ -645,13 +646,14 @@
           if (b.beginn && new Date(ende) <= new Date(b.beginn)) { toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return; }
           if (await Bn.fehlt(await DB.get('kunden', b.kundeId)) && !confirm('Erstbesuch: Für diesen Kunden liegt noch kein unterschriebener Betreuungsnachweis vor (Pflicht).\n\nTrotzdem abschließen?\n\nAbbrechen: zurück, Nachweis über „Betreuungsnachweis ausfüllen“.')) return;
           const bid = aktuell.arg;
-          await Vorgang.abschliessen({ was: 'Begehung', sync: () => sync(false, { art: 'besuch', id: bid }), render, toast,
+          await Vorgang.abschliessen({ was: 'Begehung', sync: () => vorgangHochladen({ art: 'besuch', id: bid }), render, toast,
             angekommen: async () => ((await DB.get('besuche', aktuell.arg)) || {}).status === 'synchronisiert',
             setzen: () => besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
           return render();
         }
         case 'oeffnen': await besuchAendern(b => { b.status = 'erfassung'; }); return render();
-        case 'sync': return sync();
+        case 'modul': return abgleichen(t.dataset.m);
+        case 'besuchHoch': return vorgangHochladen({ art: 'besuch', id: aktuell.arg }, true);
         case 'anmelden': await Drive.signIn(true); toast('Google-Anmeldung erfolgreich.'); updSync(); return;
         case 'persist': {
           const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
@@ -806,59 +808,125 @@
     location.reload();
   }
 
-  // ---------- Alles abgleichen (Knopf im Kopf, in jeder Ansicht) ----------
-  // Erst der normale Abgleich, danach alle Bestände, die sonst je Modul einzeln „Neu laden“ brauchen, zuletzt die App-Version.
-  // Ein Fehler in einem Schritt hält die übrigen nicht auf, wird am Ende aber genannt. Nach myASI wird nichts geschrieben.
-  let allesLaeuft = false;
-  async function allesAbgleichen() {
-    if (allesLaeuft || syncLaeuft) { toast('Abgleich läuft bereits.'); return; }
-    if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
-    allesLaeuft = true;
-    const knopf = document.getElementById('allesBtn'); knopf.disabled = true;
-    const ausA = Busy.an('Alles abgleichen …');
-    try {
-      const fehler = [];
-      const r = await sync(true);
-      if (r.fehler) {
-        if (!Drive.angemeldet) { toast(r.fehler, 7000); return; }
-        fehler.push(`Begehungen und Kunden (${r.fehler})`);
-      }
-      const schritte = [
-        ['Aufträge', () => Desktop.auftraegeLaden(true)],
-        ['Betriebsanweisungen', () => BA.listeLaden(true)],
-        ['GfB-Vorlagen', () => GfB.schema(true)],
-        ['GfB aus myASI', () => GfBM.laden(true)],
-        ['Checklisten-Katalog', () => Ckl.katalog(true)],
-        ['Vorlage Betreuungsnachweis', () => Bn.vorlageLaden(true)],
-        ['Vorlagen Kundendokumente', () => Kd.vorlagenLaden()],
-        ['Infocenter', () => Info.abschluss(!fehler.length)]
-      ];
-      for (let i = 0; i < schritte.length; i++) {
-        const [name, fn] = schritte[i];
-        Busy.text(`Alles abgleichen: ${name} (${i + 1} von ${schritte.length}) …`);
-        try { await fn(); } catch (err) { console.error(name, err); fehler.push(`${name} (${err.message || err})`); }
-      }
-      const entwuerfe = Object.values(await GfB.alle()).filter(p => p.status === 'Entwurf').length;
-      const zusatz = entwuerfe ? ` ${entwuerfe} GfB-Checkliste(n) sind noch Entwurf und nur in diesem Gerät.` : '';
-      Busy.text('Alles abgleichen: App-Version prüfen …');
-      const online = await versionOnline();
-      const neu = online && online !== CONFIG.appVersion;
-      if (fehler.length) toast(`Nicht vollständig abgeglichen. Fehler bei: ${fehler.join('; ')}.${zusatz}`, 12000);
-      else toast(`Alles abgeglichen: ${r.n} Datei(en) übertragen.${zusatz}${neu ? ` Version ${online} ist verfügbar.` : ''}`, 7000);
-      // Neue Version nur aus einer Hauptansicht laden, damit in Formularen nichts verloren geht
-      const [n, a] = location.hash.slice(1).split('/');
-      if (neu && !fehler.length && (!n || (OBEN.includes(n) && !a))) await updateLaden(online, 'Alles abgeglichen. ');
-    } finally { allesLaeuft = false; knopf.disabled = false; ausA(); updSync(); render(); }
+  // ---------- Abgleich mit Drive ----------
+  // Drei klar getrennte Umfänge (Marco 22.12.2026):
+  //   abgleichen()          „Alles abgleichen“: sämtliche Module hoch und herunter, Vorlagen, Infocenter, App-Version
+  //   abgleichen('<modul>') Knopf rechts im Kopf und „Abgleichen“ in der Modulansicht: nur die Daten dieses Moduls
+  //   vorgangHochladen(nur) „Speichern & abgleichen“: nur dieser eine Vorgang
+  // Neue Module: hier in MODULE, ANSICHT_MODUL und schritteListe() eintragen, sonst fehlen sie im Abgleich.
+  const MODULE = { kunden: 'Kunden', begehungen: 'Begehungen', nachweise: 'Nachweise', pruefungen: 'Regal/Leiter', dokumente: 'Dokumente', gfb: 'GfB', ba: 'BA', auftraege: 'Aufträge' };
+  const ANSICHT_MODUL = { kunden: 'kunden', kunde: 'kunden', 'neuer-individual': 'kunden', 'ind-bearbeiten': 'kunden', 'ind-import': 'kunden', 'adr-bearbeiten': 'kunden', myasi: 'kunden', dateien: 'kunden',
+    dbeg: 'begehungen', besuche: 'begehungen', besuch: 'begehungen', cklwahl: 'begehungen', bn: 'nachweise', pr: 'pruefungen', kd: 'dokumente', gfb: 'gfb', gfbm: 'gfb', ba: 'ba', auftraege: 'auftraege' };
+  let syncLaeuft = false;
+  // Knopf rechts im Kopf: in einem Modul gleicht er nur dieses ab, sonst (Zentrale, Start, Infocenter, Einstellungen) zeigt er nur den Verbindungsstand
+  function updSync() {
+    const m = ANSICHT_MODUL[aktuell.name], netz = navigator.onLine;
+    $sync.textContent = syncLaeuft ? 'Abgleich …' : !netz ? 'offline' : m ? `⟳ ${MODULE[m]}` : Drive.angemeldet ? 'verbunden' : 'nicht angemeldet';
+    $sync.disabled = syncLaeuft || !netz || !m;
+    $sync.classList.toggle('stand', !m || !netz);
+    if (m) $sync.dataset.m = m; else delete $sync.dataset.m;
+    const t = m && netz ? `Nur ${MODULE[m]} abgleichen` : '';
+    $sync.title = t; $sync.dataset.busy = t;
+    if (t && !syncLaeuft) $sync.setAttribute('aria-label', t); else $sync.removeAttribute('aria-label');
+    document.getElementById('allesBtn').disabled = syncLaeuft;
+  }
+  window.addEventListener('online', () => { updSync(); if (Drive.angemeldet) abgleichen(); });
+  window.addEventListener('offline', () => updSync());
+
+  // Anmeldung und Zielordner, gemeinsam für alle Umfänge
+  async function abgleichStart() {
+    await Drive.signIn(true); await Info.warten(); Drive.cacheLeeren();
+    const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
+    if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
+    const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
+    if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
+    return { ids, appDir: await Drive.ensureFolder(CONFIG.appDataFolder, root), ko: k => kundenOrdner(k, ids, true) };
   }
 
-  // ---------- Abgleich mit Drive ----------
-  let syncLaeuft = false;
-  function updSync(txt) {
-    $sync.textContent = txt || (!navigator.onLine ? 'offline' : Drive.angemeldet ? 'verbunden' : 'abgleichen');
+  // [Name, Module, Funktion]. Eine zurückgegebene Zahl sind übertragene Dateien/Vorgänge. Reihenfolge: Kunden zuerst (Ordner),
+  // dann hochladen, danach den Stand der anderen Geräte holen.
+  const schritteListe = c => [
+    ['Kunden', ['kunden'], () => kundenAbgleich(c.ids, c.appDir)],
+    ['Checklisten-Katalog', ['begehungen', 'gfb'], () => Ckl.katalog(true)],
+    ['Begehungen hochladen', ['begehungen'], () => besucheHochladen(c.ids)],
+    ['Betreuungsnachweise', ['nachweise'], () => Bn.abgleich(c.ko, c.appDir)],
+    ['Vorlage Betreuungsnachweis', ['nachweise'], () => Bn.vorlageLaden(true)],
+    ['Regal- und Leiterprüfungen', ['pruefungen'], () => Pr.abgleich(c.ko, c.appDir)],
+    ['Kundendokumente', ['dokumente'], () => Kd.abgleich(c.ko, c.appDir)],
+    ['Vorlagen Kundendokumente', ['dokumente'], () => Kd.vorlagenLaden()],
+    ['GfB-Vorlagen', ['gfb'], () => GfB.schema(true)],
+    ['GfB-Checklisten', ['gfb'], () => GfB.abgleich(c.ko)],
+    ['GfB aus myASI', ['gfb'], () => GfBM.laden(true)],
+    ['Betriebsanweisungen', ['ba'], () => BA.listeLaden(true)],
+    ['Begehungen aus Drive', ['begehungen'], () => Desktop.begehungenLaden(true)],
+    ['Aufträge', ['begehungen', 'pruefungen', 'gfb', 'ba', 'auftraege'], () => Desktop.auftraegeLaden(true)],   // liefert den Bearbeitungsstand in den Modullisten
+    ['Entfernte Einträge', ['begehungen', 'nachweise', 'ba', 'auftraege'], () => Desktop.ansichtLaden()]
+  ];
+
+  // Ein Fehler in einem Schritt hält die übrigen nicht auf, wird am Ende aber genannt. Nach myASI wird nichts geschrieben.
+  // update: danach die App-Version prüfen und laden (nur Knopf „Alles abgleichen“)
+  async function abgleichen(modul = null, update = false) {
+    if (syncLaeuft) { toast('Abgleich läuft bereits.'); return; }
+    if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
+    const titel = modul ? `${MODULE[modul]} abgleichen` : 'Alles abgleichen', fehler = [];
+    syncLaeuft = true; updSync();
+    const aus = Busy.an(titel + ' …');
+    let n = 0;
+    try {
+      const c = await abgleichStart();
+      const liste = schritteListe(c).filter(([, m]) => !modul || m.includes(modul));
+      if (!modul) liste.push(['Infocenter', [], () => Info.abschluss(!fehler.length)]);
+      for (let i = 0; i < liste.length; i++) {
+        const [name, , fn] = liste[i];
+        Busy.text(`${titel}: ${name} (${i + 1} von ${liste.length}) …`);
+        try { const r = await fn(); if (typeof r === 'number') n += r; }
+        catch (err) {
+          console.error(name, err); fehler.push(`${name} (${err.message || err})`);
+          if (i < liste.length - 1 && (!navigator.onLine || !Drive.angemeldet)) { fehler.push('Verbindung oder Anmeldung verloren, übrige Schritte nicht ausgeführt'); break; }
+        }
+      }
+      if (fehler.length) { toast(`${modul ? MODULE[modul] + ': nicht' : 'Nicht'} vollständig abgeglichen. Fehler bei: ${fehler.join('; ')}.`, 12000); return { n, fehler: fehler.join('; ') }; }
+      if (modul) { toast(`${MODULE[modul]} abgeglichen: ${n} Übertragung(en) nach Drive. Andere Module wurden nicht abgeglichen.`, 5000); return { n, fehler: null }; }
+      await DB.setting('letzterAbgleich', new Date().toISOString());
+      const offen = await Info.lokal(), ent = offen.filter(x => x.stand === 'entwurf').length, wart = offen.length - ent;
+      const zusatz = (wart ? ` Achtung: ${wart} Vorgang/Vorgänge konnten nicht übertragen werden, siehe Infocenter.` : '') + (ent ? ` ${ent} Entwurf/Entwürfe noch nicht abgeschlossen, bleiben nur in diesem Gerät.` : '');
+      let online = '';
+      if (update) { Busy.text('Alles abgleichen: App-Version prüfen …'); online = await versionOnline(); }
+      const neu = online && online !== CONFIG.appVersion;
+      toast(`Alles abgeglichen: ${n} Übertragung(en) nach Drive.${zusatz}${neu ? ` Version ${online} ist verfügbar.` : ''}`, 7000);
+      // Neue Version nur aus einer Hauptansicht laden, damit in Formularen nichts verloren geht
+      const [v, a] = location.hash.slice(1).split('/');
+      if (neu && (!v || (OBEN.includes(v) && !a))) await updateLaden(online, 'Alles abgeglichen. ');
+      return { n, fehler: null };
+    } catch (err) { console.error(err); fehler.push(err.message || String(err)); toast(fehler[0], 7000); return { n, fehler: fehler[0] }; }
+    finally {
+      try { if (fehler.length) await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: `${titel}: ${fehler.join('; ')}` }); else if (!modul) await DB.setting('letzterFehler', null); } catch (_) {}
+      syncLaeuft = false; aus(); updSync(); render();
+      if (modul) standMelden();
+    }
   }
-  $sync.addEventListener('click', () => sync());
-  window.addEventListener('online', () => { updSync(); if (Drive.angemeldet) sync(); });
-  window.addEventListener('offline', () => updSync());
+
+  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument', id }
+  // mitMeldung: Ergebnis als Hinweis zeigen (ohne Vorgang-Dialog aufgerufen)
+  async function vorgangHochladen(nur, mitMeldung = false) {
+    if (syncLaeuft) { if (mitMeldung) toast('Abgleich läuft bereits.'); return; }
+    if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
+    let fehler = null, n = 0;
+    syncLaeuft = true; updSync(); const aus = Busy.an('Hochladen nach Drive: Anmeldung prüfen …');
+    try {
+      const c = await abgleichStart();
+      if (nur.art === 'besuch') { const b = await DB.get('besuche', nur.id); if (b) n = await besuchHochladen(b, c.ids, 1, 1); }
+      else if (nur.art === 'nachweis') n = await Bn.abgleich(c.ko, c.appDir, nur.id);
+      else if (nur.art === 'pruefung') n = await Pr.abgleich(c.ko, c.appDir, nur.id);
+      else if (nur.art === 'dokument') n = await Kd.abgleich(c.ko, c.appDir, nur.id);
+      await DB.setting('letzterFehler', null);
+      if (mitMeldung) toast('In Drive gespeichert. Übertragen wurde nur dieser Vorgang.', 5000);
+    } catch (err) { console.error(err); fehler = err.message || String(err); toast(fehler, 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: fehler }); }
+    finally { syncLaeuft = false; aus(); updSync(); render(); if (!fehler) standMelden(); }
+    return { n, fehler };
+  }
+  // Eigenen Gerätestand fürs Infocenter im Hintergrund melden, ohne andere Module nachzuladen
+  const standMelden = () => { if (navigator.onLine && Drive.angemeldet) Info.melden().catch(err => console.warn('Gerätestand', err)); };
 
   // Kunde aus diesem Gerät löschen, mit bereits übertragenen Besuchen. Nicht übertragene Besuche verhindern das Löschen.
   async function kundeLokalLoeschen(k) {
@@ -965,155 +1033,120 @@
     return n;
   }
 
-  // still: ohne Meldung und Neuaufbau, Ergebnis {n, fehler} wertet allesAbgleichen aus
-  // nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument', id } überträgt ausschließlich diesen Vorgang (Marco 22.12.:
-  // „Speichern & abgleichen“ lädt nur die Daten des gerade abgeschlossenen Vorgangs hoch, nicht den ganzen Bestand)
-  async function sync(still = false, nur = null) {
-    if (syncLaeuft) return;
-    if (!navigator.onLine) { toast('Kein Netz. Abgleich später.'); return; }
-    let fehler = null;
-    syncLaeuft = true; updSync('Abgleich …'); const ausS = Busy.an(nur ? 'Hochladen nach Drive: Anmeldung prüfen …' : 'Abgleich mit Drive …');
-    let n = 0, nOrdner = 0;
-    try {
-      await Drive.signIn(true); await Info.warten(); Drive.cacheLeeren();
-      const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
-      if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
-      const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
-      if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
-      if (nur) {
-        const appDirN = await Drive.findFolder(CONFIG.appDataFolder, root) || await Drive.ensureFolder(CONFIG.appDataFolder, root);
-        const ko = k => kundenOrdner(k, ids, true);
-        if (nur.art === 'besuch') { const b = await DB.get('besuche', nur.id); if (b) n += await besuchHochladen(b, ids, 1, 1); }
-        else if (nur.art === 'nachweis') n += await Bn.abgleich(ko, appDirN, nur.id);
-        else if (nur.art === 'pruefung') n += await Pr.abgleich(ko, appDirN, nur.id);
-        else if (nur.art === 'dokument') n += await Kd.abgleich(ko, appDirN, nur.id);
-        await DB.setting('letzterFehler', null);
-        return { n, fehler: null };
-      }
+  // Alle abgeschlossenen oder nachträglich geänderten Besuche. Scheitert einer, werden die übrigen trotzdem übertragen.
+  async function besucheHochladen(ids) {
+    const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen' || (b.status === 'synchronisiert' && b.ckGeaendert)), fehler = [];
+    let n = 0, i = 0;
+    for (const b of besuche) {
+      try { n += await besuchHochladen(b, ids, ++i, besuche.length); }
+      catch (err) { console.error(err); fehler.push(`Begehung vom ${datumDE(b.datum)}: ${err.message || err}`); if (!navigator.onLine) break; }
+    }
+    if (fehler.length) throw new Error(fehler.join('; '));
+    return n;
+  }
 
-      // Endgültig gelöschte Kunden (alle Geräte): nicht importieren, lokal entfernen
-      const gelSync = geloeschtSet(await Desktop.ansichtLaden());
-      for (const k of (await DB.all('kunden')).filter(k => gelSync.has(kSchl(k)))) await kundeLokalLoeschen(k);
+  // Modul Kunden: ASD-Kundenliste, Kundenordner, Individual-Kunden mit Standorten und Stammdaten, entfernte/gelöschte Kunden, Adressen
+  async function kundenAbgleich(ids, appDir) {
+    let n = 0;
+    // Endgültig gelöschte Kunden (alle Geräte): nicht importieren, lokal entfernen
+    const gelSync = geloeschtSet(await Desktop.ansichtLaden());
+    for (const k of (await DB.all('kunden')).filter(k => gelSync.has(kSchl(k)))) await kundeLokalLoeschen(k);
 
-      Busy.text('Abgleich: ASD-Kundenliste lesen …');
-      // 1. ASD-Kundenliste aus Drive (nur lesen)
-      const appDir = await Drive.findFolder(CONFIG.appDataFolder, root);
-      const kf = appDir && await Drive.findFile(CONFIG.asdKundenDatei, appDir);
-      const adrAend = (await Desktop.ansichtLaden()).adressen || {};
-      if (kf) {
-        const liste = await Drive.readJson(kf.id);
-        const neu = liste.kunden || liste;
-        const stand = liste.datenstand || liste.abgerufen || '';
-        for (const x of neu) {
-          const id = 'asd-' + x.nr;
-          if (gelSync.has(id)) continue;
-          const alt = await DB.get('kunden', id);
-          await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name || (alt && alt.name) || x.nr, ansprechListe: x.ansprechListe || null, vertrag: x.vertrag || '', betreuungSeit: x.betreuungSeit || '', mitarbeiter: x.mitarbeiter || '', ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt,
-            telefon: x.telefon || '', email: x.email || '', branche: x.branche || '', gfb: x.gfb || null, kontingent: x.kontingent || null, stand, nichtInListe: false, ...adrAnwenden(id, x, adrAend) });
-        }
-        // Kunden, die nicht mehr in der Liste stehen, nicht löschen (Begehungen könnten daran hängen), nur kennzeichnen.
-        const nrs = new Set(neu.map(x => 'asd-' + x.nr));
-        for (const k of (await DB.all('kunden')).filter(k => k.typ === 'asd' && !nrs.has(k.id) && !k.nichtInListe)) {
-          k.nichtInListe = true; await DB.put('kunden', k);
-        }
+    Busy.text('Abgleich: ASD-Kundenliste lesen …');
+    // 1. ASD-Kundenliste aus Drive (nur lesen)
+    const kf = await Drive.findFile(CONFIG.asdKundenDatei, appDir);
+    const adrAend = (await Desktop.ansichtLaden()).adressen || {};
+    if (kf) {
+      const liste = await Drive.readJson(kf.id);
+      const neu = liste.kunden || liste;
+      const stand = liste.datenstand || liste.abgerufen || '';
+      for (const x of neu) {
+        const id = 'asd-' + x.nr;
+        if (gelSync.has(id)) continue;
+        const alt = await DB.get('kunden', id);
+        await DB.put('kunden', { ...(alt || {}), id, typ: 'asd', nr: x.nr, myasiId: x.myasiId || x.id, name: x.name || (alt && alt.name) || x.nr, ansprechListe: x.ansprechListe || null, vertrag: x.vertrag || '', betreuungSeit: x.betreuungSeit || '', mitarbeiter: x.mitarbeiter || '', ort: x.ort || '', anschrift: x.anschrift || '', ansprech: x.ansprech || '', bereiche: x.bereiche || '', gruppe: x.betriebsgruppe || '', gesperrt: !!x.gesperrt,
+          telefon: x.telefon || '', email: x.email || '', branche: x.branche || '', gfb: x.gfb || null, kontingent: x.kontingent || null, stand, nichtInListe: false, ...adrAnwenden(id, x, adrAend) });
       }
+      // Kunden, die nicht mehr in der Liste stehen, nicht löschen (Begehungen könnten daran hängen), nur kennzeichnen.
+      const nrs = new Set(neu.map(x => 'asd-' + x.nr));
+      for (const k of (await DB.all('kunden')).filter(k => k.typ === 'asd' && !nrs.has(k.id) && !k.nichtInListe)) {
+        k.nichtInListe = true; await DB.put('kunden', k);
+      }
+    }
 
-      Busy.text('Abgleich: Kundenordner prüfen …');
-      // 1a. Kundenordner für alle ASD-Kunden (Marco 16.12.): vorhandene Ordner <Nr>_<Name> zuordnen, fehlende anlegen, ohne Unterordner
-      const asdOrdner = await Drive.list(`'${ids.asd}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-      const asdAktiv = new Set(asdOrdner.map(f => f.id));
-      for (const k of (await DB.all('kunden')).filter(k => k.typ === 'asd' && !gelSync.has(kSchl(k)) && !k.nichtInListe && (!k.driveFolderId || !asdAktiv.has(k.driveFolderId)))) {
-        const nr = sauber(k.nr);
-        const f = asdOrdner.find(x => x.name.startsWith(nr + '_') || x.name === nr || x.name.startsWith(nr + ' '));
-        if (f) { k.driveFolderId = f.id; k.driveFolderName = f.name; }
-        else if (!k.name || k.name === k.nr) continue;   // ohne Firmennamen keinen Ordner anlegen
-        else {
-          k.driveFolderName = `${nr}_${sauber(k.name)}`;
-          k.driveFolderId = await Drive.createFolder(k.driveFolderName, ids.asd);
-          asdOrdner.push({ id: k.driveFolderId, name: k.driveFolderName }); nOrdner++;
-        }
-        await DB.put('kunden', k);
+    Busy.text('Abgleich: Kundenordner prüfen …');
+    // 1a. Kundenordner für alle ASD-Kunden (Marco 16.12.): vorhandene Ordner <Nr>_<Name> zuordnen, fehlende anlegen, ohne Unterordner
+    const asdOrdner = await Drive.list(`'${ids.asd}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    const asdAktiv = new Set(asdOrdner.map(f => f.id));
+    for (const k of (await DB.all('kunden')).filter(k => k.typ === 'asd' && !gelSync.has(kSchl(k)) && !k.nichtInListe && (!k.driveFolderId || !asdAktiv.has(k.driveFolderId)))) {
+      const nr = sauber(k.nr);
+      const f = asdOrdner.find(x => x.name.startsWith(nr + '_') || x.name === nr || x.name.startsWith(nr + ' '));
+      if (f) { k.driveFolderId = f.id; k.driveFolderName = f.name; }
+      else if (!k.name || k.name === k.nr) continue;   // ohne Firmennamen keinen Ordner anlegen
+      else {
+        k.driveFolderName = `${nr}_${sauber(k.name)}`;
+        k.driveFolderId = await Drive.createFolder(k.driveFolderName, ids.asd);
+        asdOrdner.push({ id: k.driveFolderId, name: k.driveFolderName }); n++;
       }
+      await DB.put('kunden', k);
+    }
 
-      Busy.text('Abgleich: Individual-Kunden …');
-      // 1b. Individual-Kunden geräteübergreifend: Ordner unter Individual_Kunden, Stammdaten in 000_Stammdaten/kunde.json
-      const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-      let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
-      const aktiveIds = new Set(indOrdner.map(f => f.id));
-      async function indImport(f, hauptId) {
-        if (gelSync.has('ind-ordner:' + f.id)) return null;
-        let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name && (x.hauptId || null) === (hauptId || null));
-        if (!k) { k = { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', ausDrive: true }; lokal.push(k); }
-        k.driveFolderId = f.id;
-        if (hauptId) k.hauptId = hauptId;
-        if (!k.stammGeaendert) {   // lokale Änderungen haben Vorrang, sonst Stand aus Drive übernehmen
-          const st = await Drive.findFolder('000_Stammdaten', f.id);
-          const kj = st && await Drive.findFile('kunde.json', st);
-          if (kj) {
-            const d = await Drive.readJson(kj.id);
-            Object.assign(k, Object.fromEntries(IndImport.STAMM.map(f => [f.k, d[f.k] || ''])), { stammDriveId: kj.id });
-          }
-        }
-        await DB.put('kunden', k);
-        return k;
-      }
-      for (const f of indOrdner) {
-        const h = await indImport(f, null);
-        // Standorte: Unterordner „Standorte“ im Ordner des Hauptkunden
-        const so = await Drive.findFolder('Standorte', f.id);
-        if (so) for (const sf of await Drive.list(`'${so}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`)) {
-          aktiveIds.add(sf.id);
-          if (h) await indImport(sf, h.id);
+    Busy.text('Abgleich: Individual-Kunden …');
+    // 1b. Individual-Kunden geräteübergreifend: Ordner unter Individual_Kunden, Stammdaten in 000_Stammdaten/kunde.json
+    const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+    let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
+    const aktiveIds = new Set(indOrdner.map(f => f.id));
+    async function indImport(f, hauptId) {
+      if (gelSync.has('ind-ordner:' + f.id)) return null;
+      let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name && (x.hauptId || null) === (hauptId || null));
+      if (!k) { k = { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', ausDrive: true }; lokal.push(k); }
+      k.driveFolderId = f.id;
+      if (hauptId) k.hauptId = hauptId;
+      if (!k.stammGeaendert) {   // lokale Änderungen haben Vorrang, sonst Stand aus Drive übernehmen
+        const st = await Drive.findFolder('000_Stammdaten', f.id);
+        const kj = st && await Drive.findFile('kunde.json', st);
+        if (kj) {
+          const d = await Drive.readJson(kj.id);
+          Object.assign(k, Object.fromEntries(IndImport.STAMM.map(f => [f.k, d[f.k] || ''])), { stammDriveId: kj.id });
         }
       }
-      // Individual-Kunden, deren Drive-Ordner nicht mehr da ist (Papierkorb/gelöscht): sichtbare Kunden neu anlegen,
-      // in der App entfernte Kunden bleiben unverändert (kein Wiederanlegen).
-      const ausKunden = new Set(((await Desktop.ansichtLaden()).ausgeblendet || {}).kunden || []);
-      for (const k of (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId && !aktiveIds.has(k.driveFolderId))) {
-        if (ausKunden.has(kSchl(k))) continue;
-        k.driveFolderId = null; k.stammDriveId = null; k.stammGeaendert = true; k.wiederAnlegen = true;
-        await DB.put('kunden', k);
+      await DB.put('kunden', k);
+      return k;
+    }
+    for (const f of indOrdner) {
+      const h = await indImport(f, null);
+      // Standorte: Unterordner „Standorte“ im Ordner des Hauptkunden
+      const so = await Drive.findFolder('Standorte', f.id);
+      if (so) for (const sf of await Drive.list(`'${so}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`)) {
+        aktiveIds.add(sf.id);
+        if (h) await indImport(sf, h.id);
       }
-      // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner und 000_Stammdaten/kunde.json
-      lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId)).sort((a, b) => !!a.hauptId - !!b.hauptId);
-      for (const k of lokal) {
-        const warNeu = !k.driveFolderId && !k.wiederAnlegen;
-        const kid = await kundenOrdner(k, ids);
-        const st = await Drive.ensureFolder('000_Stammdaten', kid);
-        const hk = k.hauptId && await DB.get('kunden', k.hauptId);
-        const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, k[f.k] || ''])), geaendert: new Date().toISOString() };
-        const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
-        k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
-        k.stammGeaendert = false; k.driveFolderId = kid; delete k.wiederAnlegen;
-        await DB.put('kunden', k); n++;
-        // Neu angelegter Kunde mit dem Namen eines früher entfernten Kunden: wieder sichtbar machen
-        const ans = await DB.setting('ansicht');
-        if (warNeu && ans && (ans.ausgeblendet.kunden || []).includes(kSchl(k))) await Desktop.ausblenden(kSchl(k), false, 'kunden');
-      }
-
-      // Checklisten-Katalog aktualisieren, falls in Drive neuer (nur wenn geändert)
-      try { Busy.text('Abgleich: Checklisten-Katalog prüfen …'); await Ckl.katalog(true); } catch (err) { console.warn('Katalog', err); }
-      // 2. Abgeschlossene Besuche übertragen
-      const besuche = (await DB.all('besuche')).filter(b => b.status === 'abgeschlossen' || (b.status === 'synchronisiert' && b.ckGeaendert));
-      let bNr = 0;
-      for (const b of besuche) n += await besuchHochladen(b, ids, ++bNr, besuche.length);
-      // 2a. Betreuungsnachweise (Word in 020_Betreuungsnachweise) und gemeinsame Übersicht in _app
-      n += await Bn.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
-      // 2b. Regal- und Leiterprüfungen (200_Regal und Leiterprüfungen) mit Protokoll und Auftrag an Claude
-      n += await Pr.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
-      // 2c. Kundendokumente (Alarmplan usw.) als Word und PDF, gemerkte Angaben je Kunde in _app
-      n += await Kd.abgleich(k => kundenOrdner(k, ids, true), appDir || await Drive.ensureFolder(CONFIG.appDataFolder, root));
-      Busy.text('Abgleich: Stand der anderen Geräte holen …');
-      // 3. Stand aller Geräte holen: Begehungen und Ansicht (Ausblendungen) aus Drive
-      await Desktop.begehungenLaden(true);
-      await Desktop.ansichtLaden();
-      if (!still) { Busy.text('Abgleich: Infocenter aktualisieren …'); await Info.nachAbgleich(); }   // „Alles abgleichen“ lädt Aufträge usw. selbst
-      const nInd = (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId).length;
-      await DB.setting('letzterAbgleich', new Date().toISOString()); await DB.setting('letzterFehler', null);
-      if (!still) toast(`Abgleich fertig (Version ${CONFIG.appVersion}): ${n} Datei(en) übertragen, ${nInd} Individual-Kunden mit Drive abgeglichen.${nOrdner ? ` ${nOrdner} ASD-Kundenordner angelegt.` : ''}`, 6000);
-    } catch (err) { console.error(err); fehler = err.message || String(err); if (!still) toast(fehler, 7000); await DB.setting('letzterFehler', { zeit: new Date().toISOString(), text: err.message || String(err) }); }
-    finally { syncLaeuft = false; ausS(); updSync(); if (!still) render(); if (nur && !fehler) Info.nachladen(false); }   // Gerätestand nach Einzel-Upload im Hintergrund melden
-    return { n, fehler };
+    }
+    // Individual-Kunden, deren Drive-Ordner nicht mehr da ist (Papierkorb/gelöscht): sichtbare Kunden neu anlegen,
+    // in der App entfernte Kunden bleiben unverändert (kein Wiederanlegen).
+    const ausKunden = new Set(((await Desktop.ansichtLaden()).ausgeblendet || {}).kunden || []);
+    for (const k of (await DB.all('kunden')).filter(k => k.typ === 'ind' && k.driveFolderId && !aktiveIds.has(k.driveFolderId))) {
+      if (ausKunden.has(kSchl(k))) continue;
+      k.driveFolderId = null; k.stammDriveId = null; k.stammGeaendert = true; k.wiederAnlegen = true;
+      await DB.put('kunden', k);
+    }
+    // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner und 000_Stammdaten/kunde.json
+    lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId)).sort((a, b) => !!a.hauptId - !!b.hauptId);
+    for (const k of lokal) {
+      const warNeu = !k.driveFolderId && !k.wiederAnlegen;
+      const kid = await kundenOrdner(k, ids);
+      const st = await Drive.ensureFolder('000_Stammdaten', kid);
+      const hk = k.hauptId && await DB.get('kunden', k.hauptId);
+      const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, k[f.k] || ''])), geaendert: new Date().toISOString() };
+      const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
+      k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
+      k.stammGeaendert = false; k.driveFolderId = kid; delete k.wiederAnlegen;
+      await DB.put('kunden', k); n++;
+      // Neu angelegter Kunde mit dem Namen eines früher entfernten Kunden: wieder sichtbar machen
+      const ans = await DB.setting('ansicht');
+      if (warNeu && ans && (ans.ausgeblendet.kunden || []).includes(kSchl(k))) await Desktop.ausblenden(kSchl(k), false, 'kunden');
+    }
+    return n;
   }
 
   // ---------- Installation, Service Worker ----------

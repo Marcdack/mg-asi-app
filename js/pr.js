@@ -612,7 +612,7 @@ const Pr = (() => {
         await aendern(id, x => { x.sig = png; x.sigAm = new Date().toISOString(); if (x.status === 'synchronisiert') x.status = 'abgeschlossen'; });
         if (!nachher) { api.toast('Unterschrift übernommen. Jetzt „Speichern & abgleichen“.', 5000); api.render(); return true; }
         api.toast('Unterschrift gespeichert. Das Protokoll wird beim nächsten Abgleich neu erzeugt.', 5000);
-        if (navigator.onLine) await api.sync({ art: 'pruefung', id }); else api.render();
+        if (navigator.onLine) await api.sync({ art: 'pruefung', id }, true); else api.render();
         return true;
       }
       case 'prSigWeg': {
