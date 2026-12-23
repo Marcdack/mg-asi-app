@@ -275,7 +275,7 @@ const GefXlsx = (() => {
       if (plan.stand) b.setze(3, 8, de(plan.stand));
     }
     if (plan.logo !== undefined) logo(w, plan.logo);
-    grautoene(w); beschreibung(w); if (lang) anleitung(w);
+    grautoene(w); beschreibung(w); if (lang) anleitung(w); else druck(w);
     return w.m.blob();
   }
 
@@ -469,6 +469,35 @@ const GefXlsx = (() => {
     }
   }
   // Zeichnungsebene des Verzeichnisblatts, bei Bedarf neu
+  // Kurzform: A4 quer, eine Seite breit, Spaltenköpfe auf jeder Seite, Seitenzahl (Marco 23.12.2026). Die Vorlage hat keine
+  // Druckeinstellung; hat der Betrieb selbst schon eine Anpassung an die Seite gewählt, bleibt sie.
+  function druck(w) {
+    const d = w.vz.d, wurzel = d.documentElement, kind = n => [...wurzel.children].find(x => x.localName === n);
+    let sp = kind('sheetPr'), ps = sp && [...sp.children].find(x => x.localName === 'pageSetUpPr');
+    if (ps && /^(1|true)$/.test(ps.getAttribute('fitToPage') || '')) return;
+    if (!sp) { sp = d.createElementNS(S, 'sheetPr'); wurzel.insertBefore(sp, wurzel.firstElementChild); }
+    if (!ps) { ps = d.createElementNS(S, 'pageSetUpPr'); sp.appendChild(ps); }
+    ps.setAttribute('fitToPage', '1');
+    const nachher = ['rowBreaks', 'colBreaks', 'customProperties', 'cellWatches', 'ignoredErrors', 'smartTags', 'drawing', 'legacyDrawing', 'legacyDrawingHF', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'];
+    const setzen = (n, attr) => {   // Reihenfolge im Blatt ist vorgeschrieben: pageMargins, pageSetup, headerFooter, dann der Rest
+      let e = kind(n);
+      if (!e) { e = d.createElementNS(S, n); const spaeter = { pageMargins: ['pageSetup', 'headerFooter'], pageSetup: ['headerFooter'], headerFooter: [] }[n].concat(nachher); wurzel.insertBefore(e, [...wurzel.children].find(x => spaeter.includes(x.localName)) || null); }
+      for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v);
+      return e;
+    };
+    setzen('pageMargins', { left: '0.25', right: '0.25', top: '0.4', bottom: '0.5', header: '0.2', footer: '0.25' });
+    const s = setzen('pageSetup', { paperSize: '9', orientation: 'landscape', fitToWidth: '1', fitToHeight: '0' });
+    s.removeAttribute('scale'); s.removeAttributeNS(R, 'id');   // alte Druckereinstellung würde die neue überstimmen
+    if (!kind('headerFooter')) { const f = d.createElementNS(S, 'oddFooter'); f.textContent = '&L&A&RSeite &P von &N'; setzen('headerFooter', {}).appendChild(f); }
+    const wb = w.m.doc('xl/workbook.xml'), blaetter = wb.getElementsByTagNameNS(S, 'sheets')[0], nr = [...blaetter.children].findIndex(b => b.getAttribute('name') === w.vz.name);
+    let dn = wb.getElementsByTagNameNS(S, 'definedNames')[0];
+    if (!dn) { dn = wb.createElementNS(S, 'definedNames'); let vor = blaetter.nextElementSibling; while (vor && ['functionGroups', 'externalReferences'].includes(vor.localName)) vor = vor.nextElementSibling; blaetter.parentNode.insertBefore(dn, vor); }
+    if (![...dn.children].some(x => x.getAttribute('name') === '_xlnm.Print_Titles' && x.getAttribute('localSheetId') === String(nr))) {
+      const t = wb.createElementNS(S, 'definedName'); t.setAttribute('name', '_xlnm.Print_Titles'); t.setAttribute('localSheetId', nr);
+      t.textContent = `'${w.vz.name.replace(/'/g, "''")}'!$${w.kopf - 1}:$${w.kopf}`; dn.appendChild(t);
+    }
+  }
+
   function zeichnung(w) {
     const m = w.m, da = Object.values(m.beziehungen(w.vz.pfad)).find(r => /\/drawing$/.test(r.typ));
     let pfad = da && da.ziel;
