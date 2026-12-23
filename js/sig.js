@@ -3,6 +3,7 @@
 const Sig = (() => {
   const PUNKTE = [
     { id: 'betr', name: 'Baustellenbetreuung allgemein', kurz: 'Baustelle anlegen, begehen, Mängel verfolgen, Protokoll mit Fotos.', c: '#b86e00', href: '#bau' },
+    { id: 'plp', name: 'Prüfliste Planungsphase', kurz: 'Grundsätze des Arbeitsschutzes in Planung und Ausschreibung prüfen, nach RAB 33.', c: '#2f6f4f', href: '#plp' },
     { id: 'sige', name: 'SiGe-Plan', kurz: 'Sicherheits- und Gesundheitsschutzplan nach Baustellenverordnung und RAB 31.', c: '#0d5c63', href: '#sige' },
     { id: 'vor', name: 'Vorankündigung', kurz: 'Meldung an die Behörde nach Anhang I der Baustellenverordnung.', c: '#3f6212', href: '#vor' },
     { id: 'asp', name: 'Arbeits- und Sicherheitsplan', kurz: 'Arbeiten in kontaminierten Bereichen nach TRGS 524.', c: '#a8480f', href: '#asp' },

@@ -17,7 +17,7 @@ const Fach = (() => {
   const naechsterStand = (b, fid, id) => 1 + Math.max(0, ...da(b.fachstaende).filter(s => s.fid === fid && s.id !== id).map(s => s.nr));
   const geaendertSeit = (b, f) => { const s = staende(b, f)[0]; return !!s && [f.g, b.stammG, ...(b.fachteile || []).filter(t => t.fid === f.id).map(t => t.g), ...(b.firmen || []).map(x => x.g)].some(g => g && g > s.g0); };
 
-  // Felder: { k, t, art, opt, ph, pflicht }. art: '' = mehrzeilig, z = Zeile, d = Datum, n = Zahl, w = Auswahl, m = Mehrfachauswahl, f = Firma, s = Nachweis (vorhanden, fehlt, entfällt) mit Notiz
+  // Felder: { k, t, art, opt, ph, pflicht }. art: '' = mehrzeilig, z = Zeile, d = Datum, n = Zahl, w = Auswahl, m = Mehrfachauswahl, f = Firma, s = Nachweis (vorhanden, fehlt, entfällt, sonst opt) mit Notiz
   const NACHWEIS = [['ja', 'liegt vor'], ['fehlt', 'fehlt'], ['nv', 'nicht erforderlich']];
   // auto: Wert aus der Baustelle, solange das Feld leer ist
   const autoWert = (b, f) => f.auto && b ? String(f.auto(b) || '') : '';
@@ -25,7 +25,7 @@ const Fach = (() => {
   function wert(b, d, f) {
     const w = d[f.k], n = (d[f.k + '_n'] || '').trim();
     if (f.art === 'm') return [...(w || []), n].filter(Boolean).join('\n');
-    if (f.art === 's') return [((NACHWEIS.find(x => x[0] === w) || [])[1]) || '', n].filter(Boolean).join(', ');
+    if (f.art === 's') return [(((f.opt || NACHWEIS).find(x => x[0] === w) || [])[1]) || '', n].filter(Boolean).join(', ');
     if (!String(w ?? '').trim()) return autoWert(b, f);
     if (f.art === 'd') return api.datumDE(w);
     if (f.art === 'f') return B().firmaName(b, w);
@@ -39,7 +39,7 @@ const Fach = (() => {
       case 'z': case 'd': case 'n': return `<label class="f">${t}<input type="${{ z: 'text', d: 'date', n: 'number' }[f.art]}" ${f.art === 'n' ? 'min="0" inputmode="numeric"' : ''} ${a} value="${e(w ?? '')}" placeholder="${e(autoWert(b, f) || f.ph || '')}"></label>`;
       case 'w': return `<label class="f">${t}${B().wahlHtml(f.opt, w, a, '', 'bitte wählen')}</label>`;
       case 'f': return `<label class="f">${t}${B().wahlHtml(da(b.firmen).map(x => [x.id, x.name || 'Firma ohne Name']), w, a, '', da(b.firmen).length ? 'bitte wählen' : 'noch keine Firma angelegt')}</label>`;
-      case 's': return `<div class="ck"><label class="f">${t}${B().wahlHtml(NACHWEIS, w, a, '', 'offen')}</label>${zusatz('Datum, Nummer oder Notiz')}</div>`;
+      case 's': return `<div class="ck"><label class="f">${t}${B().wahlHtml(f.opt || NACHWEIS, w, a, '', f.opt ? 'nicht beurteilt' : 'offen')}</label>${zusatz(f.ph || 'Datum, Nummer oder Notiz')}</div>`;
       case 'm': return `<div class="f"><span class="mut">${e(f.t)}</span>${f.opt.map(o => `<label class="chk"><input type="checkbox" data-fi="${e(a.replace(/"/g, '') + o)}" ${a} data-fw="${e(o)}" ${(w || []).includes(o) ? 'checked' : ''}> <span>${e(o)}</span></label>`).join('')}${zusatz('weitere')}</div>`;
       default: return `<label class="f">${t}<textarea rows="2" ${a} placeholder="${e(autoWert(b, f) || f.ph || '')}">${e(w || '')}</textarea></label>`;
     }
@@ -49,7 +49,7 @@ const Fach = (() => {
     for (const a of T.abschnitte) {
       if (a.teile) { const art = T.teile[a.teile], l = teileVon(b, f, a.teile), n = l.filter(t => art.felder.some(q => q.pflicht && leer(t.d, q))).length;
         if (!l.length && art.pflicht) w.push(`${a.t}: noch kein Eintrag`); if (n) w.push(`${a.t}: ${n} Einträge unvollständig`); continue; }
-      const l = a.felder.filter(q => q.pflicht && zeigt(q, f.d) && leer(f.d, q, b)); if (l.length) w.push(`${a.t}: ${l.map(q => q.t).join(', ')} fehlt`);
+      const l = a.felder.filter(q => q.pflicht && zeigt(q, f.d) && leer(f.d, q, b)); if (l.length) w.push(a.zaehlen ? `${a.t}: ${l.length} von ${a.felder.length} nicht beurteilt` : `${a.t}: ${l.map(q => q.t).join(', ')} fehlt`);
     }
     return [...T.pruefen(b, f, art => teileVon(b, f, art)), ...w];
   }
@@ -160,6 +160,7 @@ const Fach = (() => {
     if (!T.ohneKopf) O.push(titel('Baustelle'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Bauherr', s.bauherr], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')]]));
     for (const a of T.abschnitte) {
       if (a.teile) { const l = teileVon(b, f, a.teile); O.push(titel(a.t), l.length ? T.teile[a.teile].doc(l, ctx) : txt('Noch nicht ermittelt.')); continue; }
+      if (a.zaehlen) { O.push(titel(a.t), tabelle([BR - 5000, 1800, 3200], ['Prüfpunkt', 'Beurteilung', 'Fundstelle, Notiz'], a.felder.map(q => { const w = (q.opt.find(x => x[0] === f.d[q.k]) || [])[1]; return [q.t, { t: w || 'nicht beurteilt', b: !w || f.d[q.k] === 'offen' }, f.d[q.k + '_n'] || '']; }))); continue; }
       const z = a.felder.filter(q => zeigt(q, f.d) && (q.pflicht || !leer(f.d, q, b) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q)]);
       if (z.length || a.doc) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z));
     }
