@@ -124,7 +124,7 @@ const Info = (() => {
         : (s.fehler || []).length ? `Nicht vollständig aktualisiert (${s.fehler.join('; ')}).` : '';
     return `<p class="mut infostand">Stand ${zeit(s.zeit)}${grund ? `<br>${api.e(grund)}` : ''}</p>`;
   }
-  // Block für Zentrale (PC) und Start (Handy)
+  // Block für Desktop (PC) und Start (Handy)
   async function block() {
     const d = await sammeln();
     const k = (key, kl = '') => { const n = key === 'entwuerfe' || key === 'wartet' || d.geladen ? d[key].length : '?'; return `<a class="kpi ${n ? kl : ''}" href="#info/${key}"><b>${n}</b><span>${STUFEN[key]}</span></a>`; };

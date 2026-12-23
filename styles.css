@@ -227,10 +227,10 @@ html .btn.del,html .btn.warn{background:var(--card);border:2px solid #e5484d;col
 html .btn.warn[aria-pressed=true]{background:#c62f22;border-color:#c62f22;color:#fff}
 html .ckl-zus .btn[aria-pressed=true]{background:var(--amb);border-color:var(--amb);color:#fff}
 html .top .back{background:transparent;border:2px solid var(--ye);color:#fff}
-/* Logo im Kopf (Marco 22.12.): Klick führt zur Zentrale bzw. Startseite */
+/* Logo im Kopf (Marco 22.12.): Klick führt zum Desktop bzw. Startseite */
 html:not(.desk) .plate img{height:24px}
 .top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-html:not(.desk) .top h1{font-size:0}   /* Handy: Platz für Logo, Rückpfeil und Abgleich; das Logo nennt die App */
+.top h1{font-size:0}   /* Schriftzug neben dem Logo nicht sichtbar (Marco 23.12.), bleibt für Vorleseprogramme und als Abstandhalter */
 
 /* Infocenter (v0.6.39) */
 .info h3{margin:0 0 6px}.info h3 a{color:inherit;text-decoration:none}
