@@ -18,7 +18,7 @@ const Vor = (() => {
       { k: 'hoechst', t: '7. Höchstzahl der gleichzeitig Beschäftigten', art: 'z', pflicht: 1, auto: b => b.stamm.gleichzeitig }, { k: 'arbeitgeber', t: '8. Voraussichtliche Zahl der Arbeitgeber', art: 'z', pflicht: 1 },
       { k: 'ohneBesch', t: '8. Voraussichtliche Zahl der Unternehmer ohne Beschäftigte', art: 'z', pflicht: 1 },
       { k: 'firmen', t: '9. Bereits ausgewählte Arbeitgeber und Unternehmer ohne Beschäftigte', auto: b => da(b.firmen).map(f => [f.name, f.gewerk].filter(Boolean).join(', ')).filter(Boolean).join('\n') }] },
-    { t: 'Übermittlung und Aushang', felder: [{ k: 'gesendet', t: 'An die Behörde übermittelt am', art: 'd' }, { k: 'aushang', t: 'Auf der Baustelle ausgehängt am', art: 'd' }] }
+    { t: 'Übermittlung und Aushang', hin: 'Der Aushang muss lesbar bleiben. Zu aktualisieren ist er bei erheblichen Änderungen, zum Beispiel: Wechsel von Bauherr, Drittem oder Koordinator, erstmals mehrere Arbeitgeber, deutlich mehr Beschäftigte oder Firmen, verkürzte Bauzeit mit mehr Parallel- oder Schichtarbeit. Eine erneute Mitteilung an die Behörde ist nach RAB 10 Nr. 10 nicht erforderlich.', felder: [{ k: 'gesendet', t: 'An die Behörde übermittelt am', art: 'd' }, { k: 'aushang', t: 'Auf der Baustelle ausgehängt am', art: 'd' }] }
   ];
   function pruefen(b, f) {
     const w = [], p = Bau.teile.pflichten(b.stamm), d = f.d, beginn = b.stamm.beginn;
@@ -37,7 +37,7 @@ const Vor = (() => {
     einleitung: 'Meldung einer größeren Baustelle an die Arbeitsschutzbehörde, spätestens zwei Wochen vor Einrichtung.',
     rolle: 'Verantwortlich ist der Bauherr oder der von ihm beauftragte Dritte. Die App bereitet nur vor und sendet nichts.',
     rolleDoc: 'Die Vorankündigung ist spätestens zwei Wochen vor Einrichtung der Baustelle an die zuständige Behörde zu übermitteln, sichtbar auf der Baustelle auszuhängen und bei erheblichen Änderungen anzupassen. Verteiler: Behörde, Aushang Baustelle, Bauherr.',
-    quellen: '§ 2 Abs. 2, § 4 und Anhang I BaustellV, zuletzt geändert durch Verordnung vom 17.12.2025 (gesetze-im-internet.de, Abruf 22.12.2026).',
+    quellen: '§ 2 Abs. 2, § 4 und Anhang I BaustellV, zuletzt geändert durch Verordnung vom 17.12.2025 (gesetze-im-internet.de, Abruf 22.12.2026); RAB 10 Nr. 10 und 11, Stand 12.11.2003.',
     marke: (b, f) => f.d.gesendet ? ['übermittelt', 'ok'] : ['noch nicht übermittelt', 'warn'] });
   return { views, _test: { pruefen } };
 })();
