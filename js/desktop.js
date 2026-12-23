@@ -19,10 +19,10 @@ const Desktop = (() => {
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', plan: true },
     { id: 'gef', name: 'Gefahrstoffe', kurz: 'Gefahrstoffverzeichnis aus Sicherheitsdatenblättern, lang oder kurz.', c: '#a8480f', href: '#gef' },
     { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },
-    { id: 'lei', name: 'Leistung', kurz: 'Gegen den Leistungskatalog prüfen.', c: '#1d7f45', plan: true }
+    { id: 'lei', name: 'Leistung', kurz: 'Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben.', c: '#1d7f45', href: '#lei' }
   ];
-  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' } };
-  const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig' };
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' } };
+  const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig', zurueckgezogen: 'zurückgezogen' };
 
   let api;                 // Hilfsfunktionen aus app.js
   let ckEdit = null;       // Begehung, deren Checkliste gerade bearbeitet wird
@@ -88,7 +88,7 @@ const Desktop = (() => {
           const r = await lesen(f);
           const id = r.auftragId || f.name.replace(/\.json$/, '');
           const a = liste.find(x => x.id === id);
-          if (a) Object.assign(a, { status: r.status || a.status, ergebnis: r.ergebnis || a.ergebnis, bearbeitet: r.bearbeitet || f.modifiedTime });
+          if (a && a.status !== 'zurueckgezogen') Object.assign(a, { status: r.status || a.status, ergebnis: r.ergebnis || a.ergebnis, bearbeitet: r.bearbeitet || f.modifiedTime });
         } catch (_) {}
       }
     }
@@ -123,7 +123,7 @@ const Desktop = (() => {
     j.ausgeblendet[art] = [...set];
   }
   // Einträge aus einer Liste entfernen oder zurückholen, auch offline: sofort im Gerät, in Drive gleich oder beim nächsten Abgleich.
-  // Arten: begehungen (Datei-ID), ba (BA-ID), auftraege (Auftrags-ID), nachweise (Nachweis-ID)
+  // Arten: begehungen (Datei-ID), ba (BA-ID), auftraege (Auftrags-ID), nachweise (Nachweis-ID), leistungen (Leistungs-ID), leistungszeiten (Schlüssel aus Lei.quellen)
   async function entfernen(art, id, an = true) {
     const x = { nr: DB.id('x'), art, id, an };
     const j = (await DB.setting('ansicht')) || { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } };
@@ -344,7 +344,7 @@ const Desktop = (() => {
         if (an) {
           const c = art === 'auftraege' && await DB.setting('driveAuftraege'), a = c && c.liste.find(x => x.id === id);
           if (!Vorgang.entfernenOk({ was: titel, imDrive: true, ueberall: true,
-            zusatz: a && a.status !== 'erledigt' ? 'Achtung: Der Auftrag ist noch nicht erledigt. Entfernen zieht ihn nicht zurück, bei „Aufträge abarbeiten“ wird er trotzdem bearbeitet.' : '' })) return true;
+            zusatz: a && !['erledigt', 'zurueckgezogen'].includes(a.status) ? 'Achtung: Der Auftrag ist noch nicht erledigt. Entfernen zieht ihn nicht zurück, bei „Aufträge abarbeiten“ wird er trotzdem bearbeitet.' : '' })) return true;
         }
         const drive = await entfernen(art, id, an);
         api.toast((an ? 'Aus der App entfernt.' : 'Wieder in der Liste.') + (drive ? '' : ' Für die anderen Geräte bitte noch abgleichen.'), 5000);
