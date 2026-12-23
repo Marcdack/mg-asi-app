@@ -244,3 +244,13 @@ html:not(.desk) .info .kpi{padding:8px 10px}html:not(.desk) .info .kpi b{font-si
 .infostand{margin-bottom:12px;flex-wrap:nowrap}.infostand .btn{flex:0 0 auto}
 .lrow.fremd{padding:12px 4px}
 .list a.ilink{display:inline;padding:0;border:0;color:var(--pe);text-decoration:underline}
+/* Gefahrstoffe */
+details.gefsdb{border-bottom:1px solid var(--line);padding:4px 0}
+details.gefsdb>summary{display:flex;align-items:center;gap:8px;padding:8px 4px;cursor:pointer}
+details.gefsdb>summary .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+details.gefsdb ul{margin:4px 0 10px;padding-left:20px}
+.gefbf{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px;align-items:end}
+.gefbf label.f input,.gefbf label.f select{width:100%}
+.gefbf .btn{margin-bottom:10px}
+.gefb{border-top:1px solid var(--line);padding:10px 0}
+.gefb>b{overflow-wrap:anywhere}

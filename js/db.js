@@ -1,6 +1,6 @@
 // Lokaler Speicher (IndexedDB). Alles wird zuerst im Gerät gespeichert.
 const DB = (() => {
-  const NAME = 'mg-asi', VERSION = 4;   // 2: Betreuungsnachweise (0.6.14), 3: Regal-/Leiterprüfungen (0.6.16), 4: Kundendokumente (0.6.34)
+  const NAME = 'mg-asi', VERSION = 5;   // 2: Betreuungsnachweise (0.6.14), 3: Regal-/Leiterprüfungen (0.6.16), 4: Kundendokumente (0.6.34), 5: Gefahrstoffe (0.6.46)
   let dbp;
   function open() {
     if (dbp) return dbp;
@@ -27,6 +27,10 @@ const DB = (() => {
         if (!d.objectStoreNames.contains('dokumente')) {   // Kundendokumente aus Vorlagen (Alarmplan usw.)
           const k = d.createObjectStore('dokumente', { keyPath: 'id' });
           k.createIndex('kunde', 'kundeId');
+        }
+        if (!d.objectStoreNames.contains('gefahrstoffe')) { // Gefahrstoffverzeichnisse; Excel und SDB in „dateien“ (art gefexcel, gefsdb)
+          const g = d.createObjectStore('gefahrstoffe', { keyPath: 'id' });
+          g.createIndex('kunde', 'kundeId');
         }
       };
       r.onblocked = () => console.warn('Datenbank-Aktualisierung wartet: App ist in einem anderen Fenster noch offen.');
