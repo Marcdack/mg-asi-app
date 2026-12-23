@@ -169,7 +169,7 @@ const GefXlsx = (() => {
     if (ein8 && ein8.text(8, 3).startsWith('GSV-')) {
       if (ein8.text(8, 3) !== 'GSV-2026.2') throw new Error(`Strukturversion ${ein8.text(8, 3)} wird nicht unterstützt. ${FEHLER}`);
       const zu = blatt('Zusatzdaten'), pr = blatt('Änderungsprotokoll');
-      const vz = Object.keys(blaetter).filter(n => !['Einstellungen', 'Zusatzdaten', 'Änderungsprotokoll', 'Hinweise'].includes(n)).map(blatt).find(b => passt(b, 4, LANG));
+      const vz = Object.keys(blaetter).filter(n => !['Einstellungen', 'Zusatzdaten', 'Änderungsprotokoll', 'Hinweise', 'Spaltenbeschreibung'].includes(n)).map(blatt).find(b => passt(b, 4, LANG));
       if (!vz || !passt(zu, 3, ZUSATZ) || !passt(pr, 2, PROTOKOLL)) throw new Error(FEHLER);
       return { form: 'lang', m, vz, zu, pr, ein: ein8, hin: blatt('Hinweise') };
     }
@@ -274,7 +274,102 @@ const GefXlsx = (() => {
       for (const [f, z, s] of [['unternehmen', 3, 2], ['standort', 3, 5], ['verantwortlich', 4, 2]]) if (k[f] && k[f] !== b.text(z, s)) b.setze(z, s, k[f]);
       if (plan.stand) b.setze(3, 8, de(plan.stand));
     }
+    grautoene(w); beschreibung(w);
     return w.m.blob();
+  }
+
+  // ---------- Grautöne statt Blau, Blatt „Spaltenbeschreibung“ (Marco 23.12.2026) ----------
+  // Beides bei jedem Schreiben, damit auch ältere Verzeichnisse umgestellt werden. Ersetzt werden nur die Blautöne der Vorlagen,
+  // eigene Farben des Betriebs bleiben. Gelb (Angaben des Betriebs) und Rot (fehlt) bleiben, sie haben eine Bedeutung.
+  const GRAU = { '1F3864': '404040', '9BC2E6': 'BFBFBF', DDEBF7: 'E2E2E2', DCEAF7: 'F2F2F2', F7F9FA: 'F7F7F7' };
+  function grautoene(w) {
+    const st = w.m.doc('xl/styles.xml'); if (!st) return;
+    for (const f of st.getElementsByTagNameNS(S, 'patternFill')) for (const c of f.children) { const v = (c.getAttribute('rgb') || '').toUpperCase(), g = GRAU[v.slice(-6)]; if (g) c.setAttribute('rgb', 'FF' + g); }
+    if (w.hin) for (const z of w.hin.zeilen.keys()) if (w.hin.text(z, 1) === 'Farblogik' && w.hin.text(z, 2).startsWith('Blau:')) w.hin.setze(z, 2, 'Grau: Angaben aus dem Sicherheitsdatenblatt, Verwaltung und automatische Prüfung. Gelb: betriebliche Angaben, nur durch den Betrieb zu pflegen. Rot hinterlegt: fehlende Pflichtangabe.');
+  }
+
+  const BESCHR = 'Spaltenbeschreibung';
+  const T = {
+    name: 'Name des Produkts, wie er auf dem Etikett und im Sicherheitsdatenblatt (SDB) steht.',
+    hersteller: 'Firma, die das Produkt herstellt oder liefert und das SDB bereitstellt. Ansprechpartner für ein neues SDB.',
+    clp: 'Gefahrenklasse und Kategorie des Produkts in Kurzform nach der europäischen CLP-Verordnung. Beispiel: „Flam. Liq. 2“ bedeutet entzündbare Flüssigkeit, Kategorie 2. „Nicht eingestuft“ heißt, dass das SDB keine Einstufung als gefährlich nennt.',
+    h: 'Nummern der Gefahrenhinweise. H2.. steht für physikalische Gefahren (z. B. Brand), H3.. für Gesundheitsgefahren, H4.. für Umweltgefahren. EUH sind ergänzende Hinweise. Beispiel: H225 = Flüssigkeit und Dampf leicht entzündbar. Der volle Wortlaut steht im SDB.',
+    cmr: 'Gibt an, ob das Produkt als krebserzeugend, keimzellmutagen oder reproduktionstoxisch der Kategorie 1A oder 1B eingestuft ist. Bei „Ja“ gelten besondere Schutzpflichten. Bitte die Fachkraft für Arbeitssicherheit ansprechen.',
+    bereich: 'Wo im Betrieb Beschäftigte mit dem Produkt in Kontakt kommen können, z. B. Werkstatt oder Lager.',
+    menge: 'Ungefähre Menge des Produkts im Betrieb als Spanne, z. B. 1 bis 10 kg/L. Eine genaue Zahl ist nicht nötig.',
+    datei: 'Dateiname oder Ablageort des zugehörigen SDB. Dort stehen alle Einzelheiten zu Gefahren, Schutzmaßnahmen und Erster Hilfe.',
+  };
+  const SDB = 'Sicherheitsdatenblatt', BETR = 'Betrieb', AUTO = 'automatisch';
+  // [Überschrift, Erklärung, Herkunft, Pflichtangabe nach § 6 Abs. 12 GefStoffV]
+  const TEXTE = {
+    lang: [['Blatt „Gefahrstoffverzeichnis“', [
+      [LANG[0], 'Laufende Nummer des Produkts. Sie bleibt gleich und verbindet die Tabellenblätter miteinander. Bitte nicht ändern.', AUTO],
+      [LANG[1], T.name, SDB, 1], [LANG[2], T.hersteller, SDB],
+      [LANG[3], 'Artikelnummer des Lieferanten und, falls vorhanden, der UFI. Der UFI ist ein 16-stelliger Code auf dem Etikett, mit dem der Giftnotruf die Rezeptur erkennt.', SDB],
+      [LANG[4], 'Versionsnummer des vorliegenden SDB.', SDB], [LANG[5], 'Datum, an dem dieses SDB erstellt oder überarbeitet wurde. Ältere SDB sollten beim Lieferanten auf Aktualität geprüft werden.', SDB],
+      [LANG[6], 'Recht, nach dem das SDB erstellt wurde. Für Betriebe in Deutschland soll hier „EU (REACH)“ stehen. Bei „CH (ChemV)“ liegt ein Schweizer SDB vor, dann bitte das deutsche anfordern.', SDB],
+      [LANG[7], 'Kennzeichnung auf dem Etikett: „Gefahr“ steht für schwerwiegende, „Achtung“ für weniger schwerwiegende Gefahren. „kein“ bedeutet, dass kein Signalwort vorgeschrieben ist.', SDB],
+      [LANG[8], 'Nummern der Gefahrensymbole (rot umrandete Rauten) auf dem Etikett. Die Bedeutung steht im Blatt „Hinweise“.', SDB],
+      [LANG[9], 'Die gleichen Gefahrensymbole als Bild.', AUTO], [LANG[10], T.clp, SDB, 1], [LANG[11], T.h, SDB, 1], [LANG[12], T.cmr, SDB],
+      [LANG[13], T.bereich, BETR, 1], [LANG[14], T.menge, BETR, 1], [LANG[15], 'Sagt, worauf sich die Menge bezieht: auf die höchstens vorhandene Menge oder auf den Verbrauch im Jahr.', BETR],
+      [LANG[16], T.datei, SDB, 1], [LANG[17], 'Zeigt an, was noch fehlt oder geprüft werden sollte, z. B. eine fehlende Angabe oder ein altes SDB. Leer bedeutet, dass die automatische Prüfung nichts gefunden hat. Bitte nicht überschreiben.', AUTO]]],
+    ['Blatt „Zusatzdaten“ (freiwillige Angaben)', [
+      ['ID', 'Gleiche Nummer wie im Gefahrstoffverzeichnis.', AUTO], ['Produkt (automatisch)', 'Produktname, wird aus dem Gefahrstoffverzeichnis übernommen.', AUTO],
+      ['Tätigkeit / Verwendung', 'Wofür das Produkt verwendet wird.', 'Sicherheitsdatenblatt oder Betrieb'], ['Lagerort', 'Wo das Produkt gelagert wird, z. B. Gefahrstoffschrank Halle 1.', BETR],
+      ['Lagerklasse TRGS 510', 'Einteilung für die Lagerung. Sie zeigt, welche Produkte zusammen gelagert werden dürfen und welche getrennt werden müssen.', 'Sicherheitsdatenblatt, sonst aus der Einstufung abgeleitet'],
+      ['WGK', 'Wassergefährdungsklasse: 1 = schwach, 2 = deutlich, 3 = stark wassergefährdend, nwg = nicht wassergefährdend, awg = allgemein wassergefährdend.', SDB],
+      ['UN-Nr.', 'Vierstellige Nummer für den Transport als Gefahrgut. „kein Gefahrgut“, wenn das SDB dies so angibt.', SDB],
+      ['Flammpunkt °C', 'Niedrigste Temperatur, bei der sich über der Flüssigkeit ein entzündbares Gemisch bilden kann. Je niedriger der Wert, desto leichter entzündbar.', SDB],
+      ['AGW vorhanden', '„ja“, wenn für einen Inhaltsstoff ein Arbeitsplatzgrenzwert gilt, also eine Höchstkonzentration in der Luft am Arbeitsplatz. Die Werte stehen, soweit bekannt, in der Spalte Bemerkung.', 'Sicherheitsdatenblatt und TRGS 900'],
+      ['Gefährdungsbeurteilung (Stand)', 'Datum der Gefährdungsbeurteilung für die Tätigkeit mit diesem Produkt.', BETR], ['Betriebsanweisung (Stand)', 'Datum der Betriebsanweisung für dieses Produkt.', BETR],
+      ['Letzte Unterweisung', 'Datum, an dem die Beschäftigten zuletzt zu diesem Produkt unterwiesen wurden.', BETR],
+      ['Substitutionsprüfung (Datum / Ergebnis)', 'Wann geprüft wurde, ob ein weniger gefährliches Produkt verwendet werden kann, und mit welchem Ergebnis.', BETR],
+      ['Arbeitsmedizinische Vorsorge', 'Ob für die Tätigkeit arbeitsmedizinische Vorsorge vorgesehen ist. Bitte mit dem Betriebsarzt klären.', BETR],
+      ['Bemerkung', 'Ergänzende Hinweise, z. B. Grenzwerte und Quellen.', 'verschieden']]],
+    ['Weitere Blätter', [
+      ['Einstellungen', 'Angaben zum Unternehmen und die Auswahllisten für die Tabelle.', BETR], ['Änderungsprotokoll', 'Zeigt, wann welches Produkt neu aufgenommen, aktualisiert oder entfernt wurde.', AUTO],
+      ['Hinweise', 'Regeln zur Nutzung, Bedeutung der Gefahrensymbole und Rechtsgrundlagen.', 'feststehend']]]],
+    kurz: [['Blatt „Gefahrstoffverzeichnis“', [
+      [KURZ[0], T.name, SDB, 1], [KURZ[1], T.hersteller, SDB], [KURZ[2], 'Version und Datum des vorliegenden SDB. Ältere SDB sollten beim Lieferanten auf Aktualität geprüft werden.', SDB],
+      [KURZ[3], T.clp, SDB, 1], [KURZ[4], T.h, SDB, 1], [KURZ[5], T.cmr, SDB], [KURZ[6], T.bereich, BETR, 1], [KURZ[7], T.menge, BETR, 1], [KURZ[8], T.datei, SDB, 1]]]],
+  };
+  function beschreibung(w) {
+    const m = w.m, wb = m.doc('xl/workbook.xml'), blaetter = wb.getElementsByTagNameNS(S, 'sheets')[0];
+    if ([...blaetter.children].some(b => b.getAttribute('name') === BESCHR)) return;   // schon da, Ergänzungen des Betriebs bleiben
+    const st = m.doc('xl/styles.xml'); if (!st) return;
+    const dazu = (liste, xml) => {   // Format anhängen -> Index
+      const l = st.getElementsByTagNameNS(S, liste)[0], d = new DOMParser().parseFromString(`<x xmlns="${S}">${xml}</x>`, 'application/xml');
+      l.appendChild(st.importNode(d.documentElement.firstElementChild, true)); l.setAttribute('count', l.children.length); return l.children.length - 1;
+    };
+    const schrift = (gr, fett, farbe) => dazu('fonts', `<font>${fett ? '<b/>' : ''}<sz val="${gr}"/><color rgb="FF${farbe}"/><name val="${w.form === 'lang' ? 'Arial' : 'Carlito'}"/></font>`);
+    const flaeche = f => dazu('fills', `<fill><patternFill patternType="solid"><fgColor rgb="FF${f}"/><bgColor indexed="64"/></patternFill></fill>`);
+    const li = s => `<${s} style="thin"><color rgb="FFA6A6A6"/></${s}>`, rahmen = dazu('borders', `<border>${['left', 'right', 'top', 'bottom'].map(li).join('')}<diagonal/></border>`);
+    const xf = (font, fill, border) => dazu('cellXfs', `<xf numFmtId="0" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`);
+    const norm10 = schrift(10, 0, '000000'), fett10 = schrift(10, 1, '000000');
+    const F = { titel: xf(schrift(14, 1, 'FFFFFF'), flaeche('404040'), 0), text: xf(norm10, 0, 0), gruppe: xf(fett10, flaeche('BFBFBF'), rahmen), kopf: xf(fett10, flaeche('E2E2E2'), rahmen), fett: xf(fett10, 0, rahmen), zelle: xf(norm10, 0, rahmen), betrieb: xf(norm10, flaeche('FFF2CC'), rahmen) };
+    const BR = [9, 32, 82, 28, 13], reihen = [], verb = [], x = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const reihe = (zellen, ganz) => {   // zellen: [[Text, Format]…]
+      const z = reihen.length + 1, n = Math.max(...zellen.map(([t], i) => umbruch(String(t), (ganz ? 164 : BR[i]) * 0.92)));
+      if (ganz) verb.push(`A${z}:E${z}`);
+      const alle = ganz ? BR.map((_, i) => [i ? '' : zellen[0][0], zellen[0][1]]) : zellen;
+      reihen.push(`<row r="${z}" ht="${ganz === 'titel' ? 24 : n * 13.5 + 5}" customHeight="1">${alle.map(([t, f], i) => `<c r="${bst(i + 1)}${z}" s="${f}"${t === '' ? '/>' : ` t="inlineStr"><is><t xml:space="preserve">${x(t)}</t></is></c>`}`).join('')}</row>`);
+    };
+    reihe([['SPALTENBESCHREIBUNG', F.titel]], 'titel');
+    reihe([['Dieses Blatt erklärt, was in den einzelnen Spalten steht und woher die Angaben kommen. Gelb hinterlegt sind Angaben, die nur der Betrieb machen kann. „Pflicht“ kennzeichnet die Mindestangaben nach § 6 Abs. 12 Gefahrstoffverordnung (GefStoffV). SDB ist die Abkürzung für Sicherheitsdatenblatt. Rot hinterlegte Felder im Verzeichnis zeigen fehlende Angaben oder besondere Gefahren.', F.text]], 'text');
+    for (const [titel, zeilen] of TEXTE[w.form]) {
+      const spalten = !/^Weitere/.test(titel);
+      reihe([[titel, F.gruppe]], 'gruppe');
+      reihe([spalten ? 'Spalte' : '', spalten ? 'Überschrift' : 'Blatt', 'Was steht hier?', 'Woher kommt die Angabe?', spalten ? 'Pflicht' : ''].map(t => [t, F.kopf]));
+      zeilen.forEach(([t, erkl, her, pf], i) => reihe([[spalten ? bst(i + 1) : '', F.zelle], [t, F.fett], [erkl, F.zelle], [her, her === BETR ? F.betrieb : F.zelle], [pf ? 'Pflicht' : '', F.zelle]]));
+    }
+    let nr = 1; while (m.hat(`xl/worksheets/sheet${nr}.xml`)) nr++;
+    const pfad = `xl/worksheets/sheet${nr}.xml`;
+    m.neu(pfad, `<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:E${reihen.length}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${BR.map((b, i) => `<col min="${i + 1}" max="${i + 1}" width="${b}" customWidth="1"/>`).join('')}</cols><sheetData>${reihen.join('')}</sheetData><mergeCells count="${verb.length}">${verb.map(v => `<mergeCell ref="${v}"/>`).join('')}</mergeCells><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`);
+    const ct = m.doc('[Content_Types].xml'), o = ct.createElementNS(CT, 'Override');
+    o.setAttribute('PartName', '/' + pfad); o.setAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'); ct.documentElement.appendChild(o);
+    const b = wb.createElementNS(S, 'sheet'); b.setAttribute('name', BESCHR);
+    b.setAttribute('sheetId', 1 + Math.max(...[...blaetter.children].map(s => +s.getAttribute('sheetId'))));
+    b.setAttributeNS(R, 'r:id', m.beziehungDazu('xl/workbook.xml', 'worksheet', pfad)); blaetter.appendChild(b);
   }
 
   // Spalte „Piktogramme (Bild)“: bei jedem Schreiben neu gesetzt, Bilder aus dem Blatt Hinweise der Vorlage
