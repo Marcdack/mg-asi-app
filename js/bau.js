@@ -30,6 +30,14 @@ const Bau = (() => {
     ['8', 'Arbeiten in Druckluft'], ['9', 'Sprengstoff oder Sprengschnüre'], ['10', 'Massivbauelemente, die mit kraftbetriebenen Hebezeugen versetzt werden']
   ];
 
+  // RAB 10 „Begriffsbestimmungen“, Stand 12.11.2003 (Volltext gelesen 23.12.2026). Ihr Anhang-II-Text ist älter als die Verordnung (Nr. 2 alte Einstufung, Nr. 10 noch „mehr als 10 t“), maßgeblich ist ANHANG2.
+  const BEGRIFFE = [
+    'Mehrere Arbeitgeber: Beschäftigte von mindestens zwei Arbeitgebern arbeiten gleichzeitig oder nacheinander, ein Nachunternehmer genügt. Nicht mitgezählt werden Arbeitgeber, deren Beschäftigte nur kurz anliefern, prüfen, Proben nehmen oder vermessen oder ausschließlich kontrollieren und koordinieren (Nr. 12, RAB 32 Tabelle 1).',
+    'Mehr als 20 gleichzeitig: planmäßig mindestens 21 Beschäftigte zur selben Zeit, mindestens eine Arbeitsschicht lang (Nr. 7).', 'Personentag: Arbeitsleistung einer Person über eine Arbeitsschicht (Nr. 8).',
+    'Einrichtung der Baustelle: beginnt mit den wesentlichen vorbereitenden Arbeiten vor Ort, zum Beispiel Sozialeinrichtungen, Ver- und Entsorgung, erste Anlieferungen (Nr. 9).',
+    'Hochspannungsleitung (Anhang II Nr. 4): nicht isoliert, über 1 kV Wechsel- oder 1,5 kV Gleichspannung. Der Abstand zählt ab der größten Reichweite von Person, Arbeitsmittel, Maschine oder Last, das Ausschwingen der Leitung ist zu berücksichtigen (Nr. 25).',
+    'Ertrinken (Anhang II Nr. 5): Tätigkeit an, auf oder über Flüssigkeit, weniger als 2 m von der Absturzkante, ohne technische Schutzmaßnahme (Nr. 25).', 'Einfache Instandhaltung und Reparatur geringen Umfangs ist keine Änderung einer baulichen Anlage, solange die Schwellen der Vorankündigung nicht überschritten sind (Nr. 4).'];
+
   // Checkliste, ENTWURF 23.12.2026, von Marco zu prüfen. Zahlenwerte aus DGUV Vorschrift 38 (November 2019).
   const C = [
     { g: '1 Organisation und Koordination', p: [
@@ -101,7 +109,7 @@ const Bau = (() => {
     const oder = (a, b) => a === true || b === true ? true : a === null || b === null ? null : false;
     const gross = oder(und(t === null ? null : t > 30, n === null ? null : n > 20), pt === null ? null : pt > 500);
     const gef = (s.anhang2 || []).length ? true : s.keinAnhang2 ? false : null;
-    return { vorankuendigung: gross, koordinator: mehrere, sigeplan: und(mehrere, oder(gross, gef)), unterlage: mehrere };
+    return { vorankuendigung: gross, koordinator: mehrere, sigeplan: und(mehrere, oder(gross, gef)), unterlage: mehrere, unterrichtung: und(mehrere === null ? null : !mehrere, oder(gross, gef)) };
   }
 
   // ---------- Daten ----------
@@ -204,7 +212,9 @@ const Bau = (() => {
     return `<table class="kv"><tbody>${z('Vorankündigung an die Behörde, spätestens 2 Wochen vor Einrichtung', p.vorankuendigung, '§ 2 Abs. 2 BaustellV: mehr als 30 Arbeitstage und mehr als 20 gleichzeitig, oder mehr als 500 Personentage')}
       ${z('Koordinator', p.koordinator, '§ 3 Abs. 1 BaustellV: Beschäftigte mehrerer Arbeitgeber')}
       ${z('SiGe-Plan', p.sigeplan, '§ 2 Abs. 3 BaustellV: mehrere Arbeitgeber und Vorankündigung oder besonders gefährliche Arbeiten')}
-      ${z('Unterlage für spätere Arbeiten', p.unterlage, '§ 3 Abs. 2 Nr. 3 BaustellV')}</tbody></table>`;
+      ${z('Unterlage für spätere Arbeiten', p.unterlage, '§ 3 Abs. 2 Nr. 3 BaustellV: Beschäftigte mehrerer Arbeitgeber')}
+      ${z('Unterrichtung des Arbeitgebers über die Umstände auf dem Gelände, vor Einrichtung', p.unterrichtung, '§ 2 Abs. 4 BaustellV: nur ein Arbeitgeber und Vorankündigung oder besonders gefährliche Arbeiten')}</tbody></table>
+      <details id="bauBegriffe"><summary>Begriffe zur Einordnung (RAB 10)</summary><ul>${BEGRIFFE.map(x => `<li>${x}</li>`).join('')}</ul></details>`;
   }
   async function baustelleHtml(b) {
     const s = b.stamm, k = await kundeVon(b), firmen = da(b.firmen), maengel = offeneMaengel(b), erledigt = da(b.maengel).filter(m => m.status === 'erledigt');
