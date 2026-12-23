@@ -1,5 +1,5 @@
 // SiGeKo, Unterpunkt „SiGe-Plan“ (Marco 23.12.2026): Sicherheits- und Gesundheitsschutzplan je Baustelle nach § 2 Abs. 3 BaustellV.
-// Gliederung nach den Mindestinhalten aus dem Leitfaden Anlage A zur RAB 31: Arbeitsabläufe nach Gewerken, Gefährdungen,
+// Gliederung nach den Mindestinhalten der RAB 31 (Volltext geprüft 23.12.2026): Arbeitsabläufe nach Gewerken, Gefährdungen,
 // zeitliche und örtliche Überschneidungen, Maßnahmen und gemeinsam genutzte Einrichtungen, Arbeitsschutzbestimmungen.
 // Der Plan ist Teil der Baustelle (js/bau.js): b.plan (Angaben), b.vorgaenge, b.einrichtungen, b.ueber (Überschneidungen), b.staende.
 // Jeder Eintrag trägt seinen Zeitstempel, zwei Geräte überschreiben sich nicht. Ein Stand wird als Word und PDF (ENTWURF) abgelegt:
@@ -14,6 +14,8 @@ const Sige = (() => {
     ['umfeld', 'Einflüsse aus dem Umfeld', 'Leitungen, Nachbarbaustellen, öffentlicher Verkehr, Schadstoffe, Kampfmittel, Baugrund'],
     ['betrieb', 'Betriebliche Tätigkeiten auf dem Gelände', 'laufender Betrieb, Verkehr, Zutrittsregeln'],
     ['einrichtung', 'Baustelleneinrichtung und Verkehrswege', 'Zufahrt, Lagerflächen, Kranstandort, Flucht- und Rettungswege'],
+    ['dritte', 'Gefährdungen Dritter', 'Nachbarn, Passanten, Nutzer des Gebäudes'],
+    ['unterlagen', 'Mitgeltende Unterlagen', 'Baustellenordnung, Pläne, Montage- und Abbruchanweisungen'],
     ['notfall', 'Notfall und Rettung', 'Notruf, Ersthelfer, Sammelplatz, Zufahrt Rettungsdienst, Rettung aus Höhen und Tiefen'],
     ['ordnung', 'Regeln für alle Firmen', 'Baustellenordnung, Meldewege, Koordinationsbesprechungen'],
     ['spaeter', 'Hinweise zur Unterlage für spätere Arbeiten', 'z. B. Anschlagpunkte, Zugänge zu Dach und Technik']
@@ -238,7 +240,7 @@ const Sige = (() => {
       ['Vorankündigung (§ 2 Abs. 2 BaustellV)', pf.vorankuendigung === null ? 'noch nicht beurteilt, Angaben fehlen' : pf.vorankuendigung ? 'erforderlich' : 'nach den eingetragenen Werten nicht erforderlich'],
       ['Besonders gefährliche Arbeiten (Anhang II)', (s.anhang2 || []).length ? ANHANG2.filter(a => s.anhang2.includes(a[0])).map(a => `${a[0]}. ${a[1]}`).join('\n') : s.keinAnhang2 ? 'keine' : 'noch nicht beurteilt']]));
     if (firmen.length) O.push(titel('Firmen und Gewerke'), tabelle([4600, 3600, 4000, 2370], ['Firma', 'Gewerk', 'Aufsichtführender / Ansprechpartner', 'Telefon'], firmen.map(f => [f.name, f.gewerk, f.ansprech, f.telefon])));
-    const rahmen = ANGABEN.filter(([kk]) => ['umfeld', 'betrieb', 'einrichtung'].includes(kk) && (p[kk] || '').trim());
+    const rahmen = ANGABEN.filter(([kk]) => ['umfeld', 'betrieb', 'einrichtung', 'dritte'].includes(kk) && (p[kk] || '').trim());
     if (rahmen.length) O.push(titel('Randbedingungen'), kv(rahmen.map(([kk, t]) => [t, p[kk]])));
     const a = achse(vs);
     O.push(titel('2 Bauablauf', { brk: !!a }));
@@ -257,8 +259,10 @@ const Sige = (() => {
       [u.ohne ? 'Geprüft, keine gegenseitige Gefährdung.' : '', u.text].filter(Boolean).join('\n') || { t: 'Abstimmung offen', b: 1 }])) : T(ohneZeit.length ? 'Aus den vorliegenden Zeiträumen ergeben sich keine Überschneidungen. Die Zeitangaben sind noch nicht vollständig.' : 'Aus den eingetragenen Zeiträumen und Bereichen ergeben sich keine Überschneidungen verschiedener Firmen.'));
     O.push(titel('5 Gemeinsam genutzte Einrichtungen'));
     O.push(ein.length ? tabelle([3600, 3600, 2700, 4670], ['Einrichtung', 'Verantwortlich (stellt, prüft, hält instand)', 'Nutzer', 'Dauer, Anforderungen, Hinweise'], ein.map(x => [x.t, firmaName(b, x.firmaId) || 'offen', x.nutzer || 'alle Firmen', x.hinweis])) : T('Noch nicht festgelegt.'));
-    const org = ANGABEN.filter(([kk]) => ['notfall', 'ordnung', 'spaeter'].includes(kk) && (p[kk] || '').trim());
+    const org = ANGABEN.filter(([kk]) => ['notfall', 'ordnung', 'unterlagen', 'spaeter'].includes(kk) && (p[kk] || '').trim());
     if (org.length) O.push(titel('6 Organisation'), kv(org.map(([kk, t]) => [t, p[kk]])));
+    const fach = Fach.unterlagen(b);   // Arbeits- und Sicherheitsplan ist besonderer Bestandteil des SiGe-Plans (TRGS 524 Nr. 3.2.1 Abs. 8)
+    if (fach.length) O.push(titel('Besondere Unterlagen zu Gefahrstoffen'), tabelle([4200, 6370, 4000], ['Unterlage', 'Bezeichnung, Bereich', 'Stand'], fach.map(f => { const q = Fach.staende(b, f)[0]; return [Fach.name(f), [f.d.titel || 'ohne Bezeichnung', f.d.bereich].filter(Boolean).join(', '), q ? `Stand ${q.nr} vom ${api.datumDE(q.datum)}` : 'noch nicht ausgegeben']; })));
     O.push(titel('Hinweise'), T('Der Plan ist bei erheblichen Änderungen in der Ausführung anzupassen (§ 3 Abs. 3 BaustellV). Er ersetzt nicht die Gefährdungsbeurteilungen der Firmen. Die Verantwortung der Arbeitgeber für ihre Arbeitsschutzpflichten bleibt unberührt (§ 5 Abs. 3 BaustellV).'));
     const alle = [...staende(b).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
     O.push(titel('Änderungsverzeichnis'), tabelle([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
