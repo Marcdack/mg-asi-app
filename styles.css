@@ -258,6 +258,16 @@ details.gefsdb ul{margin:4px 0 10px;padding-left:20px}
 img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--line);max-width:min(260px,100%);object-fit:contain;vertical-align:middle}
 .logowahl{display:flex;align-items:center;gap:10px;margin:0 0 12px;min-height:44px}
 .logowahl input{width:22px;height:22px;flex:0 0 auto}
+/* ASA-Sitzung */
+.asae{border-bottom:1px solid var(--line);padding:12px 0}
+.asae:first-child{padding-top:0}
+.asaz{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.asaz label.f{margin:0;min-width:140px}
+.asauhr{display:flex;gap:8px;align-items:flex-end;flex:1 1 220px}
+.asaz .seg button{min-width:64px;white-space:nowrap;padding:6px 14px}
+.asat{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.asat b{flex:0 0 1.6em}.asat input{min-width:0}.asat .btn{flex:0 0 44px;padding:6px}
+.asam{border-left:4px solid var(--amb);background:var(--pe2);border-radius:4px;padding:8px 10px;margin:0 0 10px}
 /* Mängel und Feststellungen (js/fst.js) */
 .fst{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:6px 10px}
 .fst.aus{opacity:.55}

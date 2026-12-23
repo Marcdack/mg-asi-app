@@ -531,5 +531,5 @@ const Kd = (() => {
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
     });
   }
-  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, word, _test: { felderLesen, pdfSeiten, ziel } };
+  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, word, werkzeug: { TEILE, parse, ser, absaetze, ersetzen, logoWord }, _test: { felderLesen, pdfSeiten, ziel } };
 })();
