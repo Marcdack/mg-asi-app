@@ -152,6 +152,7 @@
           <a class="btn tile" href="#pr">Regal / Leiter<small>Prüfung erfassen</small></a>
           <a class="btn tile" href="#kd">Kundendokumente<small>Alarmplan u. a.</small></a>
           <a class="btn tile" href="#gef">Gefahrstoffe<small>Verzeichnis aus SDB</small></a>
+          <a class="btn tile" href="#asa">ASA-Sitzung<small>Einladung, Protokoll</small></a>
           <a class="btn tile" href="#sig">SiGeKo<small>Baustellen</small></a>
           <a class="btn tile" href="#lei">Leistung<small>Zeiten prüfen und freigeben</small></a>
           ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
@@ -295,6 +296,7 @@
         ${await Pr.kundenBlock(k)}
         ${await Kd.kundenBlock(k)}
         ${await Gef.kundenBlock(k)}
+        ${await Asa.kundenBlock(k)}
         ${await Bau.kundenBlock(k)}
         ${await Lei.kundenBlock(k)}
         <h3>Begehungen</h3>
@@ -447,7 +449,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Lei.views, Sig.views, Bau.views, Info.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Asa.views, Lei.views, Sig.views, Bau.views, Info.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -463,6 +465,7 @@
   Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
 
   Gef.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  Asa.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Bau.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Info.init({ e, toast, datumDE, render: () => render() });
@@ -505,7 +508,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'lei', 'sig', 'bau', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -517,7 +520,7 @@
     const [n, a] = location.hash.slice(1).split('/');
     if (n === 'bau' && !a) { location.hash = 'sig'; return; }
     if (OBEN.includes(n) && !a) { location.hash = Desktop.istDesk() ? 'desk' : 'start'; return; }
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', kd: 'kd', gef: 'gef', lei: 'lei', baub: 'bau', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', kd: 'kd', gef: 'gef', asa: 'asa', lei: 'lei', baub: 'bau', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   // Eingaben nicht verlieren: offenes Feld vor Ansichtswechsel, App-Wechsel oder Schließen verlassen, damit sein
   // change-Ereignis speichert; kurz warten, bis die Speicherung durch ist, dann neu zeichnen.
@@ -686,6 +689,7 @@
           if (await Logo.aktion(t)) return;
           if (await Kd.aktion(t)) return;
           if (await Gef.aktion(t)) return;
+          if (await Asa.aktion(t)) return;
           if (await Lei.aktion(t)) return;
           if (await Info.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
@@ -875,6 +879,7 @@
     { name: 'Betreuungsnachweise', re: /^betreuungsnachweise\.json$/, laden: () => inApp(Bn.uebersicht) },
     { name: 'Kundendokumente', re: /^kundendokumente\.json$/, laden: () => inApp(Kd.uebersicht) },
     { name: 'Gefahrstoffe', re: /^gefahrstoffe\.json$/, laden: () => inApp(Gef.uebersicht) },
+    { name: 'ASA-Sitzungen', re: /^asa_sitzungen\.json$/, laden: () => inApp(Asa.uebersicht) },
     { name: 'Baustellen', re: /^Baustelle_.*\.json$/, laden: () => inApp(Bau.laden) },
     { name: 'Leistungen', re: /^leistungen\.json$/, laden: () => inApp(d => Lei.uebersicht(d)) },
     { name: 'Leistungskatalog', re: /^(leistungskatalog|leistungen_myasi)\.json$/, laden: () => inApp(Lei.stammLaden) },
@@ -882,11 +887,11 @@
     { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
   ];
   // Aufträge und Ergebnisse von Claude: Auftrag_*.json bzw. <auftrag-id>.json, also jede JSON-Datei ohne bekannten anderen Namen
-  const ANDERE_JSON = /^(Feststellungen_|GfB-Paket_|Regalpruefung_|Leiterpruefung_|Baustellenbegehung_|checklisten_katalog|gfb_checklisten|piktogramme|kunden_asd_|gef_wissen)/;
+  const ANDERE_JSON = /^(Feststellungen_|GfB-Paket_|Regalpruefung_|Leiterpruefung_|ASA-Sitzung_|Baustellenbegehung_|checklisten_katalog|gfb_checklisten|piktogramme|kunden_asd_|gef_wissen)/;
   TEILE.push({ name: 'Aufträge', eigene: true, trifft: n => /\.json$/.test(n) && !ANDERE_JSON.test(n) && !TEILE.some(t => t.re && t.re.test(n)), laden: () => Desktop.auftraegeLaden(true) });
   const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
 
-  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gef', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
+  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gef', 'asa', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
   const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg) || !!document.querySelector('.vg');
   // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
   function leiseZeichnen() {
@@ -967,6 +972,7 @@
     ['Kundendokumente', 'dokumente', () => Kd.abgleich(c.ko, c.appDir)],
     ['Vorlagen Kundendokumente', null, () => Kd.vorlagenLaden()],
     ['Gefahrstoffe', 'gefahrstoffe', () => Gef.abgleich(c.ko, c.appDir)],
+    ['ASA-Sitzungen', 'sitzungen', () => Asa.abgleich(c.ko, c.appDir)],
     ['Baustellen', 'baustellen', () => Bau.abgleich(c.ko, c.appDir)],
     ['Leistungen', 'leistungen', () => Lei.abgleich(c.appDir)],
     ['GfB-Vorlagen', null, () => GfB.schema(true)],
@@ -1025,7 +1031,7 @@
     }
   }
 
-  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'leistung' | 'baustelle' | 'baubegehung' | 'logo', id }
+  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'sitzung' | 'leistung' | 'baustelle' | 'baubegehung' | 'logo', id }
   // mitMeldung: Ergebnis als Hinweis zeigen (ohne Vorgang-Dialog aufgerufen)
   async function vorgangHochladen(nur, mitMeldung = false) {
     if (syncLaeuft) { if (mitMeldung) toast('Abgleich läuft bereits.'); return; }
@@ -1039,6 +1045,7 @@
       else if (nur.art === 'pruefung') n = await Pr.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'dokument') n = await Kd.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'gefahrstoff') n = await Gef.abgleich(c.ko, c.appDir, nur.id);
+      else if (nur.art === 'sitzung') n = await Asa.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'baustelle' || nur.art === 'baubegehung') n = await Bau.abgleich(c.ko, c.appDir, nur);
       else if (nur.art === 'leistung') n = await Lei.abgleich(c.appDir, nur.id);
       else if (nur.art === 'logo') n = await Logo.abgleich(c.ko, nur.id);
