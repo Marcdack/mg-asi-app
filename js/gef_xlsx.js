@@ -275,7 +275,7 @@ const GefXlsx = (() => {
       if (plan.stand) b.setze(3, 8, de(plan.stand));
     }
     if (plan.logo !== undefined) logo(w, plan.logo);
-    grautoene(w); beschreibung(w); if (lang) anleitung(w); else druck(w);
+    grautoene(w); beschreibung(w); if (lang) { anleitung(w); druckLang(w); } else druck(w);
     return w.m.blob();
   }
 
@@ -469,32 +469,72 @@ const GefXlsx = (() => {
     }
   }
   // Zeichnungsebene des Verzeichnisblatts, bei Bedarf neu
+  // ---------- Druck ----------
+  const DANACH = ['rowBreaks', 'colBreaks', 'customProperties', 'cellWatches', 'ignoredErrors', 'smartTags', 'drawing', 'legacyDrawing', 'legacyDrawingHF', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'];
+  const RAND = { left: '0.25', right: '0.25', top: '0.4', bottom: '0.5', header: '0.2', footer: '0.25' }, BREITE_PT = (11.69 - 0.5) * 72;
+  const kind = (b, n) => [...b.d.documentElement.children].find(x => x.localName === n);
+  function element(b, n, attr = {}) {   // Reihenfolge im Blatt ist vorgeschrieben: pageMargins, pageSetup, headerFooter, dann der Rest
+    let e = kind(b, n); const folge = ['pageMargins', 'pageSetup', 'headerFooter', ...DANACH];
+    if (!e) { e = b.d.createElementNS(S, n); const spaeter = folge.slice(folge.indexOf(n) + 1); b.d.documentElement.insertBefore(e, [...b.d.documentElement.children].find(x => spaeter.includes(x.localName)) || null); }
+    for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v);
+    return e;
+  }
+  function anpassen(b, an) {   // Schalter „An Seite anpassen“; ohne Angabe nur lesen
+    let sp = kind(b, 'sheetPr'), ps = sp && [...sp.children].find(x => x.localName === 'pageSetUpPr');
+    if (an === undefined) return !!ps && /^(1|true)$/.test(ps.getAttribute('fitToPage') || '');
+    if (!sp) { sp = b.d.createElementNS(S, 'sheetPr'); b.d.documentElement.insertBefore(sp, b.d.documentElement.firstElementChild); }
+    if (!ps) { ps = b.d.createElementNS(S, 'pageSetUpPr'); sp.appendChild(ps); }
+    ps.setAttribute('fitToPage', an ? '1' : '0');
+  }
+  function seite(b, attr) {
+    element(b, 'pageMargins', RAND);
+    const s = element(b, 'pageSetup');
+    for (const k of ['scale', 'fitToWidth', 'fitToHeight', 'pageOrder']) s.removeAttribute(k);
+    s.removeAttributeNS(R, 'id');   // alte Druckereinstellung würde die neue überstimmen
+    for (const [k, v] of Object.entries({ paperSize: 9, orientation: 'landscape', ...attr })) s.setAttribute(k, v);
+    if (!kind(b, 'headerFooter')) { const f = b.d.createElementNS(S, 'oddFooter'); f.textContent = '&L&A&RSeite &P von &N'; element(b, 'headerFooter').appendChild(f); }
+  }
+  const einBreit = b => { anpassen(b, true); seite(b, { fitToWidth: 1, fitToHeight: 0 }); };
+  function druckname(w, b, name, wert) {   // Druckbereich oder Drucktitel; wert(alt) -> neuer Bezug ohne Blattname, mehrere als Liste
+    const wb = w.m.doc('xl/workbook.xml'), blaetter = wb.getElementsByTagNameNS(S, 'sheets')[0], nr = String([...blaetter.children].findIndex(x => x.getAttribute('name') === b.name));
+    let dn = wb.getElementsByTagNameNS(S, 'definedNames')[0];
+    if (!dn) { dn = wb.createElementNS(S, 'definedNames'); let vor = blaetter.nextElementSibling; while (vor && ['functionGroups', 'externalReferences'].includes(vor.localName)) vor = vor.nextElementSibling; blaetter.parentNode.insertBefore(dn, vor); }
+    let e = [...dn.children].find(x => x.getAttribute('name') === name && x.getAttribute('localSheetId') === nr);
+    const neu = wert(e ? e.textContent : ''); if (!neu) return;
+    if (!e) { e = wb.createElementNS(S, 'definedName'); e.setAttribute('name', name); e.setAttribute('localSheetId', nr); dn.appendChild(e); }
+    e.textContent = [].concat(neu).map(r => `'${b.name.replace(/'/g, "''")}'!${r}`).join(',');
+  }
   // Kurzform: A4 quer, eine Seite breit, Spaltenköpfe auf jeder Seite, Seitenzahl (Marco 23.12.2026). Die Vorlage hat keine
   // Druckeinstellung; hat der Betrieb selbst schon eine Anpassung an die Seite gewählt, bleibt sie.
   function druck(w) {
-    const d = w.vz.d, wurzel = d.documentElement, kind = n => [...wurzel.children].find(x => x.localName === n);
-    let sp = kind('sheetPr'), ps = sp && [...sp.children].find(x => x.localName === 'pageSetUpPr');
-    if (ps && /^(1|true)$/.test(ps.getAttribute('fitToPage') || '')) return;
-    if (!sp) { sp = d.createElementNS(S, 'sheetPr'); wurzel.insertBefore(sp, wurzel.firstElementChild); }
-    if (!ps) { ps = d.createElementNS(S, 'pageSetUpPr'); sp.appendChild(ps); }
-    ps.setAttribute('fitToPage', '1');
-    const nachher = ['rowBreaks', 'colBreaks', 'customProperties', 'cellWatches', 'ignoredErrors', 'smartTags', 'drawing', 'legacyDrawing', 'legacyDrawingHF', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'];
-    const setzen = (n, attr) => {   // Reihenfolge im Blatt ist vorgeschrieben: pageMargins, pageSetup, headerFooter, dann der Rest
-      let e = kind(n);
-      if (!e) { e = d.createElementNS(S, n); const spaeter = { pageMargins: ['pageSetup', 'headerFooter'], pageSetup: ['headerFooter'], headerFooter: [] }[n].concat(nachher); wurzel.insertBefore(e, [...wurzel.children].find(x => spaeter.includes(x.localName)) || null); }
-      for (const [k, v] of Object.entries(attr)) e.setAttribute(k, v);
-      return e;
-    };
-    setzen('pageMargins', { left: '0.25', right: '0.25', top: '0.4', bottom: '0.5', header: '0.2', footer: '0.25' });
-    const s = setzen('pageSetup', { paperSize: '9', orientation: 'landscape', fitToWidth: '1', fitToHeight: '0' });
-    s.removeAttribute('scale'); s.removeAttributeNS(R, 'id');   // alte Druckereinstellung würde die neue überstimmen
-    if (!kind('headerFooter')) { const f = d.createElementNS(S, 'oddFooter'); f.textContent = '&L&A&RSeite &P von &N'; setzen('headerFooter', {}).appendChild(f); }
-    const wb = w.m.doc('xl/workbook.xml'), blaetter = wb.getElementsByTagNameNS(S, 'sheets')[0], nr = [...blaetter.children].findIndex(b => b.getAttribute('name') === w.vz.name);
-    let dn = wb.getElementsByTagNameNS(S, 'definedNames')[0];
-    if (!dn) { dn = wb.createElementNS(S, 'definedNames'); let vor = blaetter.nextElementSibling; while (vor && ['functionGroups', 'externalReferences'].includes(vor.localName)) vor = vor.nextElementSibling; blaetter.parentNode.insertBefore(dn, vor); }
-    if (![...dn.children].some(x => x.getAttribute('name') === '_xlnm.Print_Titles' && x.getAttribute('localSheetId') === String(nr))) {
-      const t = wb.createElementNS(S, 'definedName'); t.setAttribute('name', '_xlnm.Print_Titles'); t.setAttribute('localSheetId', nr);
-      t.textContent = `'${w.vz.name.replace(/'/g, "''")}'!$${w.kopf - 1}:$${w.kopf}`; dn.appendChild(t);
+    if (anpassen(w.vz)) return;
+    einBreit(w.vz);
+    druckname(w, w.vz, '_xlnm.Print_Titles', alt => alt ? null : `$${w.kopf - 1}:$${w.kopf}`);
+  }
+  // Langform: 18 Spalten wären auf einer A4-Breite nur etwa 4 pt groß. Deshalb zwei Seiten nebeneinander, getrennt nach der
+  // CLP-Einstufung, ID und Produktname auf beiden. Umgestellt werden nur Blätter mit den Seitenrändern der Vorlage (0,75 Zoll),
+  // eigene Druckeinstellungen des Betriebs bleiben. Der Druckbereich folgt immer der Zahl der Zeilen.
+  function druckLang(w) {
+    const unberuehrt = b => { const r = kind(b, 'pageMargins'); return !r || +r.getAttribute('left') === 0.75; };
+    const b = w.vz, TEIL = 11, letzte = (x, ab, sp) => Math.max(ab, ...[...x.zeilen.keys()].filter(z => z > ab && sp.some(s => x.text(z, s))));
+    if (unberuehrt(b)) {
+      const br = i => { const c = [...b.d.getElementsByTagNameNS(S, 'col')].find(c => +c.getAttribute('min') <= i && +c.getAttribute('max') >= i); return c ? (/^(1|true)$/.test(c.getAttribute('hidden') || '') ? 0 : +c.getAttribute('width')) : 9; };
+      const summe = (v, n) => { let x = 0; for (let i = v; i <= n; i++) x += br(i); return x; };
+      const breite = Math.max(summe(1, TEIL), summe(1, 2) + summe(TEIL + 1, LANG.length)) * 5.6;   // 1 Zeichen: Excel 5,25 pt, LibreOffice 5,54 pt; mit Reserve, sonst rutscht eine Spalte auf ein eigenes Blatt
+      anpassen(b, false);
+      seite(b, { scale: Math.max(40, Math.min(100, Math.floor(BREITE_PT / breite * 100) - 1)), pageOrder: 'overThenDown' });
+      const u = element(b, 'colBreaks', { count: 1, manualBreakCount: 1 }); u.textContent = '';
+      const k = b.d.createElementNS(S, 'brk'); for (const [n, v] of [['id', TEIL], ['max', 1048575], ['man', 1]]) k.setAttribute(n, v); u.appendChild(k);
+      druckname(w, b, '_xlnm.Print_Titles', () => ['$A:$B', '$3:$4']);
+    }
+    // Hinweise: ohne feste Zeilenhöhe verrutschen je nach Programm die Piktogramme über den Text
+    if (w.hin && unberuehrt(w.hin)) for (const [z, e] of w.hin.zeilen) if (z > 1 && z < 19 && !e.hasAttribute('ht') && w.hin.text(z, 2)) w.hin.hoehe(z, 15);
+    // Einstellungen: nur bis zum letzten Listeneintrag drucken, nicht die leeren Zeilen für weitere Arbeitsbereiche
+    druckname(w, w.ein, '_xlnm.Print_Area', alt => alt && !/!\$A\$1:\$K\$\d+$/.test(alt) ? null : `$A$1:$K$${Math.max(13, ...[...w.ein.zeilen.keys()].filter(z => z > 12 && z < 73 && [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].some(i => w.ein.text(z, i))))}`);
+    for (const [x, titel] of [[w.zu, '$3:$3'], [w.pr, '$2:$2'], [w.ein], [w.hin]]) if (x && unberuehrt(x)) { einBreit(x); if (titel) druckname(w, x, '_xlnm.Print_Titles', alt => alt ? null : titel); }
+    for (const [x, ab, sp, ende] of [[b, 5, [2], 'R'], [w.zu, 4, [1], 'O'], [w.pr, 3, [1, 2, 3, 4], 'I']]) {
+      const n = letzte(x, ab, sp);
+      druckname(w, x, '_xlnm.Print_Area', alt => { const m = alt.match(/!(\$[A-Z]+\$\d+:\$[A-Z]+\$)\d+$/); return alt && !m ? null : (m ? m[1] : `$A$1:$${ende}$`) + n; });
     }
   }
 
