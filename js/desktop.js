@@ -3,26 +3,26 @@
 // im Chat abgearbeitet („Aufträge abarbeiten“). Claude setzt dort Status und Ergebnis.
 const Desktop = (() => {
   const AUFTRAGSTYPEN = {
-    'bericht': { name: 'Begehungsbericht', kurz: 'Fotos und Checkliste fachlich auswerten, abgabereifer Bericht nach Vorlage V4.0', nurAsd: false },
-    'gfb-entwurf': { name: 'Gefährdungsbeurteilung', kurz: 'Entwurf nach myASI-Matrix aus allen Erkenntnissen, abgabereif zur Leseprüfung', nurAsd: false },
-    'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus der Fotoanalyse, Farbe nach Masterregelwerk V3', nurAsd: false },
+    'bericht': { name: 'Begehungsbericht', kurz: 'Fotos, Checklisten und Feststellungen fachlich auswerten, abgabereifer Bericht nach Vorlage V5', nurAsd: false },
+    'gfb-entwurf': { name: 'Gefährdungsbeurteilung', kurz: 'Entwurf nach myASI-Matrix aus allen Erkenntnissen inkl. Feststellungen, abgabereif zur Leseprüfung', nurAsd: false },
+    'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus Fotoanalyse und Feststellungen, Farbe nach Masterregelwerk V3', nurAsd: false },
     'gefahrstoffverzeichnis': { name: 'Gefahrstoffverzeichnis', kurz: 'Aus den erfassten Sicherheitsdatenblättern', nurAsd: false }
   };
   // Reihenfolge der Kacheln auf dem Desktop (Startseite am PC). Die Seitenleiste in index.html hat dieselbe Reihenfolge, bei Änderungen beide anpassen.
   const MODS = [
     { id: 'kunden', name: 'Kunden', kurz: 'ASD- und Individual-Kunden, Stammdaten, Dateien.', c: '#5b6fd0', href: '#kunden' },
     { id: 'beg-as', name: 'ASI-Begehung (Arbeitssicherheit)', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
-    { id: 'beg-bau', name: 'SiGeKo-Begehung (Baustelle)', kurz: 'Baustellenfotos, Bericht aus den Fotos.', c: '#b86e00', plan: true },
+    { id: 'sig', name: 'SiGeKo', kurz: 'Baustellenbetreuung, SiGe-Plan, Arbeits- und Sicherheitsplan, Asbest.', c: '#b86e00', href: '#sig' },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' },
     { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Basis-Checkliste aus myASI ausfüllen, Freigabepaket an Claude.', c: '#c62f22', href: '#gfb' },
     { id: 'kd', name: 'Kundendokumente', kurz: 'Alarmplan und weitere Vorlagen mit Kundendaten füllen und übergeben.', c: '#7a3e9d', href: '#kd' },
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', href: '#asa' },
     { id: 'gef', name: 'Gefahrstoffe', kurz: 'Gefahrstoffverzeichnis aus Sicherheitsdatenblättern, lang oder kurz.', c: '#a8480f', href: '#gef' },
     { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },
-    { id: 'lei', name: 'Leistung', kurz: 'Gegen den Leistungskatalog prüfen.', c: '#1d7f45', plan: true }
+    { id: 'lei', name: 'Leistung', kurz: 'Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben.', c: '#1d7f45', href: '#lei' }
   ];
-  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' } };
-  const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig' };
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' } };
+  const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig', zurueckgezogen: 'zurückgezogen' };
 
   let api;                 // Hilfsfunktionen aus app.js
   let ckEdit = null;       // Begehung, deren Checkliste gerade bearbeitet wird
@@ -88,7 +88,7 @@ const Desktop = (() => {
           const r = await lesen(f);
           const id = r.auftragId || f.name.replace(/\.json$/, '');
           const a = liste.find(x => x.id === id);
-          if (a) Object.assign(a, { status: r.status || a.status, ergebnis: r.ergebnis || a.ergebnis, bearbeitet: r.bearbeitet || f.modifiedTime });
+          if (a && a.status !== 'zurueckgezogen') Object.assign(a, { status: r.status || a.status, ergebnis: r.ergebnis || a.ergebnis, bearbeitet: r.bearbeitet || f.modifiedTime });
         } catch (_) {}
       }
     }
@@ -123,7 +123,7 @@ const Desktop = (() => {
     j.ausgeblendet[art] = [...set];
   }
   // Einträge aus einer Liste entfernen oder zurückholen, auch offline: sofort im Gerät, in Drive gleich oder beim nächsten Abgleich.
-  // Arten: begehungen (Datei-ID), ba (BA-ID), auftraege (Auftrags-ID), nachweise (Nachweis-ID)
+  // Arten: begehungen (Datei-ID), ba (BA-ID), auftraege (Auftrags-ID), nachweise (Nachweis-ID), leistungen (Leistungs-ID), baustellen (Baustellen-ID), leistungszeiten (Schlüssel aus Lei.quellen)
   async function entfernen(art, id, an = true) {
     const x = { nr: DB.id('x'), art, id, an };
     const j = (await DB.setting('ansicht')) || { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } };
@@ -194,15 +194,20 @@ const Desktop = (() => {
     return min > 0 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} Std` : '';
   };
 
+  // Kachel für Startseite und Modulübersichten (js/sig.js)
+  const kachel = m => {
+    const { e } = api;
+    return m.plan
+      ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
+      : `<a class="dtile" style="--c:${m.c}" href="${m.href}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="go">öffnen</span></a>`;
+  };
+
   const views = {
     async desk() {
-      const { e } = api;
       return `
         <h2>Desktop</h2>
         <div class="tiles dtiles">
-          ${MODS.map(m => m.plan
-            ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
-            : `<a class="dtile" style="--c:${m.c}" href="${m.href}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="go">öffnen</span></a>`).join('')}
+          ${MODS.map(kachel).join('')}
         </div>
         ${await Info.block()}
         <div class="hint">Aufträge arbeitet Claude im Chat ab. Dort schreiben: „Aufträge abarbeiten“.</div>`;
@@ -251,6 +256,7 @@ const Desktop = (() => {
   async function detail(id) {
     const { e, datumDE, uhr } = api;
     const j = await Drive.readJson(id);
+    Fst.zuruecksetzen(id);
     const a = await DB.setting('driveAuftraege');
     const zuDiesem = a ? a.liste.filter(x => x.begehung && x.begehung.fileId === id) : [];
     const beantwortet = j.checkliste.map(s => ({ ...s, punkte: s.punkte.filter(p => p.antwort || p.notiz) }));
@@ -277,9 +283,11 @@ const Desktop = (() => {
               ${da ? `<span class="badge ${da.status === 'erledigt' ? 'ok' : ''}">${e(STATUS_TXT[da.status] || da.status)}</span>`
                    : `<button class="btn" data-act="auftrag" data-typ="${k}" data-id="${e(id)}">anlegen</button>`}</div>`;
           }).join('')}
+          ${(j.checklisten || []).length ? `<p class="mut">Bericht, GfB und Betriebsanweisungen übernehmen die ${await Fst.anzahl(id, j)} Feststellungen aus der Liste „Mängel und Feststellungen“.</p>` : ''}
           <label class="f" style="margin-top:8px"><span>Hinweis an Claude zum nächsten Auftrag (optional)</span><input type="text" id="aufHinweis"></label>
         </div>
       </div>
+      ${await Fst.block(id, j)}
       <h3>Fotos (${(j.fotos || []).length})</h3>
       <div class="photos dphotos">${(j.fotos || []).map(f => `<button type="button" class="ph" data-act="fotoGross" data-id="${e(f.driveId)}">
         <img alt="${e(f.bereich)} ${f.nr}" data-drive="${e(f.driveId)}"><span class="cap">${e(f.bereich)} ${f.nr} · ${new Date(f.aufgenommen).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')}</div>
@@ -328,7 +336,8 @@ const Desktop = (() => {
       regeln: j.kunde.typ === 'ind'
         ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.'
         : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.',
-      ergebnis: null
+      ergebnis: null,
+      ...(await Fst.fuerAuftrag(typ, begId, j))
     };
     const o = await ordner();
     const name = `Auftrag_${jetzt.slice(0, 10)}_${typ}_${(j.kunde.nr || j.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}.json`;
@@ -338,13 +347,14 @@ const Desktop = (() => {
   }
 
   async function aktion(t) {
+    if (await Fst.aktion(t)) return true;
     switch (t.dataset.act) {
       case 'entf': {
         const { art, id, titel } = t.dataset, an = t.dataset.an === '1';
         if (an) {
           const c = art === 'auftraege' && await DB.setting('driveAuftraege'), a = c && c.liste.find(x => x.id === id);
           if (!Vorgang.entfernenOk({ was: titel, imDrive: true, ueberall: true,
-            zusatz: a && a.status !== 'erledigt' ? 'Achtung: Der Auftrag ist noch nicht erledigt. Entfernen zieht ihn nicht zurück, bei „Aufträge abarbeiten“ wird er trotzdem bearbeitet.' : '' })) return true;
+            zusatz: a && !['erledigt', 'zurueckgezogen'].includes(a.status) ? 'Achtung: Der Auftrag ist noch nicht erledigt. Entfernen zieht ihn nicht zurück, bei „Aufträge abarbeiten“ wird er trotzdem bearbeitet.' : '' })) return true;
         }
         const drive = await entfernen(art, id, an);
         api.toast((an ? 'Aus der App entfernt.' : 'Wieder in der Liste.') + (drive ? '' : ' Für die anderen Geräte bitte noch abgleichen.'), 5000);
@@ -384,6 +394,7 @@ const Desktop = (() => {
 
   function init(a) {
     api = a;
+    Fst.init(a);
     const desk = () => document.documentElement.classList.toggle('desk', window.innerWidth >= 900);
     desk(); window.addEventListener('resize', desk);
     document.addEventListener('click', ev => {
@@ -393,5 +404,5 @@ const Desktop = (() => {
   }
 
   const auftragName = typ => (AUFTRAGSTYPEN[typ] || WEITERE_TYPEN[typ] || {}).name || '';
-  return { views, aktion, init, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
+  return { views, aktion, init, kachel, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
 })();
