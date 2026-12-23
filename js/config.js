@@ -2,7 +2,7 @@
 // Die OAuth-Client-ID ist kein Geheimnis (sie steht in jeder Web-App öffentlich). Ein Client-Secret wird nicht verwendet.
 // Eine abweichende ID kann in der App unter „Einstellungen“ eingetragen werden.
 const CONFIG = {
-  appVersion: '0.6.59',
+  appVersion: '0.6.61',
   lesezeichenStand: '0.6.11',
   gfbLesezeichenStand: '0.6.11',
   clientId: '120776164540-l46im83416396sk99e5bo814livlcokt.apps.googleusercontent.com',
