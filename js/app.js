@@ -287,6 +287,7 @@
           ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
+        ${await Logo.kundenBlock(k)}
         ${await gfbAbschnitt(k)}
         ${await Bn.kundenBlock(k)}
         ${await Pr.kundenBlock(k)}
@@ -445,6 +446,7 @@
   Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Info.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
+  Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Foto.init({ toast, render: () => render() });
   MyASI.init({ e, toast, render: () => render(), sync: () => abgleichen({ nur: ['kunden'] }) });
   Dateien.init({ e, toast, render: () => render() });
@@ -624,7 +626,7 @@
           if (k.typ === 'ind' && !k.driveFolderId) {   // nur in diesem Gerät angelegt, noch nicht in Drive
             if (bs.length) { toast('Zu diesem Kunden gibt es noch Besuche im Gerät. Erst diese löschen.', 5000); return; }
             if (!confirm(`Individual-Kunde „${k.name}“ entfernen?\n\nEr ist noch nicht in Drive angelegt und nur in diesem Gerät vorhanden.`)) return;
-            await DB.del('kunden', k.id); toast('Kunde entfernt.');
+            await Logo.lokalWeg(k.id); await DB.del('kunden', k.id); toast('Kunde entfernt.');
           } else {
             if (!navigator.onLine) { toast('Entfernen gilt für alle Geräte und braucht deshalb Netz.', 5000); return; }
             if (!confirm(`Kunde „${k.name}“ aus der App entfernen?\n\nEr wird auf allen Geräten ausgeblendet. Kundenordner, Begehungen und Dateien in Drive bleiben unverändert.${bs.length ? `\nIm Gerät liegen noch ${bs.length} Besuch(e) zu diesem Kunden, sie bleiben erhalten.` : ''}\n\nZurückholen: Kunden > „entfernte anzeigen“.`)) return;
@@ -673,6 +675,7 @@
           if (await IndImport.aktion(t)) return;
           if (await Bn.aktion(t)) return;
           if (await Pr.aktion(t)) return;
+          if (await Logo.aktion(t)) return;
           if (await Kd.aktion(t)) return;
           if (await Gef.aktion(t)) return;
           if (await Info.aktion(t)) return;
@@ -856,6 +859,7 @@
   const inApp = async fn => fn(await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId));
   const TEILE = [
     { name: 'Kunden', re: /^(kunden_asd|kunde)\.json$/, laden: async () => kundenAbgleich(await kundenIds(), await inApp(x => x)), nurGeaendert: true },
+    { name: 'Kundenlogos', re: /^logo\.(png|jpe?g)$/i, laden: () => Logo.laden() },
     { name: 'Entfernte Einträge', re: /^ansicht\.json$/, laden: () => Desktop.ansichtLaden() },
     { name: 'Begehungen', re: /^Begehung_.*\.json$/, eigene: true, laden: () => Desktop.begehungenLaden(true) },
     { name: 'Betriebsanweisungen', re: /^BA_.*\.json$/, laden: () => BA.listeLaden(true) },
@@ -942,6 +946,7 @@
   // Reihenfolge: Kunden zuerst (Ordner), dann hochladen, danach den Stand der anderen Geräte holen.
   const schritteListe = c => [
     ['Kunden', 'kunden', () => kundenAbgleich(c.ids, c.appDir)],
+    ['Kundenlogos', 'logos', () => Logo.abgleich(c.ko)],
     ['Checklisten-Katalog', null, () => Ckl.katalog(true)],
     ['Begehungen hochladen', 'begehungen', () => besucheHochladen(c.ids)],
     ['Betreuungsnachweise', 'nachweise', () => Bn.abgleich(c.ko, c.appDir)],
@@ -1006,7 +1011,7 @@
     }
   }
 
-  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff', id }
+  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'logo', id }
   // mitMeldung: Ergebnis als Hinweis zeigen (ohne Vorgang-Dialog aufgerufen)
   async function vorgangHochladen(nur, mitMeldung = false) {
     if (syncLaeuft) { if (mitMeldung) toast('Abgleich läuft bereits.'); return; }
@@ -1020,6 +1025,7 @@
       else if (nur.art === 'pruefung') n = await Pr.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'dokument') n = await Kd.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'gefahrstoff') n = await Gef.abgleich(c.ko, c.appDir, nur.id);
+      else if (nur.art === 'logo') n = await Logo.abgleich(c.ko, nur.id);
       await DB.setting('letzterFehler', null);
       geprueft = 0;   // nächster Wechsel in eine Liste prüft einmal, damit der Vorgang dort steht
       if (mitMeldung) toast('In Drive gespeichert. Übertragen wurde nur dieser Vorgang.', 5000);
@@ -1038,6 +1044,7 @@
       for (const d of await DB.byIndex('dateien', 'besuch', b.id)) await DB.del('dateien', d.id);
       await DB.del('besuche', b.id);
     }
+    await Logo.lokalWeg(k.id);
     await DB.del('kunden', k.id);
     return true;
   }

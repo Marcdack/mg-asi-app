@@ -204,8 +204,14 @@ const Gef = (() => {
     const nachher = [...inhalt.zeilen.map(r => ({ ...r, ...(aend.get(r.z) || {}) })), ...p.neu];
     p.offen = nachher.filter(r => r.name && BETRIEB[inhalt.form].some(([k]) => !r[k]));
     p.zahlen = { geprueft: res.length, neu: zahl('neu'), aktualisiert: zahl('aktualisiert'), aktuell: zahl('aktuell'), aelter: zahl('aelter') + zahl('doppelt'), abgelehnt: zahl('abgelehnt'), pruefen: zahl('pruefen'), produkte: nachher.length, offen: p.offen.length };
-    p.wirkung = p.neu.length + p.aendern.length + p.zusatz.length > 0;
+    p.wirkung = p.neu.length + p.aendern.length + p.zusatz.length > 0 || (n.vorhanden && !!n.logo !== inhalt.logo);
     return p;
+  }
+  // null: ohne Logo (ein früheres wird entfernt), undefined: Logo in der Excel bleibt, weil in der App keins hinterlegt ist
+  async function logoVon(n, inhalt) {
+    if (!n.logo) return null;
+    const k = await DB.get('kunden', n.kundeId);
+    return inhalt.logo && !(await Logo.fuer(k)) ? undefined : Logo.bild(k);
   }
   const bem = s => [...(s.erg.hinweise || []), ...(s.korr && Object.keys(s.korr).length ? [`Manuell geprüft und geändert: ${Object.keys(s.korr).map(k => (SDBFELD.find(f => f[0] === k) || [k, k])[1]).join(', ')}`] : [])].join('. ');
 
@@ -229,7 +235,7 @@ const Gef = (() => {
     const adr = [k.anschrift, [k.plz, k.ort].filter(Boolean).join(' ')].filter(x => x && String(x).trim());
     const kopf = { unternehmen: i.kopf.unternehmen || k.name, standort: i.kopf.standort || (adr.length > 1 && adr[0].includes(k.ort) ? adr[0] : adr.join(', ')), verantwortlich: i.kopf.verantwortlich || '', ...(form === 'lang' ? { sifa: i.kopf.sifa || (await DB.setting('gefSifa')) || '' } : {}) };
     await DB.put('dateien', { id: basisId, besuchId: id, art: 'gefexcel', blob, stand: Date.now() });
-    const n = { id, kundeId: k.id, form, status: 'entwurf', datum: heute(), erstellt: new Date().toISOString(), basisId, vorhanden: !!excel, excel: excel || null, kopf, sdbs: [], betrieb: {} };
+    const n = { id, kundeId: k.id, form, status: 'entwurf', datum: heute(), erstellt: new Date().toISOString(), basisId, vorhanden: !!excel, excel: excel || null, logo: i.logo, kopf, sdbs: [], betrieb: {} };
     await DB.put('gefahrstoffe', n);
     return n;
   }
@@ -320,7 +326,7 @@ const Gef = (() => {
     }
     p = plan(inhalt, n, wi);
     Busy.text('Abgleich: Excel schreiben und hochladen …');
-    const blob = await GefXlsx.schreiben(w, p);
+    const blob = await GefXlsx.schreiben(w, { ...p, logo: await logoVon(n, inhalt) });
     GefXlsx.lesen(await GefXlsx.oeffnen(blob));   // Gegenprobe: Ergebnis hat weiterhin den Aufbau der Vorlage
     if (sicherung) {
       const arch = await Drive.ensureFolder('Archiv', dir), z = new Date();
@@ -417,6 +423,7 @@ const Gef = (() => {
       <h3>Abschluss</h3>
       <div class="card"><p>${zusammen(z)}</p>
         ${n.form === 'lang' ? '<p class="mut">Zusatzdaten (Lagerklasse, WGK, UN-Nr., Flammpunkt, Arbeitsplatzgrenzwert) füllt die App aus dem Sicherheitsdatenblatt, sonst aus TRGS 510 und TRGS 900. Die Quelle steht in der Spalte Bemerkung.</p>' : ''}
+        ${await Logo.wahl(k, n.logo, 'data-geflogo', dis)}
         ${fest ? `<p><button type="button" class="btn" data-act="gefOeffnen" data-id="${e(n.id)}">Wieder öffnen und bearbeiten</button></p>`
           : `<p><button type="button" class="btn ye" data-act="gefAbschluss" data-id="${e(n.id)}">Speichern &amp; abgleichen</button></p><p class="mut">Hochgeladen werden nur dieses Verzeichnis und die neuen Sicherheitsdatenblätter nach ${ORDNER}.${n.vorhanden ? ' Der bisherige Stand kommt vorher in den Unterordner Archiv.' : ''}</p>`}
         <p><button type="button" class="btn" data-act="gefExcel" data-id="${e(n.id)}">Excel herunterladen (Vorschau)</button>
@@ -515,7 +522,8 @@ const Gef = (() => {
       case 'gefAbschluss': {
         await kette;
         const n = await DB.get('gefahrstoffe', id); if (!n || n.status !== 'entwurf') return true;
-        const p = plan(await inhaltVon(n), n, await wissen()), z = p.zahlen; Busy.aus();
+        const inhalt = await inhaltVon(n), p = plan(inhalt, n, await wissen()), z = p.zahlen; Busy.aus();
+        if (await Logo.fehlt(n.logo && !inhalt.logo, await DB.get('kunden', n.kundeId))) return true;
         if (!p.wirkung) { await Vorgang.meldung('Nichts zu speichern', n.sdbs.length ? 'Keines der Sicherheitsdatenblätter führt zu einer Änderung. Das Verzeichnis ist aktuell.' : 'Bitte zuerst Sicherheitsdatenblätter hinzufügen.'); return true; }
         const hin = [z.pruefen && `${z.pruefen} Sicherheitsdatenblatt/-blätter sind noch zu prüfen und werden nicht übernommen.`, z.offen && `Bei ${z.offen} Produkt(en) fehlen betriebliche Angaben. Sie werden in der Excel als fehlend markiert.`].filter(Boolean);
         if (hin.length && !confirm(hin.join('\n\n') + '\n\nTrotzdem speichern?')) return true;
@@ -529,8 +537,8 @@ const Gef = (() => {
         await kette;
         const n = await DB.get('gefahrstoffe', id), k = await DB.get('kunden', n.kundeId), d = await DB.get('dateien', n.basisId);
         if (n.status === 'synchronisiert') { api.speichern(d.blob, dateiname(n, k)); return true; }
-        const w = await GefXlsx.oeffnen(d.blob);
-        api.speichern(await GefXlsx.schreiben(w, plan(GefXlsx.lesen(w), n, await wissen())), 'VORSCHAU_' + dateiname(n, k)); return true;
+        const w = await GefXlsx.oeffnen(d.blob), inhalt = GefXlsx.lesen(w);
+        api.speichern(await GefXlsx.schreiben(w, { ...plan(inhalt, n, await wissen()), logo: await logoVon(n, inhalt) }), 'VORSCHAU_' + dateiname(n, k)); return true;
       }
       case 'gefWeg': {
         await kette;
@@ -555,6 +563,7 @@ const Gef = (() => {
     document.addEventListener('change', ev => {
       const t = ev.target, id = api.aktuell().arg; if (!t.matches) return;
       if (t.id === 'gefKunde') { DB.setting('kdKunde', t.value).then(() => api.render()); return; }
+      if (t.matches('[data-geflogo]')) return void sicher(aendern(id, n => { n.logo = t.checked; }));
       if (t.matches('[data-gefk]')) return void sicher(aendern(id, n => { n.kopf[t.dataset.gefk] = norm(t.value); }));
       if (t.matches('[data-gefb]')) return void sicher(aendern(id, n => { (n.betrieb[t.dataset.key] = n.betrieb[t.dataset.key] || {})[t.dataset.gefb] = norm(t.value); }));
       if (t.matches('[data-geff]')) return void sicher(aendern(id, n => { const s = n.sdbs.find(s => s.id === t.dataset.sdb); auf.add(s.id); const alt = werte(s).w; (s.korr = s.korr || {})[t.dataset.geff] = norm(t.value); if (['name', 'hersteller'].includes(t.dataset.geff)) { const a = bKey(alt), b = bKey(werte(s).w); if (n.betrieb[a] && a !== b) { n.betrieb[b] = n.betrieb[a]; delete n.betrieb[a]; } } }).then(() => api.render()));

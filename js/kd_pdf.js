@@ -58,9 +58,10 @@ const KdPdf = (() => {
     return a ? [...z, a] : z;
   }
   // Liefert {blob, eng:[Texte, die auch verkleinert nicht passen]}
-  async function fuellen(blob, wert) {
+  // logo: {png, w, h, platz:[x, y, breite, höhe] in Punkt von unten links, rechts}
+  async function fuellen(blob, wert, logo) {
     const { P, doc, felder } = await lesen(blob);
-    if (!felder.length) return { blob, eng: [] };
+    if (!felder.length && !logo) return { blob, eng: [] };
     const font = await doc.embedFont(P.StandardFonts.Helvetica), eng = [], messen = document.createElement('canvas').getContext('2d');
     for (const f of felder) {
       const t = text(f.inhalt, wert);
@@ -88,6 +89,10 @@ const KdPdf = (() => {
         }
         grund -= g * 1.2;
       }
+    }
+    if (logo) {
+      const [x, y, b, h] = logo.platz, [lb, lh] = Logo.passend(logo, b, h);
+      doc.getPage(0).drawImage(await doc.embedPng(logo.png), { x: logo.rechts ? x + b - lb : x, y: y + (h - lh) / 2, width: lb, height: lh });
     }
     return { blob: new Blob([await doc.save()], { type: 'application/pdf' }), eng };
   }

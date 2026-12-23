@@ -254,3 +254,7 @@ details.gefsdb ul{margin:4px 0 10px;padding-left:20px}
 .gefbf .btn{margin-bottom:10px}
 .gefb{border-top:1px solid var(--line);padding:10px 0}
 .gefb>b{overflow-wrap:anywhere}
+/* Kundenlogo: immer auf weißem Grund, wie später im Dokument */
+img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--line);max-width:min(260px,100%);object-fit:contain;vertical-align:middle}
+.logowahl{display:flex;align-items:center;gap:10px;margin:0 0 12px;min-height:44px}
+.logowahl input{width:22px;height:22px;flex:0 0 auto}
