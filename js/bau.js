@@ -540,6 +540,7 @@ const Bau = (() => {
       if (!b.offen || !(b.stamm.name || '').trim() || (nur && b.id !== ziel)) continue;
       try { n += await Sige.hochladen(b, kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++; } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
+    if (!nur && (await DB.all('baustellen')).length) try { await Mpl.laden(); } catch (err) { console.error('Mutterplan', err); fehler.push(err.message || String(err)); }
     if (fehler.length) throw new Error('Baustellen: ' + fehler.join('; '));
     return n;
   }

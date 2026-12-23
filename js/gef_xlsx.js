@@ -156,24 +156,29 @@ const GefXlsx = (() => {
   };
 
   // ---------- Öffnen und Aufbau prüfen ----------
-  async function oeffnen(blob) {
+  // Beliebige Excel-Datei zum Lesen öffnen, liefert eine Funktion Blattname → Blatt (genutzt von js/mpl.js)
+  async function blaetter(blob) {
     let ein;
     try { ein = await Zip.lesen(blob); } catch (_) { throw new Error('Keine lesbare Excel-Datei (.xlsx).'); }
     const m = new Mappe(ein), wb = m.doc('xl/workbook.xml');
     if (!wb) throw new Error('Keine lesbare Excel-Datei (.xlsx).');
-    const rel = m.beziehungen('xl/workbook.xml'), blaetter = {};
+    const rel = m.beziehungen('xl/workbook.xml'), blaetter = {};   // Name → Pfad
     for (const s of wb.getElementsByTagNameNS(S, 'sheet')) { const z = rel[s.getAttributeNS(R, 'id')]; if (z && /worksheet$/.test(z.typ)) blaetter[s.getAttribute('name')] = z.ziel; }
     const blatt = n => blaetter[n] ? new Blatt(m, n, blaetter[n]) : null;
+    return Object.assign(blatt, { m, namen: Object.keys(blaetter) });
+  }
+  async function oeffnen(blob) {
+    const blatt = await blaetter(blob), { m, namen } = blatt;
     const passt = (b, z, kopf) => b && kopf.every((t, i) => b.text(z, i + 1) === t);
     const ein8 = blatt('Einstellungen');
     if (ein8 && ein8.text(8, 3).startsWith('GSV-')) {
       if (ein8.text(8, 3) !== 'GSV-2026.2') throw new Error(`Strukturversion ${ein8.text(8, 3)} wird nicht unterstützt. ${FEHLER}`);
       const zu = blatt('Zusatzdaten'), pr = blatt('Änderungsprotokoll');
-      const vz = Object.keys(blaetter).filter(n => !['Einstellungen', 'Zusatzdaten', 'Änderungsprotokoll', 'Hinweise', 'Spaltenbeschreibung', 'Anleitung Einstellungen'].includes(n)).map(blatt).find(b => passt(b, 4, LANG));
+      const vz = namen.filter(n => !['Einstellungen', 'Zusatzdaten', 'Änderungsprotokoll', 'Hinweise', 'Spaltenbeschreibung', 'Anleitung Einstellungen'].includes(n)).map(blatt).find(b => passt(b, 4, LANG));
       if (!vz || !passt(zu, 3, ZUSATZ) || !passt(pr, 2, PROTOKOLL)) throw new Error(FEHLER);
       return { form: 'lang', m, vz, zu, pr, ein: ein8, hin: blatt('Hinweise') };
     }
-    for (const n of Object.keys(blaetter)) {
+    for (const n of namen) {
       const b = blatt(n);
       for (let z = 1; z <= 20; z++) if (passt(b, z, KURZ)) return { form: 'kurz', m, vz: b, kopf: z };
     }
@@ -587,5 +592,5 @@ const GefXlsx = (() => {
       return { el, spalte: n('col'), zeile: n('row'), bild: bl && bl.getAttributeNS(R, 'embed') };
     }) : [];
   }
-  return { oeffnen, lesen, schreiben, stand, ausStand, de, pruefhinweis, norm, MIME };
+  return { oeffnen, blaetter, lesen, schreiben, stand, ausStand, de, pruefhinweis, norm, MIME };
 })();

@@ -19,12 +19,14 @@ const Fach = (() => {
 
   // Felder: { k, t, art, opt, ph, pflicht }. art: '' = mehrzeilig, z = Zeile, d = Datum, n = Zahl, w = Auswahl, m = Mehrfachauswahl, f = Firma, s = Nachweis (vorhanden, fehlt, entfällt) mit Notiz
   const NACHWEIS = [['ja', 'liegt vor'], ['fehlt', 'fehlt'], ['nv', 'nicht erforderlich']];
-  const leer = (d, f) => { const w = d[f.k]; return Array.isArray(w) ? !w.length && !(d[f.k + '_n'] || '').trim() : !String(w ?? '').trim(); };
+  // auto: Wert aus der Baustelle, solange das Feld leer ist
+  const autoWert = (b, f) => f.auto && b ? String(f.auto(b) || '') : '';
+  const leer = (d, f, b) => { const w = d[f.k]; if (autoWert(b, f)) return false; return Array.isArray(w) ? !w.length && !(d[f.k + '_n'] || '').trim() : !String(w ?? '').trim(); };
   function wert(b, d, f) {
     const w = d[f.k], n = (d[f.k + '_n'] || '').trim();
     if (f.art === 'm') return [...(w || []), n].filter(Boolean).join('\n');
     if (f.art === 's') return [((NACHWEIS.find(x => x[0] === w) || [])[1]) || '', n].filter(Boolean).join(', ');
-    if (!w) return '';
+    if (!String(w ?? '').trim()) return autoWert(b, f);
     if (f.art === 'd') return api.datumDE(w);
     if (f.art === 'f') return B().firmaName(b, w);
     if (f.art === 'w') return (f.opt.find(x => x[0] === w) || [])[1] || w;
@@ -34,12 +36,12 @@ const Fach = (() => {
   function feldHtml(b, d, f, attr) {
     const w = d[f.k], a = `${attr(f.k)}`, t = `<span>${e(f.t)}</span>`, zusatz = ph => `<input type="text" ${attr(f.k + '_n')} value="${e(d[f.k + '_n'] || '')}" placeholder="${e(ph)}">`;
     switch (f.art) {
-      case 'z': case 'd': case 'n': return `<label class="f">${t}<input type="${{ z: 'text', d: 'date', n: 'number' }[f.art]}" ${f.art === 'n' ? 'min="0" inputmode="numeric"' : ''} ${a} value="${e(w ?? '')}" placeholder="${e(f.ph || '')}"></label>`;
+      case 'z': case 'd': case 'n': return `<label class="f">${t}<input type="${{ z: 'text', d: 'date', n: 'number' }[f.art]}" ${f.art === 'n' ? 'min="0" inputmode="numeric"' : ''} ${a} value="${e(w ?? '')}" placeholder="${e(autoWert(b, f) || f.ph || '')}"></label>`;
       case 'w': return `<label class="f">${t}${B().wahlHtml(f.opt, w, a, '', 'bitte wählen')}</label>`;
       case 'f': return `<label class="f">${t}${B().wahlHtml(da(b.firmen).map(x => [x.id, x.name || 'Firma ohne Name']), w, a, '', da(b.firmen).length ? 'bitte wählen' : 'noch keine Firma angelegt')}</label>`;
       case 's': return `<div class="ck"><label class="f">${t}${B().wahlHtml(NACHWEIS, w, a, '', 'offen')}</label>${zusatz('Datum, Nummer oder Notiz')}</div>`;
       case 'm': return `<div class="f"><span class="mut">${e(f.t)}</span>${f.opt.map(o => `<label class="chk"><input type="checkbox" data-fi="${e(a.replace(/"/g, '') + o)}" ${a} data-fw="${e(o)}" ${(w || []).includes(o) ? 'checked' : ''}> <span>${e(o)}</span></label>`).join('')}${zusatz('weitere')}</div>`;
-      default: return `<label class="f">${t}<textarea rows="2" ${a} placeholder="${e(f.ph || '')}">${e(w || '')}</textarea></label>`;
+      default: return `<label class="f">${t}<textarea rows="2" ${a} placeholder="${e(autoWert(b, f) || f.ph || '')}">${e(w || '')}</textarea></label>`;
     }
   }
   function pruefen(b, f) {
@@ -47,7 +49,7 @@ const Fach = (() => {
     for (const a of T.abschnitte) {
       if (a.teile) { const art = T.teile[a.teile], l = teileVon(b, f, a.teile), n = l.filter(t => art.felder.some(q => q.pflicht && leer(t.d, q))).length;
         if (!l.length && art.pflicht) w.push(`${a.t}: noch kein Eintrag`); if (n) w.push(`${a.t}: ${n} Einträge unvollständig`); continue; }
-      const l = a.felder.filter(q => q.pflicht && zeigt(q, f.d) && leer(f.d, q)); if (l.length) w.push(`${a.t}: ${l.map(q => q.t).join(', ')} fehlt`);
+      const l = a.felder.filter(q => q.pflicht && zeigt(q, f.d) && leer(f.d, q, b)); if (l.length) w.push(`${a.t}: ${l.map(q => q.t).join(', ')} fehlt`);
     }
     return [...T.pruefen(b, f, art => teileVon(b, f, art)), ...w];
   }
@@ -68,7 +70,7 @@ const Fach = (() => {
   }
   // Block auf der Seite der Baustelle
   const block = b => { const l = Object.values(TYPEN).flatMap(T => unterlagen(b, T.typ).map(f => zeile(T, b, f)));
-    return `<details class="card" id="bauFach"><summary><b>Asbest, Arbeits- und Sicherheitsplan (${l.length})</b></summary><div class="list">${l.join('') || '<span class="mut">noch nichts</span>'}</div>
+    return `<details class="card" id="bauFach"><summary><b>Unterlagen zur Baustelle (${l.length})</b></summary><div class="list">${l.join('') || '<span class="mut">noch nichts</span>'}</div>
       <p>${Object.values(TYPEN).map(T => `<button type="button" class="btn" data-act="fachNeu" data-id="${T.typ}~${e(b.id)}">${T.neu}</button>`).join(' ')}</p></details>`; };
   async function blatt(T, b, f) {
     const k = await B().kundeVon(b), st = staende(b, f), hin = pruefen(b, f), fa = k2 => `data-fa="${e(k2)}"`;
@@ -86,7 +88,7 @@ const Fach = (() => {
         <p><button type="button" class="btn ye" data-act="fachStand">Neuen Stand speichern &amp; abgleichen</button> <button type="button" class="btn" data-act="fachWord">Vorschau (Word) herunterladen</button></p>
         <p class="mut">Hochgeladen wird nur diese Baustelle mit der Unterlage als Word und PDF (ENTWURF). Die App sendet nichts an Behörden oder Firmen. Frühere Stände bleiben erhalten.</p>
         ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a>${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
-        <p><button type="button" class="btn" data-act="fachSpeichern">Nur Zwischenstand abgleichen</button> <button type="button" class="btn" data-act="fachSige">In den SiGe-Plan übernehmen</button> ${Vorgang.wegKnopf('fachWeg', f.id)}</p></div>`;
+        <p><button type="button" class="btn" data-act="fachSpeichern">Nur Zwischenstand abgleichen</button> ${T.sigeGef ? '<button type="button" class="btn" data-act="fachSige">In den SiGe-Plan übernehmen</button>' : ''} ${Vorgang.wegKnopf('fachWeg', f.id)}</p></div>`;
   }
 
   // ---------- Eingaben ----------
@@ -105,7 +107,7 @@ const Fach = (() => {
     const act = t.dataset.act, x = t.dataset.id; if (!act || !act.startsWith('fach')) return false;
     if (act === 'fachNeu') {
       const [typ, fest] = x.split('~'), bid = fest || document.getElementById('fachBaustelle').value; if (!bid) { api.toast('Bitte zuerst eine Baustelle wählen.'); return true; }
-      const f = { id: DB.id('u'), typ, d: { titel: '' }, erstellt: jetzt(), g: jetzt() }; await B().baustelle(bid, b => { (b.fach = b.fach || []).push(f); });
+      const f = { id: DB.id('u'), typ, d: { titel: '', ...(TYPEN[typ].vorgabe ? TYPEN[typ].vorgabe(await DB.get('baustellen', bid)) : {}) }, erstellt: jetzt(), g: jetzt() }; await B().baustelle(bid, b => { (b.fach = b.fach || []).push(f); });
       location.hash = `#${typ}/${bid}~${f.id}`; return true;
     }
     const { bid, fid } = hier(), T = TYPEN[api.aktuell().name], b = await DB.get('baustellen', bid), f = b.fach.find(q => q.id === fid);
@@ -152,18 +154,19 @@ const Fach = (() => {
     const nr = stand ? stand.nr : naechsterStand(b, f.id), datum = stand ? stand.datum : heute();
     const kv = z => tabelle([W1, BR - W1], null, z.map(([a, c]) => [{ t: a, b: 1, fill: 'EEF3F3' }, c || { t: 'noch offen', b: 1 }]));
     if (f.d.logo && k.id) { const l = await Logo.bild(k); if (l) O.push(par(bild(l.blob, l.w, l.h, 4.5 * CM, 1.6 * CM, 'Kundenlogo'), { after: 40, jc: 'right' })); }
-    O.push(par(run(T.docTitel, { b: 1, sz: 32 }), { after: 40 }), txt(f.d.titel || '', { b: 1, sz: 24 }), txt(`${s.name}, Stand ${nr} vom ${api.datumDE(datum)}`, { sz: 22 }));
+    O.push(par(run(T.docTitel, { b: 1, sz: 32 }), { after: 40 }), txt(f.d.titel || '', { b: 1, sz: 24 }), txt(`${T.ohneKopf ? '' : s.name + ', '}Stand ${nr} vom ${api.datumDE(datum)}`, { sz: 22 }));
     O.push(txt(`ENTWURF, erzeugt von der App am ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 100 }), txt(T.rolleDoc, { after: 120 }));
     const ctx = { b, f, kv, tabelle, txt, titel, BR, teile: art => teileVon(b, f, art), datum: api.datumDE };
-    O.push(titel('Baustelle'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Bauherr', s.bauherr], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')]]));
+    if (!T.ohneKopf) O.push(titel('Baustelle'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Bauherr', s.bauherr], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')]]));
     for (const a of T.abschnitte) {
       if (a.teile) { const l = teileVon(b, f, a.teile); O.push(titel(a.t), l.length ? T.teile[a.teile].doc(l, ctx) : txt('Noch nicht ermittelt.')); continue; }
-      const z = a.felder.filter(q => zeigt(q, f.d) && (q.pflicht || !leer(f.d, q) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q)]);
+      const z = a.felder.filter(q => zeigt(q, f.d) && (q.pflicht || !leer(f.d, q, b) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q)]);
       if (z.length || a.doc) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z));
     }
     O.push(titel('Rechtsgrundlagen'), txt(T.quellen));
     const alle = [...staende(b, f).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
     O.push(titel('Änderungsverzeichnis'), tabelle([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
+    if (T.unterschrift) { O.push(titel(T.unterschrift[0]), par(run(' '), { after: 500, keep: 1 }), txt('_'.repeat(60), { after: 0 }), txt(T.unterschrift[1], { sz: 18 })); return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer }); }
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
     O.push(titel('Unterschrift des Verfassers'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(datum)}, ${PERSON}, ${s.rolle}`));
     return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer });
@@ -206,5 +209,5 @@ const Fach = (() => {
     });
   }
   const typ = T => { TYPEN[T.typ] = T; return { views: { [T.typ]: arg => ansicht(T.typ, arg) } }; };
-  return { typ, init, aktion, hochladen, block, unterlagen, staende, name: f => TYPEN[f.typ].name, _test: { pruefen, dokument, teileVon } };
+  return { typ, init, aktion, hochladen, block, unterlagen, staende, name: f => TYPEN[f.typ].name, gefahrstoff: b => unterlagen(b).filter(f => TYPEN[f.typ].sigeGef), _test: { pruefen, dokument, teileVon } };
 })();
