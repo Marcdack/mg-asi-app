@@ -27,7 +27,7 @@ const Info = (() => {
   async function lokal() {
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     const out = [];
-    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen' };
+    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', lei: 'leistungen', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen' };
     const dazu = (stand, art, kundeId, datum, href, kunde, modul) => out.push({ stand, modul: modul || MODUL[href.slice(1).split('/')[0]], art, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
     for (const b of await DB.all('besuche')) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
@@ -37,6 +37,7 @@ const Info = (() => {
     for (const n of await DB.all('nachweise')) if (n.status !== 'synchronisiert') dazu(n.status === 'entwurf' ? 'entwurf' : 'wartet', 'Betreuungsnachweis', n.kundeId, n.datum, '#bn/' + n.id);
     for (const d of await DB.all('dokumente')) if (d.status !== 'synchronisiert') dazu(d.status === 'entwurf' ? 'entwurf' : 'wartet', d.name || 'Kundendokument', d.kundeId, d.datum, '#kd/' + d.id);
     for (const g of await DB.all('gefahrstoffe')) if (g.status !== 'synchronisiert') dazu(g.status === 'entwurf' ? 'entwurf' : 'wartet', 'Gefahrstoffverzeichnis', g.kundeId, g.datum, '#gef/' + g.id);
+    for (const l of await DB.all('leistungen')) if (l.status !== 'synchronisiert') dazu(l.status === 'entwurf' ? 'entwurf' : 'wartet', 'Leistung' + (l.nr ? ' ' + l.nr : ''), l.kundeId, l.datum, '#lei/' + l.id, l.kundeName);
     for (const p of Object.values(await GfB.alle())) if (p.status === 'Entwurf') dazu('entwurf', 'GfB-Checkliste', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
       else if (GfB.offen(p)) dazu('wartet', 'GfB-Checkliste (geändert)', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
     for (const k of Object.values(kunden)) if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
@@ -110,7 +111,7 @@ const Info = (() => {
       entwuerfe: alle.filter(x => x.stand === 'entwurf'),
       wartet: alle.filter(x => x.stand === 'wartet'),
       // Aus der Liste entfernte Aufträge zählen weiter, solange sie nicht erledigt sind: sie werden trotzdem bearbeitet
-      auftraege: al.filter(x => x.status !== 'erledigt' && x.status !== 'klaerung').map(x => ({ ...x, ausgebl: aWeg.has(x.id) })),
+      auftraege: al.filter(x => !['erledigt', 'klaerung', 'zurueckgezogen'].includes(x.status)).map(x => ({ ...x, ausgebl: aWeg.has(x.id) })),
       klaerung: al.filter(x => x.status === 'klaerung').map(x => ({ ...x, ausgebl: aWeg.has(x.id) })),
       ergebnisse: al.filter(x => x.status === 'erledigt' && !aWeg.has(x.id) && !gesehen.has(gesehenKey(x)))
     };

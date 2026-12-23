@@ -473,7 +473,7 @@ const Bau = (() => {
         return [m.nr, [m.ort, firmaName(b, m.firmaId)].filter(Boolean).join('\n'), `${m.text}\n(vom ${api.datumDE(m.datum)})`, { t: [ok ? 'erledigt' : v.w ? 'weiter offen' : 'nicht kontrolliert, weiter offen', !ok && m.frist ? 'Frist: ' + api.datumDE(m.frist) : '', v.n].filter(Boolean).join('\n'), fill: ok ? FARBE.erledigt : FARBE.offen }, fotoZelle('k.' + m.id)]; })));
     }
     B.push(titel('Prüfpunkte'));
-    B.push(tabelle([650, 4700, 1100, 3188], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung'], C.flatMap(gr => [[{ t: gr.g, b: 1, fill: 'EEF3F3', span: 4 }], ...gr.p.map(p => { const v = g.punkte[p.id] || {}, l = g.maengel.map((m, i) => m.punkt === p.id ? `${nr}.${i + 1}` : '').filter(Boolean);
+    B.push(tabelle([650, 4700, 1100, 3188], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung'], C.flatMap(gr => [[{ t: gr.g, b: 1, fill: 'EEF3F3', span: 4, keep: 1 }], ...gr.p.map(p => { const v = g.punkte[p.id] || {}, l = g.maengel.map((m, i) => m.punkt === p.id ? `${nr}.${i + 1}` : '').filter(Boolean);
       return [p.id, `${p.q}\n(${p.gr})`, { t: txtVon(WERTE, v.w) || 'nicht geprüft', fill: v.w === 'mangel' ? FARBE.offen : '' }, [l.length ? 'siehe ' + l.join(', ') : '', v.n].filter(Boolean).join('\n')]; })])));
     B.push(txt('i. O. = zum Zeitpunkt der Begehung kein Mangel festgestellt; n. z. = nicht zutreffend. Die Begehung ist eine Stichprobe.', { sz: 18, before: 60 }));
     if (g.bemerkung.trim()) { B.push(titel('Bemerkungen')); g.bemerkung.split('\n').forEach(l => B.push(txt(l))); }

@@ -11,7 +11,7 @@ const Word = (() => {
     const zelle = (z, w, kopfZ) => {
       const o = typeof z === 'object' && z ? z : { t: z };
       const fill = o.fill || (kopfZ ? 'D9E2E3' : '');
-      const inhalt = o.xml || String(o.t ?? '').split('\n').map(l => par(run(l, { b: o.b || kopfZ }), { after: 0 })).join('');
+      const inhalt = o.xml || String(o.t ?? '').split('\n').map(l => par(run(l, { b: o.b || kopfZ }), { after: 0, keep: o.keep })).join('');
       return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.span > 1 ? `<w:gridSpan w:val="${o.span}"/>` : ''}${fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>` : ''}</w:tcPr>${inhalt || '<w:p/>'}</w:tc>`;
     };
     const b = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="8C9A9C"/>`).join('');

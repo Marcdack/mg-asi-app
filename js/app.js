@@ -153,6 +153,7 @@
           <a class="btn tile" href="#kd">Kundendokumente<small>Alarmplan u. a.</small></a>
           <a class="btn tile" href="#gef">Gefahrstoffe<small>Verzeichnis aus SDB</small></a>
           <a class="btn tile" href="#sig">SiGeKo<small>Baustellen</small></a>
+          <a class="btn tile" href="#lei">Leistung<small>Zeiten prüfen und freigeben</small></a>
           ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
           <a class="btn tile" href="#info/wartet">Wartet: ${warten.length}<small>Begehungen noch nicht in Drive</small></a>` : ''}
         </div>
@@ -295,6 +296,7 @@
         ${await Kd.kundenBlock(k)}
         ${await Gef.kundenBlock(k)}
         ${await Bau.kundenBlock(k)}
+        ${await Lei.kundenBlock(k)}
         <h3>Begehungen</h3>
         <div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>${Vorgang.wegKnopf('besuchLoeschen', b.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
     },
@@ -445,7 +447,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Sig.views, Bau.views, Info.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Lei.views, Sig.views, Bau.views, Info.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -462,6 +464,7 @@
 
   Gef.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Bau.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
+  Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Info.init({ e, toast, datumDE, render: () => render() });
 
   // ---------- Router ----------
@@ -502,7 +505,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'sig', 'bau', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'lei', 'sig', 'bau', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -514,7 +517,7 @@
     const [n, a] = location.hash.slice(1).split('/');
     if (n === 'bau' && !a) { location.hash = 'sig'; return; }
     if (OBEN.includes(n) && !a) { location.hash = Desktop.istDesk() ? 'desk' : 'start'; return; }
-    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', kd: 'kd', gef: 'gef', baub: 'bau', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
+    location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', kd: 'kd', gef: 'gef', lei: 'lei', baub: 'bau', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
   // Eingaben nicht verlieren: offenes Feld vor Ansichtswechsel, App-Wechsel oder Schließen verlassen, damit sein
   // change-Ereignis speichert; kurz warten, bis die Speicherung durch ist, dann neu zeichnen.
@@ -683,6 +686,7 @@
           if (await Logo.aktion(t)) return;
           if (await Kd.aktion(t)) return;
           if (await Gef.aktion(t)) return;
+          if (await Lei.aktion(t)) return;
           if (await Info.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
             if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
@@ -872,6 +876,8 @@
     { name: 'Kundendokumente', re: /^kundendokumente\.json$/, laden: () => inApp(Kd.uebersicht) },
     { name: 'Gefahrstoffe', re: /^gefahrstoffe\.json$/, laden: () => inApp(Gef.uebersicht) },
     { name: 'Baustellen', re: /^Baustelle_.*\.json$/, laden: () => inApp(Bau.laden) },
+    { name: 'Leistungen', re: /^leistungen\.json$/, laden: () => inApp(d => Lei.uebersicht(d)) },
+    { name: 'Leistungskatalog', re: /^(leistungskatalog|leistungen_myasi)\.json$/, laden: () => inApp(Lei.stammLaden) },
     { name: 'GfB aus myASI', re: /^gfb_myasi\.json$/, laden: () => GfBM.laden(true), nurGeaendert: true },
     { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
   ];
@@ -880,13 +886,13 @@
   TEILE.push({ name: 'Aufträge', eigene: true, trifft: n => /\.json$/.test(n) && !ANDERE_JSON.test(n) && !TEILE.some(t => t.re && t.re.test(n)), laden: () => Desktop.auftraegeLaden(true) });
   const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
 
-  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gef', 'gfb', 'ba', 'dbeg', 'bau', 'baub'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
+  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gef', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
   const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg) || !!document.querySelector('.vg');
   // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
   function leiseZeichnen() {
     if (inBearbeitung() || !(OBEN.includes(aktuell.name) || aktuell.name === 'kunde')) return;
     const a = document.activeElement;
-    if ((a && a.matches('input,textarea,select')) || [...$view.querySelectorAll('input[type=search],select')].some(x => x.value && x.id !== 'kdKunde')) return;
+    if ((a && a.matches('input,textarea,select')) || [...$view.querySelectorAll('input[type=search],select')].some(x => x.value && !['kdKunde', 'leiKunde'].includes(x.id))) return;
     render();
   }
 
@@ -962,6 +968,7 @@
     ['Vorlagen Kundendokumente', null, () => Kd.vorlagenLaden()],
     ['Gefahrstoffe', 'gefahrstoffe', () => Gef.abgleich(c.ko, c.appDir)],
     ['Baustellen', 'baustellen', () => Bau.abgleich(c.ko, c.appDir)],
+    ['Leistungen', 'leistungen', () => Lei.abgleich(c.appDir)],
     ['GfB-Vorlagen', null, () => GfB.schema(true)],
     ['GfB-Checklisten', 'gfb', () => GfB.abgleich(c.ko)],
     ['GfB aus myASI', null, () => GfBM.laden(true)],
@@ -1018,7 +1025,7 @@
     }
   }
 
-  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'baustelle' | 'baubegehung' | 'logo', id }
+  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'leistung' | 'baustelle' | 'baubegehung' | 'logo', id }
   // mitMeldung: Ergebnis als Hinweis zeigen (ohne Vorgang-Dialog aufgerufen)
   async function vorgangHochladen(nur, mitMeldung = false) {
     if (syncLaeuft) { if (mitMeldung) toast('Abgleich läuft bereits.'); return; }
@@ -1033,6 +1040,7 @@
       else if (nur.art === 'dokument') n = await Kd.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'gefahrstoff') n = await Gef.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'baustelle' || nur.art === 'baubegehung') n = await Bau.abgleich(c.ko, c.appDir, nur);
+      else if (nur.art === 'leistung') n = await Lei.abgleich(c.appDir, nur.id);
       else if (nur.art === 'logo') n = await Logo.abgleich(c.ko, nur.id);
       await DB.setting('letzterFehler', null);
       geprueft = 0;   // nächster Wechsel in eine Liste prüft einmal, damit der Vorgang dort steht
