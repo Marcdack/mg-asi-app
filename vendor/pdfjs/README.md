@@ -1,0 +1,1 @@
+PDF.js 4.10.38 (npm pdfjs-dist, legacy/build, unverändert, Apache-2.0, siehe LICENSE.txt). Verwendet von js/gef_sdb.js zum Auslesen der Sicherheitsdatenblätter im Modul Gefahrstoffe. Wird erst bei Bedarf geladen, danach offline im Cache mg-asi-pdf-1, und läuft nur im Gerät.

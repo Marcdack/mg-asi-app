@@ -27,7 +27,7 @@ const Info = (() => {
   async function lokal() {
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     const out = [];
-    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gfb: 'gfb', kunde: 'kunden' };
+    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', gfb: 'gfb', kunde: 'kunden' };
     const dazu = (stand, art, kundeId, datum, href, kunde) => out.push({ stand, modul: MODUL[href.slice(1).split('/')[0]], art, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
     for (const b of await DB.all('besuche')) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
@@ -36,6 +36,7 @@ const Info = (() => {
     for (const p of await DB.all('pruefungen')) if (p.status !== 'synchronisiert') dazu(p.status === 'erfassung' ? 'entwurf' : 'wartet', PRUEF[p.teil] || 'Prüfung', p.kundeId, p.datum, '#pr/' + p.id);
     for (const n of await DB.all('nachweise')) if (n.status !== 'synchronisiert') dazu(n.status === 'entwurf' ? 'entwurf' : 'wartet', 'Betreuungsnachweis', n.kundeId, n.datum, '#bn/' + n.id);
     for (const d of await DB.all('dokumente')) if (d.status !== 'synchronisiert') dazu(d.status === 'entwurf' ? 'entwurf' : 'wartet', d.name || 'Kundendokument', d.kundeId, d.datum, '#kd/' + d.id);
+    for (const g of await DB.all('gefahrstoffe')) if (g.status !== 'synchronisiert') dazu(g.status === 'entwurf' ? 'entwurf' : 'wartet', 'Gefahrstoffverzeichnis', g.kundeId, g.datum, '#gef/' + g.id);
     for (const p of Object.values(await GfB.alle())) if (p.status === 'Entwurf') dazu('entwurf', 'GfB-Checkliste', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
       else if (GfB.offen(p)) dazu('wartet', 'GfB-Checkliste (geändert)', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
     for (const k of Object.values(kunden)) if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
