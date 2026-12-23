@@ -4,15 +4,16 @@
 // Die Word-Datei erzeugt Claude aus der Originalvorlage (Auftrag „ba-erstellen“). Die App füllt keine docx.
 // Ablage der Entwürfe: myASI/_app/ba/BA_<id>.json, damit Handy und PC denselben Stand sehen.
 const BA = (() => {
-  // Originalvorlagen in Drive (nur lesen/kopieren). Rot Gefahrstoffe liegt nur als Archivfassung (Stand 09/12) vor.
+  // Vorlagen in Drive: myASI/_Module/02_Betriebsanweisungen/10_Vorlagen (nur lesen/kopieren).
+  // Rot Gefahrstoffe nach § 14 GefStoffV und TRGS 555, von Marco am 23.12.2026 freigegeben (ersetzt die Fassung 09/12).
   const BAV = [
-    { k: 'Grau', f: 'Grau', n: 'Allgemein', id: '1SNeupOr5IeZK0DEgvm9Zqf_9FpoXlrUo', s: ['Anwendungsbereich', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen, Entsorgung', 'Folgen der Nichtbeachtung'] },
-    { k: 'Blau', f: 'Blau', n: 'Arbeitsmittel / Anlagen', id: '1jNOHj6P0IWO4NxEI3uXnVsW5AWX6mcup', s: ['Arbeitsmittel / Anlagen', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen bei Nichtbeachtung'] },
-    { k: 'Gelb', f: 'Gelb', n: 'Arbeitsverfahren', id: '1IRQRZ3VWRGs-FWOQMVqGdHHrMuriUB6a', s: ['Arbeitsverfahren', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen der Nichtbeachtung'] },
-    { k: 'Rot-AV', f: 'Rot', n: 'Arbeitsverfahren gem. GefStoffV', id: '1W19lLMyfJtsQTc7qUrO71F4OO6kt6DPa', s: ['Arbeitsverfahren', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen der Nichtbeachtung'] },
-    { k: 'Rot', f: 'Rot', n: 'Gefahrstoffe', arch: true, id: '1aCcVwsHjrlswaFQ8v31XvmgF71NiVtCi', s: ['Gefahrstoffbezeichnung', 'Gefahren für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten im Gefahrfall', 'Erste Hilfe', 'Sachgerechte Entsorgung'] },
-    { k: 'Violett', f: 'Violett', n: 'Biologische Arbeitsstoffe (§ 14 BioStoffV)', id: '1U80BlrhfZ3Gipo9NoKC-GAlLxvawrNdL', s: ['Anwendungsbereich', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen und im Gefahrfall', 'Verhalten bei Unfällen, Erste Hilfe', 'Folgen der Nichtbeachtung'] },
-    { k: 'Grün', f: 'Grün', n: 'PSA / Sicherheitseinrichtungen', id: '1s_3vHgE9tU_LyEAxmNiYG1UCKVR-ueeT', s: ['Sicherheitseinrichtung, PSA', 'Gefährdungen für den Menschen', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Mängeln, Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen der Nichtbeachtung'] }
+    { k: 'Grau', f: 'Grau', n: 'Allgemein', id: '1tNV5fnjHyqrAsKyjr2cPP0iS8MqT-Iv2', s: ['Anwendungsbereich', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen, Entsorgung', 'Folgen der Nichtbeachtung'] },
+    { k: 'Blau', f: 'Blau', n: 'Arbeitsmittel / Anlagen', id: '1Ub_rfeKIomamcHzRbP7zGCwsVpKBEfJ8', s: ['Arbeitsmittel / Anlagen', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen bei Nichtbeachtung'] },
+    { k: 'Gelb', f: 'Gelb', n: 'Arbeitsverfahren', id: '1C6SEhzias7p6Rg9RjqSbFy3YqGQLFXD4', s: ['Arbeitsverfahren', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen der Nichtbeachtung'] },
+    { k: 'Rot-AV', f: 'Rot', n: 'Arbeitsverfahren gem. GefStoffV', id: '14ry3f4GXzvmDG4__KSNE4qNTayWfcxZk', s: ['Arbeitsverfahren', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen der Nichtbeachtung'] },
+    { k: 'Rot', f: 'Rot', n: 'Gefahrstoffe', id: '1VdbUuAWFmiFco91pLwY3OQeSH1T4K6uT', s: ['Gefahrstoffbezeichnung', 'Gefahren für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten im Gefahrfall', 'Erste Hilfe', 'Sachgerechte Entsorgung'] },
+    { k: 'Violett', f: 'Violett', n: 'Biologische Arbeitsstoffe (§ 14 BioStoffV)', id: '1AdHbhoyfqfrBSH3-8bEkjWn2EfDUhcZF', s: ['Anwendungsbereich', 'Gefährdungen für Mensch und Umwelt', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Störungen und im Gefahrfall', 'Verhalten bei Unfällen, Erste Hilfe', 'Folgen der Nichtbeachtung'] },
+    { k: 'Grün', f: 'Grün', n: 'PSA / Sicherheitseinrichtungen', id: '1TLTbUf1a4D_iyJqGF_GAC760Itc9osdw', s: ['Sicherheitseinrichtung, PSA', 'Gefährdungen für den Menschen', 'Schutzmaßnahmen und Verhaltensregeln', 'Verhalten bei Mängeln, Störungen', 'Verhalten bei Unfällen, Erste Hilfe', 'Instandhaltung, Prüfungen', 'Folgen der Nichtbeachtung'] }
   ];
   const BAVM = Object.fromEntries(BAV.map(v => [v.k, v]));
   const BAC = { Rot: '#c8102e', Blau: '#0057a8', Gelb: '#f2c200', Violett: '#7a2e8e', 'Grün': '#118c4f', Grau: '#6b6f73' };
@@ -266,7 +267,6 @@ const BA = (() => {
           <div class="card" style="border-left:8px solid ${farbe}">
             <div class="row"><h3 class="grow">Farbvorlage</h3><button class="btn" data-act="baFarbe">Neu bestimmen</button></div>
             ${t ? `<p><span class="badge" style="background:${farbe};color:${t.f === 'Gelb' ? '#1d1a00' : '#fff'}">${e(t.f)}</span> <b>${e(t.n)}</b>
-              ${t.arch ? ' <span class="badge warn">nur Archivfassung (Stand 09/12)</span>' : ''}
               ${vw.man ? ' <span class="badge">manuell gewählt</span>' : vw.eindeutig ? ' <span class="badge ok">eindeutig</span>' : ' <span class="badge warn">mehrdeutig, bitte prüfen</span>'}</p>
               ${vw.grund && !vw.man ? `<p class="mut">${e(vw.grund)}</p>` : ''}
               ${!vw.man && vw.mehr ? `<div class="hint">${e(vw.mehr)}${vw.alt && BAVM[vw.alt] ? ` Alternative: ${e(BAVM[vw.alt].f + ' ' + BAVM[vw.alt].n)}.` : ''}</div>` : ''}`
@@ -321,7 +321,8 @@ const BA = (() => {
     const b = cur, t = BAVM[b.vorlage];
     if (!b.kunde) throw new Error('Kunde fehlt.');
     if (!(b.kopf.gegenstand || '').trim()) throw new Error('Gegenstand fehlt.');
-    if (t.arch && !/Archivfassung/.test(b.offen || '')) b.offen = ((b.offen || '') + '\nGefahrstoffvorlage liegt nur als Archivfassung (Stand 09/12) vor: aktuelle Vorlage klären.').trim();
+    // Früher automatisch gesetzter Hinweis zur alten Gefahrstoffvorlage, erledigt mit der Fassung vom 23.12.2026.
+    b.offen = (b.offen || '').split('\n').filter(z => !z.startsWith('Gefahrstoffvorlage liegt nur als Archivfassung')).join('\n').trim();
     b.status = 'Word angefordert'; b.auftragId = DB.id('a');
     await speichern();
     const jetzt = new Date().toISOString();
@@ -329,7 +330,7 @@ const BA = (() => {
     const auftrag = {
       format: 'mg-asi-auftrag/1', id: b.auftragId, typ: 'ba-erstellen', erstellt: jetzt, status: 'offen',
       kunde: b.kunde, ba: { fileId: b.fileId, id: b.id },
-      vorlage: { key: b.vorlage, farbe: t.f, name: t.n, driveId: t.id, archivfassung: !!t.arch, abschnitte: t.s },
+      vorlage: { key: b.vorlage, farbe: t.f, name: t.n, driveId: t.id, abschnitte: t.s },
       piktogramme: { ordner: PIKTO_ORDNER, jeAbschnitt: b.pk },
       masterregelwerk: MASTER_ID,
       hinweis: `Betriebsanweisung „${b.kopf.gegenstand}“ aus der Originalvorlage erstellen, Texte aus der BA-Datei übernehmen, leere Abschnitte nach Masterregelwerk V3 entwerfen. Einseitig, 9 pt, Status FACHLICH PRÜFBAR oder KLÄRUNG ERFORDERLICH.`,
