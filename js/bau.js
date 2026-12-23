@@ -121,6 +121,7 @@ const Bau = (() => {
   const begehung = (id, fn) => aendern('baubegehungen', id, fn);
   async function neueBaustelle(kundeId) {
     const k = await DB.get('kunden', kundeId); if (!k) throw new Error('Kunde nicht gefunden.');
+    if (k.typ !== 'ind') throw new Error('SiGeKo gibt es nur für Individual-Kunden.');   // Marco 23.12.2026
     const b = { id: DB.id('bs'), kundeId, kunde: { key: api.kSchl(k), typ: k.typ, nr: k.nr || null, name: k.name }, status: 'aktiv', stamm: { rolle: ROLLEN[0], bauherr: k.name }, stammG: jetzt(),
       firmen: [], maengel: [], begehungen: [], erstellt: jetzt(), geaendert: jetzt(), offen: true };
     await DB.put('baustellen', b); return b;
@@ -137,7 +138,7 @@ const Bau = (() => {
   async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'baufoto').sort((a, b) => a.nr - b.nr); }
 
   // Zwei Stände derselben Baustelle zusammenführen: je Eintrag gilt der neuere Zeitstempel
-  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende'];
+  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende'];
   function mischen(a, b) {
     const liste = (x, y) => { const m = new Map((x || []).map(q => [q.id, q])); for (const q of y || []) { const v = m.get(q.id); if (!v || String(v.g) < String(q.g)) m.set(q.id, q); } return [...m.values()]; };
     const planN = String(a.planG || '') >= String(b.planG || '') ? a : b;   // Angaben zum SiGe-Plan (js/sige.js)
@@ -178,12 +179,11 @@ const Bau = (() => {
   async function liste() {
     const ans = await DB.setting('ansicht'), kWeg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const kunden = (await DB.all('kunden')).filter(k => !kWeg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const opt = (t, nr) => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}">${e(k.name)}${nr ? ` (${e(k.nr)})` : ''}</option>`).join('');
+    const opt = t => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}">${e(k.name)}</option>`).join('');
     const aus = await Desktop.entfernt('baustellen'), zeige = await Desktop.zeigeWeg('baustellen'), alle = sortiert(await DB.all('baustellen'));
     const entwuerfe = (await DB.all('baubegehungen')).filter(g => g.status !== 'synchronisiert'), nach = Object.fromEntries(alle.map(b => [b.id, b]));
     return `<h2>Baustellenbetreuung</h2>
-      <div class="card"><label class="f"><span>Neue Baustelle für Kunde</span><select id="bauKunde"><option value="">bitte wählen</option>
-        <optgroup label="ASD-Kunden (myASI)">${opt('asd', true)}</optgroup><optgroup label="Individual-Kunden">${opt('ind')}</optgroup></select></label>
+      <div class="card"><label class="f"><span>Neue Baustelle für Kunde</span><select id="bauKunde"><option value="">bitte wählen</option>${opt('ind')}</select></label><p class="mut">SiGeKo gibt es nur für Individual-Kunden, ohne Bezug zu myASI.</p>
         <p><button type="button" class="btn ye" data-act="bauNeu">Baustelle anlegen</button></p></div>
       ${entwuerfe.length ? `<h3>Offene Begehungen in diesem Gerät</h3><div class="list card">${entwuerfe.map(g => `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${e(nach[g.baustelleId] ? nach[g.baustelleId].stamm.name : '?')}<br><span class="mut">${api.datumDE(g.datum)}</span></span><span class="badge">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>`).join('')}</div>` : ''}
       <h3>Baustellen</h3>
@@ -193,9 +193,10 @@ const Bau = (() => {
   async function kundenBlock(k) {
     if (!k) return '';
     const aus = await Desktop.entfernt('baustellen'), l = sortiert((await DB.all('baustellen')).filter(b => (b.kunde.key === api.kSchl(k) || b.kundeId === k.id) && !aus.has(b.id)));
+    if (k.typ !== 'ind' && !l.length) return '';   // SiGeKo nur für Individual-Kunden (Marco 23.12.2026)
     return `<details class="card" id="kBau"><summary class="btn"><b>Baustellen (${l.length})</b></summary>
       <div class="list card">${l.map(b => `<div class="lrow">${baustelleZeile(b)}</div>`).join('') || '<span class="mut">keine</span>'}</div>
-      <p><a class="btn pri" href="#bau/neu~${e(k.id)}">Neue Baustelle</a></p></details>`;
+      ${k.typ === 'ind' ? `<p><a class="btn pri" href="#bau/neu~${e(k.id)}">Neue Baustelle</a></p>` : ''}</details>`;
   }
 
   function pflichtHtml(s) {
@@ -220,6 +221,7 @@ const Bau = (() => {
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${b.status === 'beendet' ? '<span class="badge">beendet</span>' : ''}
         <p><a class="btn ye" href="#baub/neu~${e(b.id)}">Neue Begehung starten</a> ${ziel ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Navigation starten</a>` : ''} <a class="btn" href="#sige/${e(b.id)}">SiGe-Plan${Sige.staende(b).length ? ` (Stand ${Sige.staende(b)[0].nr})` : ''}</a></p></div>
       <details class="card" id="bauOffen" ${maengel.length ? 'open' : ''}><summary><b>Offene Mängel (${maengel.length})</b></summary><div class="list">${maengel.map(mangel).join('') || '<span class="mut">keine</span>'}</div></details>
+      ${Fach.block(b)}
       ${erledigt.length ? `<details class="card" id="bauErl"><summary><b>Erledigte Mängel (${erledigt.length})</b></summary><div class="list">${erledigt.map(mangel).join('')}</div></details>` : ''}
       <details class="card" id="bauBeg" ${beg.length ? 'open' : ''}><summary><b>Begehungen (${beg.length})</b></summary><div class="list">${beg.map(x => x.h).join('') || '<span class="mut">keine</span>'}</div></details>
       <details class="card" id="bauStamm" ${s.name && s.ort ? '' : 'open'}><summary><b>Stammdaten der Baustelle</b></summary>
@@ -536,7 +538,7 @@ const Bau = (() => {
     const ziel = nur && (nur.art === 'baustelle' ? nur.id : ((await DB.get('baubegehungen', nur.id)) || {}).baustelleId);
     for (const b of await DB.all('baustellen')) {
       if (!b.offen || !(b.stamm.name || '').trim() || (nur && b.id !== ziel)) continue;
-      try { n += await Sige.hochladen(b, kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++; } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
+      try { n += await Sige.hochladen(b, kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++; } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
     if (fehler.length) throw new Error('Baustellen: ' + fehler.join('; '));
     return n;
