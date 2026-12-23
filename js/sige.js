@@ -56,6 +56,9 @@ const Sige = (() => {
   ];
   const EINRICHTUNGEN = ['Bauzaun und Zugang', 'Baustrom', 'Bauwasser', 'Sanitäreinrichtungen', 'Pausenraum', 'Fassadengerüst', 'Seitenschutz und Abdeckungen', 'Kran', 'Bauaufzug', 'Beleuchtung der Verkehrswege', 'Erste-Hilfe-Material', 'Feuerlöscher', 'Abfallentsorgung'];
 
+  // Zusatzfelder aus dem Mutterplan (js/mpl.js), nur angezeigt, wenn belegt oder aus einem Baustein
+  const MEHR = [['urs', 'Ursache'], ['betr', 'Betroffene Personen'], ['koord', 'Koordination mit anderen Gewerken'], ['zust', 'Zuständig'], ['kontr', 'Kontrolle'], ['unterl', 'Mitgeltende Unterlagen']];
+  let mpWahl = { bid: '', phase: '', nr: new Set() };   // Auswahl im Baukasten, nur bis zum Übernehmen
   const e = s => api.e(s);
   const jetzt = () => new Date().toISOString(), heute = () => new Date().toLocaleDateString('sv-SE');
   const da = l => (l || []).filter(x => !x.weg);
@@ -86,6 +89,8 @@ const Sige = (() => {
     zahl(gef.filter(g => !g.t.trim() || !g.m.trim()).length, 'Gefährdungen ohne Beschreibung oder Maßnahme'); zahl(ueberschneidungen(b).filter(u => !u.ohne && !u.text.trim()).length, 'Überschneidungen ohne Abstimmung');
     const ohne = (s.anhang2 || []).filter(n => !vs.some(v => v.anhang2 === n)); if (ohne.length) w.push(`besonders gefährliche Arbeiten Nr. ${ohne.join(', ')} keinem Arbeitsablauf zugeordnet`);
     if (!(s.anhang2 || []).length && !s.keinAnhang2) w.push('besonders gefährliche Arbeiten (Anhang II) nicht beurteilt');
+    // Prüfhinweise des Mutterplans zu Anhang II, solange weder zugeordnet noch insgesamt verneint
+    if (!s.keinAnhang2) for (const v of vs.filter(q => !q.anhang2)) { const a2 = [...new Set(v.gef.flatMap(g => g.a2 || []))]; if (a2.length) w.push(`„${v.titel || 'ohne Bezeichnung'}“: Anhang II Nr. ${a2.join(', ')} prüfen (Hinweis aus dem Mutterplan)`); }
     zahl(da(b.einrichtungen).filter(x => !x.firmaId).length, 'gemeinsame Einrichtungen ohne verantwortliche Firma'); if (!((b.plan || {}).notfall || '').trim()) w.push('Angaben zu Notfall und Rettung fehlen');
     return w;
   }
@@ -121,6 +126,19 @@ const Sige = (() => {
       <p><a class="btn ye" href="#bau">Baustelle anlegen</a></p>`;
   }
   const txt = (attr, w, ph = '', rows = 2) => `<textarea rows="${rows}" ${attr} placeholder="${e(ph)}">${e(w || '')}</textarea>`;
+  // Baukasten: Bausteine einer Bauphase ankreuzen und in einen neuen oder vorhandenen Arbeitsablauf übernehmen
+  async function baukastenHtml(b, vs) {
+    const d = await Mpl.daten(); if (mpWahl.bid !== b.id) mpWahl = { bid: b.id, phase: '', nr: new Set() };
+    if (!d) return `<div class="card"><b>Bausteine aus dem Mutterplan</b><p class="mut">Noch nicht in diesem Gerät. Die App liest die Excel-Datei aus ${e(Mpl.ordner)}.</p><p><button type="button" class="btn" data-act="plMpLaden" data-busy="Mutterplan wird aus Drive geladen">Mutterplan laden</button></p></div>`;
+    const l = d.l.filter(x => x.phase === mpWahl.phase), drin = new Set(vs.flatMap(v => v.gef.map(g => g.nr)).filter(Boolean));
+    return `<details class="card" id="plMp" ${mpWahl.phase ? 'open' : ''}><summary><b>Bausteine aus dem Mutterplan (${d.l.length})</b></summary>
+      <label class="f"><span>Bauphase</span>${B().wahlHtml(Mpl.phasen(d).map(p => [p, `${p} (${d.l.filter(x => x.phase === p).length})`]), mpWahl.phase, 'id="plMpPhase"', '', 'bitte wählen')}</label>
+      ${l.length ? `<p><button type="button" class="btn" data-act="plMpAlle">${l.every(x => mpWahl.nr.has(x.nr)) ? 'Keine ankreuzen' : 'Alle ankreuzen'}</button></p>
+        ${l.map(x => `<label class="chk"><input type="checkbox" data-plmp="${x.nr}" ${mpWahl.nr.has(x.nr) ? 'checked' : ''}> <span>${Mpl.kennung(x.nr)} ${e(x.t)}${drin.has(x.nr) ? ' <span class="badge">schon im Plan</span>' : ''}${Mpl.anhang2(x).length ? ` <span class="badge warn">Anhang II Nr. ${Mpl.anhang2(x).join(', ')} prüfen</span>` : ''}</span></label>`).join('')}
+        <label class="f"><span>Übernehmen in</span>${B().wahlHtml(vs.map(v => [v.id, vName(b, v)]), '', 'id="plMpZiel"', '', 'neuen Arbeitsablauf')}</label>
+        <p><button type="button" class="btn ye" data-act="plMpNehmen">Ausgewählte Bausteine übernehmen</button></p>` : ''}
+      <p class="mut">Quelle: ${e(d.name)}. Der Mutterplan ist nicht projektbezogen, die Texte bitte an die Baustelle anpassen.</p></details>`;
+  }
   function vorgangHtml(b, v) {
     const { wahlHtml, ANHANG2 } = B(), fi = da(b.firmen);
     return `<details class="card" id="sv_${e(v.id)}"><summary><b>${e(v.titel || 'ohne Bezeichnung')}</b> <span class="mut">${e([B().firmaName(b, v.firmaId) || 'ohne Firma', v.bereich, zeitraum(v)].filter(Boolean).join(' · '))}</span></summary>
@@ -129,9 +147,10 @@ const Sige = (() => {
         <label class="f grow"><span>Bereich (leer = ganze Baustelle)</span><input type="text" list="plBereiche" data-plv="${e(v.id)}.bereich" value="${e(v.bereich)}"></label></div>
       <div class="row"><label class="f grow"><span>Beginn</span><input type="date" data-plv="${e(v.id)}.von" value="${e(v.von)}"></label><label class="f grow"><span>Ende</span><input type="date" data-plv="${e(v.id)}.bis" value="${e(v.bis)}"></label></div>
       <label class="f"><span>Besonders gefährliche Arbeit nach Anhang II</span>${wahlHtml(ANHANG2.map(([n, t]) => [n, `${n}. ${t}`]), v.anhang2, `data-plv="${e(v.id)}.anhang2"`, '', 'nein')}</label>
-      ${v.gef.map(g => `<div class="prbef"><label class="f"><span>Gefährdung</span>${txt(`data-plg="${e(v.id)}.${e(g.id)}.t"`, g.t)}</label><label class="f"><span>Maßnahme</span>${txt(`data-plg="${e(v.id)}.${e(g.id)}.m"`, g.m)}</label>
+      ${v.gef.map(g => `<div class="prbef">${g.nr ? `<span class="badge">Baustein ${Mpl.kennung(g.nr)}</span>${(g.a2 || []).length ? ` <span class="badge warn">Anhang II Nr. ${e(g.a2.join(', '))} prüfen</span>` : ''}` : ''}<label class="f"><span>Gefährdung</span>${txt(`data-plg="${e(v.id)}.${e(g.id)}.t"`, g.t)}</label><label class="f"><span>Maßnahme</span>${txt(`data-plg="${e(v.id)}.${e(g.id)}.m"`, g.m)}</label>
         <label class="f"><span>Arbeitsschutzbestimmung</span><input type="text" data-plg="${e(v.id)}.${e(g.id)}.gr" value="${e(g.gr)}"></label>
         <label class="chk"><input type="checkbox" data-plg="${e(v.id)}.${e(g.id)}.ueber" ${g.ueber ? 'checked' : ''}> <span>betrifft auch andere Gewerke</span></label>
+        <details id="pm_${e(g.id)}"><summary>Koordination, Zuständigkeit, Kontrolle</summary>${MEHR.map(([kk, t]) => `<label class="f"><span>${t}</span>${txt(`data-plg="${e(v.id)}.${e(g.id)}.${kk}"`, g[kk])}</label>`).join('')}</details>
         <p><button type="button" class="btn del" data-act="plGefWeg" data-id="${e(v.id)}.${e(g.id)}">Gefährdung entfernen</button></p></div>`).join('') || '<p class="mut">Noch keine Gefährdung eingetragen.</p>'}
       <p><button type="button" class="btn" data-act="plGefNeu" data-id="${e(v.id)}">+ Gefährdung</button> <button type="button" class="btn del" data-act="plVorgangWeg" data-id="${e(v.id)}">Arbeitsablauf entfernen</button></p></details>`;
   }
@@ -150,6 +169,7 @@ const Sige = (() => {
         <details id="plPflicht"><summary>Pflicht zum SiGe-Plan prüfen</summary>${pflichtHtml(b.stamm)}<p><a class="btn" href="#bau/${e(b.id)}">Angaben auf der Baustelle ändern</a></p></details></div>
       ${fi.length ? '' : `<div class="hint">Noch keine Firmen angelegt. Das geht auf der Seite der <a href="#bau/${e(b.id)}">Baustelle</a>.</div>`}
       <h3>Arbeitsabläufe (${vs.length})</h3>
+      ${await baukastenHtml(b, vs)}
       <div class="card"><label class="f"><span>Gewerk mit Vorschlägen zu Gefährdungen und Maßnahmen</span>${wahlHtml(GEWERKE.map(([id, t]) => [id || 'eigen', t]), '', 'id="plGewerk"', '', 'bitte wählen')}</label>
         <p><button type="button" class="btn ye" data-act="plVorgangNeu">+ Arbeitsablauf</button></p><p class="mut">Die Vorschläge sind allgemein gehalten und müssen an die Baustelle angepasst werden.</p></div>
       ${balkenHtml(b, vs)}${vs.map(v => vorgangHtml(b, v)).join('')}
@@ -164,7 +184,7 @@ const Sige = (() => {
           <label class="f grow"><span>Nutzer</span><input type="text" data-ple="${e(x.id)}.nutzer" value="${e(x.nutzer)}" placeholder="alle Firmen"></label></div>
           <label class="f"><span>Dauer, Anforderungen, Hinweise</span>${txt(`data-ple="${e(x.id)}.hinweis"`, x.hinweis)}</label><p><button type="button" class="btn del" data-act="plEinWeg" data-id="${e(x.id)}">Einrichtung entfernen</button></p></div>`).join('')}
         <label class="f"><span>Einrichtung hinzufügen</span>${wahlHtml([...EINRICHTUNGEN.filter(t => !ein.some(x => x.t === t)), 'eigene Einrichtung'].map(t => [t, t]), '', 'id="plEinrichtung"', '', 'bitte wählen')}</label><p><button type="button" class="btn" data-act="plEinNeu">+ Einrichtung</button></p></details>
-      <details class="card" id="plAngaben"><summary><b>Allgemeine Angaben zum Plan</b></summary>${ANGABEN.map(([kk, t, ph]) => `<label class="f"><span>${t}</span>${txt(`data-plk="${kk}"`, p[kk], ph, 3)}</label>`).join('')}</details>
+      <details class="card" id="plAngaben"><summary><b>Allgemeine Angaben zum Plan</b></summary><label class="f"><span>Plan-Nr. oder Projekt-Nr.</span><input type="text" data-plk="nummer" value="${e(p.nummer || '')}"></label>${ANGABEN.map(([kk, t, ph]) => `<label class="f"><span>${t}</span>${txt(`data-plk="${kk}"`, p[kk], ph, 3)}</label>`).join('')}</details>
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, p.logo, 'data-plk="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="plHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-plk="anlass" value="${e(p.anlass || '')}" placeholder="${st.length ? 'z. B. geänderter Bauablauf' : 'Erstfassung'}"></label>
@@ -194,6 +214,17 @@ const Sige = (() => {
         const gw = document.getElementById('plGewerk').value; if (!gw) { api.toast('Bitte zuerst ein Gewerk wählen.'); return true; }
         const [key, name, gef] = GEWERKE.find(q => (q[0] || 'eigen') === gw), v = { id: DB.id('v'), gewerk: key, titel: key ? name : '', firmaId: '', bereich: '', von: '', bis: '', anhang2: '', gef: gef.map(neueGef), erstellt: jetzt(), g: jetzt() };
         await B().baustelle(id, b => { (b.vorgaenge = b.vorgaenge || []).push(v); }); await oeffnen('sv_' + v.id, key ? '' : 'input'); const el = document.getElementById('sv_' + v.id); if (el) el.scrollIntoView({ block: 'start' }); return true;
+      }
+      case 'plMpLaden': { const d = await Mpl.laden(); api.toast(d ? `${d.l.length} Bausteine geladen.` : `Kein Mutterplan gefunden in ${Mpl.ordner}.`, 6000); await api.render(); return true; }
+      case 'plMpAlle': { const l = (await Mpl.daten()).l.filter(q => q.phase === mpWahl.phase), alle = l.every(q => mpWahl.nr.has(q.nr)); l.forEach(q => alle ? mpWahl.nr.delete(q.nr) : mpWahl.nr.add(q.nr)); await B().ruhigZeichnen(); return true; }
+      case 'plMpNehmen': {
+        const l = (await Mpl.daten()).l.filter(q => q.phase === mpWahl.phase && mpWahl.nr.has(q.nr)), ziel = document.getElementById('plMpZiel').value; if (!l.length) { api.toast('Bitte zuerst Bausteine ankreuzen.'); return true; }
+        const vid = ziel || DB.id('v'); let n = 0;
+        await B().baustelle(id, b => { b.vorgaenge = b.vorgaenge || []; let v = b.vorgaenge.find(q => q.id === vid);
+          if (!v) b.vorgaenge.push(v = { id: vid, gewerk: '', titel: mpWahl.phase, firmaId: '', bereich: '', von: '', bis: '', anhang2: '', gef: [], erstellt: jetzt() });
+          for (const q of l) if (!v.gef.some(g => g.nr === q.nr)) { v.gef.push(Mpl.alsGef(q)); n++; } v.g = jetzt(); });
+        mpWahl = { bid: id, phase: '', nr: new Set() }; api.toast(`${n} Bausteine übernommen${n < l.length ? `, ${l.length - n} waren dort schon enthalten` : ''}.`);
+        await oeffnen('sv_' + vid); const el = document.getElementById('sv_' + vid); if (el) el.scrollIntoView({ block: 'start' }); return true;
       }
       case 'plVorgangWeg': if (!confirm('Arbeitsablauf mit seinen Gefährdungen entfernen?')) return true;
         await B().baustelle(id, b => { const v = b.vorgaenge.find(q => q.id === x); v.weg = true; v.g = jetzt(); }); await api.render(); return true;
@@ -231,11 +262,12 @@ const Sige = (() => {
   async function dokument(b, k, stand) {
     const { run, par, txt: T, titel, tabelle } = Word, { bild, masse, fertig } = Word.dokument(), CM = 360000, O = [], s = b.stamm, p = b.plan || {}, { adresse, firmaName, pflichten, PERSON, ANHANG2 } = B(), BR = 14570;
     const nr = stand ? stand.nr : naechsterStand(b), datum = stand ? stand.datum : heute(), vs = vorgaenge(b), firmen = da(b.firmen), ein = da(b.einrichtungen), ueb = ueberschneidungen(b), pf = pflichten(s);
+    const zeilen = (...l) => l.filter(Boolean).join('\n'), stop = m => String(m || '').replace(/;\s*(?=[STOP]: )/g, '\n');   // S, T, O, P je Zeile
     const klein = (t, o = {}) => ({ ...o, xml: par(run(t, { sz: 14, b: o.b }), { after: 0, jc: 'center' }) }), kv = z => tabelle([4200, BR - 4200], null, z.filter(q => q[1]).map(([a, c]) => [{ t: a, b: 1, fill: 'EEF3F3' }, c]));
     if (p.logo && k.id) { const l = await Logo.bild(k); if (l) O.push(par(bild(l.blob, l.w, l.h, 4.5 * CM, 1.6 * CM, 'Kundenlogo'), { after: 40, jc: 'right' })); }
     O.push(par(run('Sicherheits- und Gesundheitsschutzplan (SiGe-Plan)', { b: 1, sz: 32 }), { after: 40 }), T(s.name, { b: 1, sz: 24 }), T(`Stand ${nr} vom ${api.datumDE(datum)}`, { sz: 22 }));
     O.push(T(`ENTWURF, erzeugt von der App am ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 160 }));
-    O.push(titel('1 Bauvorhaben und Beteiligte'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Art des Bauvorhabens', s.art], ['Bauherr', s.bauherr], ['Beauftragter Dritter (§ 4 BaustellV)', s.dritter], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')],
+    O.push(titel('1 Bauvorhaben und Beteiligte'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Plan-Nr.', p.nummer], ['Art des Bauvorhabens', s.art], ['Bauherr', s.bauherr], ['Beauftragter Dritter (§ 4 BaustellV)', s.dritter], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')],
       ['Aufgestellt durch', `${PERSON}, ${s.rolle}`], ['Bauzeit', s.beginn || s.ende ? `${s.beginn ? api.datumDE(s.beginn) : 'offen'} bis ${s.ende ? api.datumDE(s.ende) : 'offen'}` : ''],
       ['Vorankündigung (§ 2 Abs. 2 BaustellV)', pf.vorankuendigung === null ? 'noch nicht beurteilt, Angaben fehlen' : pf.vorankuendigung ? 'erforderlich' : 'nach den eingetragenen Werten nicht erforderlich'],
       ['Besonders gefährliche Arbeiten (Anhang II)', (s.anhang2 || []).length ? ANHANG2.filter(a => s.anhang2.includes(a[0])).map(a => `${a[0]}. ${a[1]}`).join('\n') : s.keinAnhang2 ? 'keine' : 'noch nicht beurteilt']]));
@@ -251,9 +283,10 @@ const Sige = (() => {
     }
     const ohneZeit = vs.filter(v => !(v.von && v.bis && v.von <= v.bis)); if (ohneZeit.length) O.push(T(`Zeitraum noch festzulegen: ${ohneZeit.map(v => vName(b, v)).join('; ')}.`));
     O.push(titel('3 Arbeitsabläufe, Gefährdungen und Maßnahmen'));
-    O.push(tabelle([600, 3900, 5270, 3300, 1500], ['Nr.', 'Gefährdung', 'Maßnahme', 'Arbeitsschutzbestimmung', 'Betrifft'], vs.flatMap((v, i) => [
-      [{ t: `${i + 1} ${v.titel || 'ohne Bezeichnung'}\n${[firmaName(b, v.firmaId) || 'Firma offen', v.bereich || 'ganze Baustelle', zeitraum(v)].join(' · ')}${v.anhang2 ? `\nBesonders gefährliche Arbeit: Anhang II Nr. ${v.anhang2}` : ''}`, b: 1, fill: 'E3E7E7', span: 5, keep: 1 }],
-      ...(v.gef.length ? v.gef.map((g, j) => [`${i + 1}.${j + 1}`, g.t, g.m, g.gr, g.ueber ? 'auch andere Gewerke' : 'eigenes Gewerk']) : [['', { t: 'noch nicht ermittelt', span: 4 }]])])));
+    O.push(tabelle([600, 2850, 3620, 2600, 2900, 2000], ['Nr.', 'Gefährdung', 'Maßnahme', 'Koordination mit anderen Gewerken', 'Zuständig, Kontrolle, Unterlagen', 'Arbeitsschutz-bestimmung'], vs.flatMap((v, i) => [
+      [{ t: `${i + 1} ${v.titel || 'ohne Bezeichnung'}\n${[firmaName(b, v.firmaId) || 'Firma offen', v.bereich || 'ganze Baustelle', zeitraum(v)].join(' · ')}${v.anhang2 ? `\nBesonders gefährliche Arbeit: Anhang II Nr. ${v.anhang2}` : ''}`, b: 1, fill: 'E3E7E7', span: 6, keep: 1 }],
+      ...(v.gef.length ? v.gef.map((g, j) => [`${i + 1}.${j + 1}`, zeilen(g.t, g.urs && `Ursache: ${g.urs}`, g.betr && `Betroffene: ${g.betr}`), stop(g.m), g.ueber ? g.koord || 'Betrifft auch andere Gewerke.' : 'Betrifft das eigene Gewerk.',
+        zeilen(g.zust || firmaName(b, v.firmaId) || 'offen', g.kontr && `Kontrolle: ${g.kontr}`, g.unterl && `Unterlagen: ${g.unterl}`), g.gr]) : [['', { t: 'noch nicht ermittelt', span: 5 }]])])));
     O.push(titel('4 Zeitliche und örtliche Überschneidungen'));
     O.push(ueb.length ? tabelle([5000, 2700, 6870], ['Arbeitsabläufe', 'Zeitraum, Bereich', 'Abstimmung und Maßnahme'], ueb.map(u => [`${vName(b, u.x)}\n${vName(b, u.y)}`, `${api.datumDE(u.von)} bis ${api.datumDE(u.bis)}\n${u.x.bereich || u.y.bereich || 'ganze Baustelle'}`,
       [u.ohne ? 'Geprüft, keine gegenseitige Gefährdung.' : '', u.text].filter(Boolean).join('\n') || { t: 'Abstimmung offen', b: 1 }])) : T(ohneZeit.length ? 'Aus den vorliegenden Zeiträumen ergeben sich keine Überschneidungen. Die Zeitangaben sind noch nicht vollständig.' : 'Aus den eingetragenen Zeiträumen und Bereichen ergeben sich keine Überschneidungen verschiedener Firmen.'));
@@ -261,9 +294,10 @@ const Sige = (() => {
     O.push(ein.length ? tabelle([3600, 3600, 2700, 4670], ['Einrichtung', 'Verantwortlich (stellt, prüft, hält instand)', 'Nutzer', 'Dauer, Anforderungen, Hinweise'], ein.map(x => [x.t, firmaName(b, x.firmaId) || 'offen', x.nutzer || 'alle Firmen', x.hinweis])) : T('Noch nicht festgelegt.'));
     const org = ANGABEN.filter(([kk]) => ['notfall', 'ordnung', 'unterlagen', 'spaeter'].includes(kk) && (p[kk] || '').trim());
     if (org.length) O.push(titel('6 Organisation'), kv(org.map(([kk, t]) => [t, p[kk]])));
-    const fach = Fach.unterlagen(b);   // Arbeits- und Sicherheitsplan ist besonderer Bestandteil des SiGe-Plans (TRGS 524 Nr. 3.2.1 Abs. 8)
+    const fach = Fach.gefahrstoff(b);   // Arbeits- und Sicherheitsplan ist besonderer Bestandteil des SiGe-Plans (TRGS 524 Nr. 3.2.1 Abs. 8)
     if (fach.length) O.push(titel('Besondere Unterlagen zu Gefahrstoffen'), tabelle([4200, 6370, 4000], ['Unterlage', 'Bezeichnung, Bereich', 'Stand'], fach.map(f => { const q = Fach.staende(b, f)[0]; return [Fach.name(f), [f.d.titel || 'ohne Bezeichnung', f.d.bereich].filter(Boolean).join(', '), q ? `Stand ${q.nr} vom ${api.datumDE(q.datum)}` : 'noch nicht ausgegeben']; })));
-    O.push(titel('Hinweise'), T('Der Plan ist bei erheblichen Änderungen in der Ausführung anzupassen (§ 3 Abs. 3 BaustellV). Er ersetzt nicht die Gefährdungsbeurteilungen der Firmen. Die Verantwortung der Arbeitgeber für ihre Arbeitsschutzpflichten bleibt unberührt (§ 5 Abs. 3 BaustellV).'));
+    O.push(titel('Hinweise'), T('Der Plan ist bei erheblichen Änderungen in der Ausführung anzupassen (§ 3 Abs. 3 BaustellV). Er ersetzt nicht die Gefährdungsbeurteilungen der Firmen. Die Verantwortung der Arbeitgeber für ihre Arbeitsschutzpflichten bleibt unberührt (§ 5 Abs. 3 BaustellV).'),
+      ...(vs.some(v => v.gef.some(g => /(^|\n|; ?)[STOP]: /.test(g.m || ''))) ? [T('Maßnahmen: S = Substitution, T = technisch, O = organisatorisch, P = persönlich.')] : []), T('Rechtsstand: BaustellV zuletzt geändert am 17.12.2025, RAB 31 vom 12.11.2003 (geprüft am 23.12.2026).'));
     const alle = [...staende(b).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
     O.push(titel('Änderungsverzeichnis'), tabelle([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
@@ -296,6 +330,8 @@ const Sige = (() => {
     let lauf = Promise.resolve(), neu = false;
     const zeichnen = () => { neu = false; lauf.then(() => B().ruhigZeichnen()); };
     document.addEventListener('change', ev => {
+      if (ev.target.id === 'plMpPhase') { mpWahl.phase = ev.target.value; mpWahl.nr.clear(); lauf.then(() => B().ruhigZeichnen()); return; }
+      if (ev.target.dataset && ev.target.dataset.plmp) { const n = +ev.target.dataset.plmp; ev.target.checked ? mpWahl.nr.add(n) : mpWahl.nr.delete(n); return; }
       const el = ev.target; if (!el.matches || !el.matches(FELDER)) return;
       clearTimeout(warte.get(el)); lauf = eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
       if (!el.matches('[data-plv],[data-plu]')) return;
