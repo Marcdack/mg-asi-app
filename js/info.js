@@ -28,7 +28,7 @@ const Info = (() => {
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     const out = [];
     const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', gfb: 'gfb', kunde: 'kunden' };
-    const dazu = (stand, art, kundeId, datum, href, kunde) => out.push({ stand, modul: MODUL[href.slice(1).split('/')[0]], art, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
+    const dazu = (stand, art, kundeId, datum, href, kunde, modul) => out.push({ stand, modul: modul || MODUL[href.slice(1).split('/')[0]], art, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
     for (const b of await DB.all('besuche')) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
       else if (b.status === 'abgeschlossen' || b.ckGeaendert) dazu('wartet', b.ckGeaendert ? 'Begehung (Checkliste geändert)' : 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
@@ -40,6 +40,7 @@ const Info = (() => {
     for (const p of Object.values(await GfB.alle())) if (p.status === 'Entwurf') dazu('entwurf', 'GfB-Checkliste', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
       else if (GfB.offen(p)) dazu('wartet', 'GfB-Checkliste (geändert)', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
     for (const k of Object.values(kunden)) if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
+    for (const l of await Logo.alle()) if (l.offen) dazu('wartet', 'Kundenlogo', l.kundeId, '', '#kunde/' + l.kundeId, '', 'logos');
     return out;
   }
 

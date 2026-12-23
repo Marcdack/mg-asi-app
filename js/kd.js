@@ -89,6 +89,34 @@ const Kd = (() => {
     }
     return treffer.length;
   }
+  // Kundenlogo: in Word oben rechts auf Seite 1 (schwebend, verschiebt keinen Text), in PDF nur auf bekannten freien Flächen.
+  // Maße in Punkt von unten links; Aushänge ohne Eintrag (z. B. Erste Hilfe) haben keinen Platz für ein Logo.
+  const LOGO_PDF = [
+    { muster: /^Brandschutzordnung Teil A/i, platz: [395, 744, 140, 40], rechts: true },
+    { muster: /^Brände verhüten/i, platz: [45, 38, 190, 44] }
+  ];
+  const logoPlatz = n => n.art === 'pdf' ? LOGO_PDF.find(x => x.muster.test(n.name.normalize('NFC'))) : {};
+  const logoVon = async n => n.logo && logoPlatz(n) ? { ...(await Logo.bild(await DB.get('kunden', n.kundeId))), ...logoPlatz(n) } : null;
+  function logoWord(ein, l) {
+    const CM = 360000, R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture', A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+    const hole = name => ein.find(x => x.name === name), aendereXml = (name, fn) => { const x = hole(name), d = parse(x.data); fn(d); x.data = ser(d); };
+    const [cx, cy] = Logo.passend(l, 4.5 * CM, 1.6 * CM).map(Math.round), id = 'rIdKundenlogo';
+    ein.push({ name: 'word/media/kundenlogo.png', data: l.png });
+    aendereXml('[Content_Types].xml', d => {
+      const ns = d.documentElement.namespaceURI;
+      if ([...d.getElementsByTagNameNS(ns, 'Default')].some(x => /^png$/i.test(x.getAttribute('Extension')))) return;
+      const n = d.createElementNS(ns, 'Default'); n.setAttribute('Extension', 'png'); n.setAttribute('ContentType', 'image/png'); d.documentElement.insertBefore(n, d.documentElement.firstChild);
+    });
+    aendereXml('word/_rels/document.xml.rels', d => {
+      const n = d.createElementNS(d.documentElement.namespaceURI, 'Relationship'); n.setAttribute('Id', id); n.setAttribute('Type', R + '/image'); n.setAttribute('Target', 'media/kundenlogo.png'); d.documentElement.appendChild(n);
+    });
+    aendereXml('word/document.xml', d => {
+      const sz = d.getElementsByTagNameNS(W, 'pgSz')[0], breite = (sz ? +sz.getAttributeNS(W, 'w') : 11906) * 635;
+      const r = new DOMParser().parseFromString(`<w:r xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${A}" xmlns:pic="${PIC}"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251999000" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${Math.round(breite - 1.2 * CM - cx)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${Math.round(0.3 * CM + (1.6 * CM - cy) / 2)}</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="9901" name="Kundenlogo" descr="Kundenlogo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="9901" name="Kundenlogo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`, 'application/xml');
+      const p = d.getElementsByTagNameNS(W, 'p')[0], ppr = [...p.children].find(x => x.localName === 'pPr');
+      p.insertBefore(d.importNode(r.documentElement, true), ppr ? ppr.nextSibling : p.firstChild);
+    });
+  }
   async function word(n, v) {
     if (!v) throw new Error('Vorlage fehlt im Gerät (mit Netz „Vorlagen laden“).');
     const ein = await Zip.lesen(v.blob);
@@ -98,9 +126,10 @@ const Kd = (() => {
       for (const ts of absaetze(doc)) treffer += ersetzen(ts, name => wertText(name, n.f[name]));
       if (treffer) x.data = ser(doc);
     }
+    const l = await logoVon(n); if (l) logoWord(ein, l);
     return Zip.schreiben(ein);
   }
-  const fuellePdf = (n, v) => KdPdf.fuellen(v.blob, roh => { const { name } = feldTeile(roh); return wertText(name, n.f[name]); });
+  const fuellePdf = async (n, v) => KdPdf.fuellen(v.blob, roh => { const { name } = feldTeile(roh); return wertText(name, n.f[name]); }, await logoVon(n));
   // Seitenzahl des von Google erzeugten PDF (Seitenobjekte stehen dort unkomprimiert); 0 = nicht ermittelbar
   async function pdfSeiten(blob) {
     return ((new TextDecoder('latin1').decode(await blob.arrayBuffer())).match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length;
@@ -304,6 +333,7 @@ const Kd = (() => {
       ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.</p></div>` : ''}
       <h3>Abschluss</h3>
       <div class="card">
+        ${logoPlatz(n) ? await Logo.wahl(k, n.logo, 'data-kdlogo', dis) : '<p class="mut">Auf diesem Aushang ist kein Platz für ein Kundenlogo.</p>'}
         ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="kdAbschluss" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button></p>
           <p class="mut">Hochgeladen wird nur dieses Dokument, ${n.art === 'pdf' ? 'als PDF' : 'als Word und PDF'} nach ${e(ordner)}.</p>`
           : `<p><button type="button" class="btn" data-act="kdOeffnen" data-id="${e(n.id)}">Wieder öffnen und bearbeiten</button></p>`}
@@ -346,6 +376,7 @@ const Kd = (() => {
       if (!k) continue;
       const v = await vorlage(n.vorlage);
       if (!v || v.fehler) { fehler.push(`Vorlage „${n.name}“ fehlt oder ist nicht lesbar`); continue; }
+      if (n.logo && logoPlatz(n) && !(await Logo.fuer(k))) { fehler.push(`Kundenlogo für „${k.name}“ fehlt`); continue; }
       const kid = await kundenOrdner(k), ordner = ziel(n.gruppe);
       const dir = await Drive.ensureFolder(ordner, kid);
       if (n.art === 'pdf') {
@@ -444,6 +475,7 @@ const Kd = (() => {
         await kette;
         const n = await DB.get('dokumente', t.dataset.id), v = n && await vorlage(n.vorlage);
         if (!n || n.status !== 'entwurf' || !v) return true;
+        if (await Logo.fehlt(n.logo && logoPlatz(n), await DB.get('kunden', n.kundeId))) return true;
         const f = fehlend(n, v), warnung = await doppelt(n, await DB.get('kunden', n.kundeId));
         Busy.aus();
         if (warnung && !confirm(`${warnung}\n\nTrotzdem speichern?`)) return true;
@@ -495,6 +527,7 @@ const Kd = (() => {
     document.addEventListener('change', ev => {
       const el = ev.target;
       if (el.id === 'kdKunde') { DB.setting('kdKunde', el.value).then(() => api.render()); return; }
+      if (el.matches && el.matches('[data-kdlogo]')) { aendern(api.aktuell().arg, x => { x.logo = el.checked; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
     });
   }

@@ -381,6 +381,7 @@ const Pr = (() => {
         </div>
         <div class="card"><h3>Bemerkungen des Prüfers</h3><textarea data-prf="bemerkung" rows="4" ${dis}>${e(p.bemerkung || '')}</textarea></div>
         <div class="card"><h3>Abschluss</h3>
+          ${await Logo.wahl(k, p.logo, 'data-prf="logo"', dis)}
           ${p.status === 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}"></label>
             ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">
               <p><button type="button" class="btn" data-act="prUnterschrift">Unterschrift neu einholen</button> <button type="button" class="btn" data-act="prSigWeg">Unterschrift verwerfen</button></p>`
@@ -581,6 +582,7 @@ const Pr = (() => {
       }
       case 'prAbschluss': {
         const p = await DB.get('pruefungen', id);
+        if (await Logo.fehlt(p.logo, await DB.get('kunden', p.kundeId))) return true;
         const fotos = await fotosVon(id);
         const warn = pruefen(p, fotos);
         let ende = p.ende;
@@ -721,6 +723,7 @@ const Pr = (() => {
     const fotosZu = ref => fotos.filter(f => (f.ref || '') === ref).map(f => fotoNr.get(f.id)).join(', ');
     const adr = [k.anschrift, [k.plz, k.ort && !(k.anschrift || '').includes(k.ort) ? k.ort : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
     const B = [];
+    if (p.logo) { const l = await Logo.bild(k); B.push(par(bild(l.blob, l.w, l.h, 4.5 * 360000, 1.6 * 360000, 'Kundenlogo'), { after: 40, jc: 'right' })); }
     B.push(par(run(`Prüfprotokoll ${p.teil === 'regal' ? 'Regalinspektion' : 'Leitern und Tritte'}`, { b: 1, sz: 32 }), { after: 40 }));
     B.push(txt(p.teil === 'regal' ? 'Prüfung von Lagereinrichtungen nach § 14 BetrSichV i. V. m. DIN EN 15635, DGUV Information 208-043 und DGUV Information 208-061'
       : 'Prüfung von Leitern und Tritten nach § 14 BetrSichV i. V. m. TRBS 2121 Teil 2 und DGUV Information 208-016', { i: 1 }));
@@ -862,7 +865,7 @@ const Pr = (() => {
         format: 'mg-asi-pruefung/1', app: CONFIG.appVersion, teil: p.teil, vorlage: p.teil === 'regal' ? 'Regalprüfung Rev02 (04.12.2026)' : 'Leiterprüfung DGUV I 208-016 (App 21.12.2026)',
         kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
         datum: p.datum, beginn: p.beginn, ende: p.ende, pruefart: p.pruefart || '', pruefer: PRUEFER, leistung: k.typ === 'asd' ? p.leistung : null,
-        bemerkung: p.bemerkung || '', kundeName: p.kundeName || '', unterschriebenAm: p.sigAm || null,
+        kundenlogo: !!p.logo, bemerkung: p.bemerkung || '', kundeName: p.kundeName || '', unterschriebenAm: p.sigAm || null,
         anlagen: p.teil === 'regal' ? p.anlagen.map((a, j) => ({ nr: j + 1, stamm: a.stamm, stammVomSchild: Object.keys(a.stammQuelle || {}).filter(k => a.stammQuelle[k] === 'schild'),
           schild: a.schild ? { fotos: a.schild.fotos, erkannterText: a.schild.text, lesesicherheit: a.schild.konfidenz, am: a.schild.am } : null, plakette: a.plakette, stand: anlageStand(a),
           punkte: R_PUNKTE.map(pk => ({ id: pk.id, frage: pk.q, kriterium: pk.kr, grundlage: pk.gr, ...(a.punkte[pk.id] || {}) })) })) : undefined,
@@ -890,7 +893,7 @@ const Pr = (() => {
         const jetzt = new Date().toISOString();
         const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
           pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId },
-          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.`,
+          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.${p.logo ? ' Mit Kundenlogo oben rechts (Datei „Logo“ im Kundenordner, bei Standorten ohne eigenes Logo das des Hauptstandorts).' : ''}`,
           regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };
         const auf = await Drive.ensureFolder('auftraege', appDir);

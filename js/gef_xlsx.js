@@ -200,7 +200,7 @@ const GefXlsx = (() => {
       for (const [n, s] of [['bereich', 2], ['menge', 3], ['bezug', 4]]) { const l = []; for (let z = 13; z <= 72; z++) if (w.ein.text(z, s)) l.push(w.ein.text(z, s)); else break; if (l.length) listen[n] = l; }
       for (const z of w.zu.zeilen.keys()) if (z > 3 && w.zu.text(z, 1)) { const r = { z }; for (const [f, s] of Object.entries(SP_ZUSATZ)) r[f] = w.zu.text(z, s); zusatz[w.zu.text(z, 1)] = r; }
     }
-    return { form: w.form, kopf, zeilen, zusatz, listen, intervall: lang ? +w.ein.wert(9, 3) || 3 : 3 };
+    return { form: w.form, logo: logoAnker(w).length > 0, kopf, zeilen, zusatz, listen, intervall: lang ? +w.ein.wert(9, 3) || 3 : 3 };
   }
 
   // Text der Formel in Spalte R (Prüfhinweis)
@@ -274,6 +274,7 @@ const GefXlsx = (() => {
       for (const [f, z, s] of [['unternehmen', 3, 2], ['standort', 3, 5], ['verantwortlich', 4, 2]]) if (k[f] && k[f] !== b.text(z, s)) b.setze(z, s, k[f]);
       if (plan.stand) b.setze(3, 8, de(plan.stand));
     }
+    if (plan.logo !== undefined) logo(w, plan.logo);
     grautoene(w); beschreibung(w);
     return w.m.blob();
   }
@@ -385,6 +386,22 @@ const GefXlsx = (() => {
     const da = Object.values(m.beziehungen(w.vz.pfad)).find(r => /\/drawing$/.test(r.typ));
     const noetig = zeilen.some(r => r.ghs);
     if (!da && (!noetig || !Object.keys(quelle).length)) return;
+    const pfad = zeichnung(w);
+    const d = m.doc(pfad), ids = [];
+    for (const a of ankerListe(d)) if (a.spalte === 9 && a.zeile >= 4 && a.bild) a.el.remove();
+    for (const c of d.getElementsByTagNameNS(XDR, 'cNvPr')) ids.push(+c.getAttribute('id') || 0);
+    let id = Math.max(0, ...ids);
+    for (const r of zeilen) {
+      (String(r.ghs || '').match(/GHS0\d/g) || []).filter(g => quelle[g]).forEach((g, i) => {
+        const x = 19050 + i * 342900, z = r.z - 1, rid = m.beziehungDazu(pfad, 'image', quelle[g]); id++;
+        const f = new DOMParser().parseFromString(`<xdr:twoCellAnchor xmlns:xdr="${XDR}" xmlns:a="${DML}" xmlns:r="${R}" editAs="oneCell"><xdr:from><xdr:col>9</xdr:col><xdr:colOff>${x}</xdr:colOff><xdr:row>${z}</xdr:row><xdr:rowOff>19050</xdr:rowOff></xdr:from><xdr:to><xdr:col>9</xdr:col><xdr:colOff>${x + 323850}</xdr:colOff><xdr:row>${z}</xdr:row><xdr:rowOff>342900</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="${g} ${r.id || z}" descr="${g}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`, 'application/xml');
+        d.documentElement.appendChild(d.importNode(f.documentElement, true));
+      });
+    }
+  }
+  // Zeichnungsebene des Verzeichnisblatts, bei Bedarf neu
+  function zeichnung(w) {
+    const m = w.m, da = Object.values(m.beziehungen(w.vz.pfad)).find(r => /\/drawing$/.test(r.typ));
     let pfad = da && da.ziel;
     if (!pfad) {
       let i = 1; while (m.hat(`xl/drawings/drawing${i}.xml`)) i++;
@@ -397,17 +414,34 @@ const GefXlsx = (() => {
       const nach = [...d.documentElement.children].find(x => ['legacyDrawing', 'legacyDrawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'].includes(x.localName));
       d.documentElement.insertBefore(e, nach || null);
     }
-    const d = m.doc(pfad), ids = [];
-    for (const a of ankerListe(d)) if (a.spalte === 9 && a.zeile >= 4 && a.bild) a.el.remove();
-    for (const c of d.getElementsByTagNameNS(XDR, 'cNvPr')) ids.push(+c.getAttribute('id') || 0);
-    let id = Math.max(0, ...ids);
-    for (const r of zeilen) {
-      (String(r.ghs || '').match(/GHS0\d/g) || []).filter(g => quelle[g]).forEach((g, i) => {
-        const x = 19050 + i * 342900, z = r.z - 1, rid = m.beziehungDazu(pfad, 'image', quelle[g]); id++;
-        const f = new DOMParser().parseFromString(`<xdr:twoCellAnchor xmlns:xdr="${XDR}" xmlns:a="${DML}" xmlns:r="${R}" editAs="oneCell"><xdr:from><xdr:col>9</xdr:col><xdr:colOff>${x}</xdr:colOff><xdr:row>${z}</xdr:row><xdr:rowOff>19050</xdr:rowOff></xdr:from><xdr:to><xdr:col>9</xdr:col><xdr:colOff>${x + 323850}</xdr:colOff><xdr:row>${z}</xdr:row><xdr:rowOff>342900</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="${g} ${r.id || z}" descr="${g}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`, 'application/xml');
-        d.documentElement.appendChild(d.importNode(f.documentElement, true));
-      });
+    return pfad;
+  }
+  // Kundenlogo rechts in der Titelzeile (dafür höher), erkennbar am Bildnamen; null entfernt es wieder
+  const TITEL = { lang: 24, kurz: 27.95 }, LOGO = 'Kundenlogo', EMU = 12700;
+  function logoAnker(w) {
+    const da = Object.values(w.m.beziehungen(w.vz.pfad)).find(r => /\/drawing$/.test(r.typ));
+    return da ? ankerListe(w.m.doc(da.ziel)).map(a => a.el).filter(el => [...el.getElementsByTagNameNS(XDR, 'cNvPr')].some(c => c.getAttribute('name') === LOGO)) : [];
+  }
+  function logo(w, l) {
+    const m = w.m, b = w.vz, alt = logoAnker(w), z1 = b.zeilen.get(1);
+    if (!l && !alt.length) return;
+    alt.forEach(el => el.remove());
+    if (z1) { z1.setAttribute('ht', l ? 50 : TITEL[w.form]); z1.setAttribute('customHeight', '1'); }
+    if (!l) return;
+    const sp = w.form === 'lang' ? LANG.length : KURZ.length;
+    const col = [...b.d.getElementsByTagNameNS(S, 'col')].find(c => +c.getAttribute('min') <= sp && +c.getAttribute('max') >= sp);
+    const spalte = ((col ? +col.getAttribute('width') : 9) * 7 + 5) * 9525;
+    const [cx, cy] = Logo.passend(l, Math.min(5.3 * 360000, spalte - 4 * EMU), 44 * EMU).map(Math.round);
+    const bildPfad = 'xl/media/kundenlogo.png', da = m.ein.find(x => x.name === bildPfad);
+    if (da) da.data = l.png; else m.ein.push({ name: bildPfad, data: l.png });
+    const ct = m.doc('[Content_Types].xml');
+    if (![...ct.getElementsByTagNameNS(CT, 'Default')].some(x => /^png$/i.test(x.getAttribute('Extension')))) {
+      const n = ct.createElementNS(CT, 'Default'); n.setAttribute('Extension', 'png'); n.setAttribute('ContentType', 'image/png'); ct.documentElement.insertBefore(n, ct.documentElement.firstChild);
     }
+    const pfad = zeichnung(w), d = m.doc(pfad), rid = m.beziehungDazu(pfad, 'image', bildPfad);
+    const id = 1 + Math.max(0, ...[...d.getElementsByTagNameNS(XDR, 'cNvPr')].map(c => +c.getAttribute('id') || 0));
+    const f = new DOMParser().parseFromString(`<xdr:oneCellAnchor xmlns:xdr="${XDR}" xmlns:a="${DML}" xmlns:r="${R}"><xdr:from><xdr:col>${sp - 1}</xdr:col><xdr:colOff>${Math.round(Math.max(0, spalte - cx - 2 * EMU))}</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>${Math.round((50 * EMU - cy) / 2)}</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id}" name="${LOGO}" descr="${LOGO}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`, 'application/xml');
+    d.documentElement.appendChild(d.importNode(f.documentElement, true));
   }
   function ankerListe(d) {
     return d ? [...d.documentElement.children].filter(e => e.namespaceURI === XDR && /Anchor$/.test(e.localName)).map(el => {
