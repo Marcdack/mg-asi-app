@@ -443,7 +443,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Info.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Sig.views, Info.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -499,7 +499,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'sig', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {

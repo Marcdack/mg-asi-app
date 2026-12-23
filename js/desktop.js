@@ -12,7 +12,7 @@ const Desktop = (() => {
   const MODS = [
     { id: 'kunden', name: 'Kunden', kurz: 'ASD- und Individual-Kunden, Stammdaten, Dateien.', c: '#5b6fd0', href: '#kunden' },
     { id: 'beg-as', name: 'ASI-Begehung (Arbeitssicherheit)', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
-    { id: 'beg-bau', name: 'SiGeKo-Begehung (Baustelle)', kurz: 'Baustellenfotos, Bericht aus den Fotos.', c: '#b86e00', plan: true },
+    { id: 'sig', name: 'SiGeKo', kurz: 'Baustellenbetreuung, SiGe-Plan, Arbeits- und Sicherheitsplan, Asbest.', c: '#b86e00', href: '#sig' },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' },
     { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Basis-Checkliste aus myASI ausfüllen, Freigabepaket an Claude.', c: '#c62f22', href: '#gfb' },
     { id: 'kd', name: 'Kundendokumente', kurz: 'Alarmplan und weitere Vorlagen mit Kundendaten füllen und übergeben.', c: '#7a3e9d', href: '#kd' },
@@ -194,15 +194,20 @@ const Desktop = (() => {
     return min > 0 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')} Std` : '';
   };
 
+  // Kachel für Startseite und Modulübersichten (js/sig.js)
+  const kachel = m => {
+    const { e } = api;
+    return m.plan
+      ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
+      : `<a class="dtile" style="--c:${m.c}" href="${m.href}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="go">öffnen</span></a>`;
+  };
+
   const views = {
     async desk() {
-      const { e } = api;
       return `
         <h2>Desktop</h2>
         <div class="tiles dtiles">
-          ${MODS.map(m => m.plan
-            ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
-            : `<a class="dtile" style="--c:${m.c}" href="${m.href}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="go">öffnen</span></a>`).join('')}
+          ${MODS.map(kachel).join('')}
         </div>
         ${await Info.block()}
         <div class="hint">Aufträge arbeitet Claude im Chat ab. Dort schreiben: „Aufträge abarbeiten“.</div>`;
@@ -393,5 +398,5 @@ const Desktop = (() => {
   }
 
   const auftragName = typ => (AUFTRAGSTYPEN[typ] || WEITERE_TYPEN[typ] || {}).name || '';
-  return { views, aktion, init, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
+  return { views, aktion, init, kachel, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
 })();
