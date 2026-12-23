@@ -8,7 +8,7 @@ const Desktop = (() => {
     'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus der Fotoanalyse, Farbe nach Masterregelwerk V3', nurAsd: false },
     'gefahrstoffverzeichnis': { name: 'Gefahrstoffverzeichnis', kurz: 'Aus den erfassten Sicherheitsdatenblättern', nurAsd: false }
   };
-  // Reihenfolge der Kacheln in der Zentrale. Die Seitenleiste in index.html hat dieselbe Reihenfolge, bei Änderungen beide anpassen.
+  // Reihenfolge der Kacheln auf dem Desktop (Startseite am PC). Die Seitenleiste in index.html hat dieselbe Reihenfolge, bei Änderungen beide anpassen.
   const MODS = [
     { id: 'kunden', name: 'Kunden', kurz: 'ASD- und Individual-Kunden, Stammdaten, Dateien.', c: '#5b6fd0', href: '#kunden' },
     { id: 'beg-as', name: 'ASI-Begehung (Arbeitssicherheit)', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
@@ -198,7 +198,7 @@ const Desktop = (() => {
     async desk() {
       const { e } = api;
       return `
-        <h2>Zentrale</h2>
+        <h2>Desktop</h2>
         <div class="tiles dtiles">
           ${MODS.map(m => m.plan
             ? `<div class="dtile plan" style="--c:${m.c}"><b>${e(m.name)}</b><span>${e(m.kurz)}</span><span class="badge">geplant</span></div>`
