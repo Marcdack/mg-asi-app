@@ -169,7 +169,7 @@ const GefXlsx = (() => {
     if (ein8 && ein8.text(8, 3).startsWith('GSV-')) {
       if (ein8.text(8, 3) !== 'GSV-2026.2') throw new Error(`Strukturversion ${ein8.text(8, 3)} wird nicht unterstützt. ${FEHLER}`);
       const zu = blatt('Zusatzdaten'), pr = blatt('Änderungsprotokoll');
-      const vz = Object.keys(blaetter).filter(n => !['Einstellungen', 'Zusatzdaten', 'Änderungsprotokoll', 'Hinweise', 'Spaltenbeschreibung'].includes(n)).map(blatt).find(b => passt(b, 4, LANG));
+      const vz = Object.keys(blaetter).filter(n => !['Einstellungen', 'Zusatzdaten', 'Änderungsprotokoll', 'Hinweise', 'Spaltenbeschreibung', 'Anleitung Einstellungen'].includes(n)).map(blatt).find(b => passt(b, 4, LANG));
       if (!vz || !passt(zu, 3, ZUSATZ) || !passt(pr, 2, PROTOKOLL)) throw new Error(FEHLER);
       return { form: 'lang', m, vz, zu, pr, ein: ein8, hin: blatt('Hinweise') };
     }
@@ -275,7 +275,7 @@ const GefXlsx = (() => {
       if (plan.stand) b.setze(3, 8, de(plan.stand));
     }
     if (plan.logo !== undefined) logo(w, plan.logo);
-    grautoene(w); beschreibung(w);
+    grautoene(w); beschreibung(w); if (lang) anleitung(w);
     return w.m.blob();
   }
 
@@ -329,15 +329,41 @@ const GefXlsx = (() => {
       ['Bemerkung', 'Ergänzende Hinweise, z. B. Grenzwerte und Quellen.', 'verschieden']]],
     ['Weitere Blätter', [
       ['Einstellungen', 'Angaben zum Unternehmen und die Auswahllisten für die Tabelle.', BETR], ['Änderungsprotokoll', 'Zeigt, wann welches Produkt neu aufgenommen, aktualisiert oder entfernt wurde.', AUTO],
-      ['Hinweise', 'Regeln zur Nutzung, Bedeutung der Gefahrensymbole und Rechtsgrundlagen.', 'feststehend']]]],
+      ['Hinweise', 'Regeln zur Nutzung, Bedeutung der Gefahrensymbole und Rechtsgrundlagen.', 'feststehend'],
+      ['Anleitung Einstellungen', 'Schritt für Schritt erklärt: Was im Blatt „Einstellungen“ eingetragen und geändert werden darf.', 'feststehend']]]],
     kurz: [['Blatt „Gefahrstoffverzeichnis“', [
       [KURZ[0], T.name, SDB, 1], [KURZ[1], T.hersteller, SDB], [KURZ[2], 'Version und Datum des vorliegenden SDB. Ältere SDB sollten beim Lieferanten auf Aktualität geprüft werden.', SDB],
       [KURZ[3], T.clp, SDB, 1], [KURZ[4], T.h, SDB, 1], [KURZ[5], T.cmr, SDB], [KURZ[6], T.bereich, BETR, 1], [KURZ[7], T.menge, BETR, 1], [KURZ[8], T.datei, SDB, 1]]]],
   };
-  function beschreibung(w) {
+  // Textblatt am Ende der Mappe anfügen. zeilen: [Art, …]; Art titel | text | gruppe gehen über die ganze Breite,
+  // kopf | zeile haben eine Zelle je Spalte, bei breit und kopfbreit reicht die dritte bis zum Ende. Zelle: Text oder [Text, Format].
+  function textblatt(w, name, breiten, zeilen) {
     const m = w.m, wb = m.doc('xl/workbook.xml'), blaetter = wb.getElementsByTagNameNS(S, 'sheets')[0];
-    if ([...blaetter.children].some(b => b.getAttribute('name') === BESCHR)) return;   // schon da, Ergänzungen des Betriebs bleiben
-    const st = m.doc('xl/styles.xml'); if (!st) return;
+    if ([...blaetter.children].some(b => b.getAttribute('name') === name)) return false;   // schon da, Ergänzungen des Betriebs bleiben
+    const F = formate(w); if (!F) return false;
+    const reihen = [], verb = [], summe = breiten.reduce((a, b) => a + b, 0), x = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    for (const [art, ...z] of zeilen) {
+      const nr = reihen.length + 1, ganz = ['titel', 'text', 'gruppe'].includes(art);
+      const zellen = breiten.map((_, i) => ganz ? [i ? '' : z[0], art] : Array.isArray(z[i]) ? z[i] : [z[i] ?? '', /^kopf/.test(art) ? 'kopf' : 'zelle']);
+      const breit = /breit$/.test(art), rest = summe - breiten[0] - breiten[1];
+      const n = Math.max(...zellen.map(([t], i) => umbruch(String(t), (ganz ? summe : breit && i === 2 ? rest : breiten[i]) * 0.92)));
+      if (breit) verb.push(`C${nr}:${bst(breiten.length)}${nr}`);
+      if (ganz) verb.push(`A${nr}:${bst(breiten.length)}${nr}`);
+      reihen.push(`<row r="${nr}" ht="${art === 'titel' ? 24 : n * 13.5 + 5}" customHeight="1">${zellen.map(([t, f], i) => `<c r="${bst(i + 1)}${nr}" s="${F[f]}"${t === '' ? '/>' : ` t="inlineStr"><is><t xml:space="preserve">${x(t)}</t></is></c>`}`).join('')}</row>`);
+    }
+    let nr = 1; while (m.hat(`xl/worksheets/sheet${nr}.xml`)) nr++;
+    const pfad = `xl/worksheets/sheet${nr}.xml`;
+    m.neu(pfad, `<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${bst(breiten.length)}${reihen.length}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${breiten.map((b, i) => `<col min="${i + 1}" max="${i + 1}" width="${b}" customWidth="1"/>`).join('')}</cols><sheetData>${reihen.join('')}</sheetData><mergeCells count="${verb.length}">${verb.map(v => `<mergeCell ref="${v}"/>`).join('')}</mergeCells><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`);
+    const ct = m.doc('[Content_Types].xml'), o = ct.createElementNS(CT, 'Override');
+    o.setAttribute('PartName', '/' + pfad); o.setAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'); ct.documentElement.appendChild(o);
+    const b = wb.createElementNS(S, 'sheet'); b.setAttribute('name', name);
+    b.setAttribute('sheetId', 1 + Math.max(...[...blaetter.children].map(s => +s.getAttribute('sheetId'))));
+    b.setAttributeNS(R, 'r:id', m.beziehungDazu('xl/workbook.xml', 'worksheet', pfad)); blaetter.appendChild(b);
+    return true;
+  }
+  function formate(w) {   // Zellformate der Textblätter, je Mappe einmal angehängt
+    if (w.formate) return w.formate;
+    const st = w.m.doc('xl/styles.xml'); if (!st) return null;
     const dazu = (liste, xml) => {   // Format anhängen -> Index
       const l = st.getElementsByTagNameNS(S, liste)[0], d = new DOMParser().parseFromString(`<x xmlns="${S}">${xml}</x>`, 'application/xml');
       l.appendChild(st.importNode(d.documentElement.firstElementChild, true)); l.setAttribute('count', l.children.length); return l.children.length - 1;
@@ -347,30 +373,73 @@ const GefXlsx = (() => {
     const li = s => `<${s} style="thin"><color rgb="FFA6A6A6"/></${s}>`, rahmen = dazu('borders', `<border>${['left', 'right', 'top', 'bottom'].map(li).join('')}<diagonal/></border>`);
     const xf = (font, fill, border) => dazu('cellXfs', `<xf numFmtId="0" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`);
     const norm10 = schrift(10, 0, '000000'), fett10 = schrift(10, 1, '000000');
-    const F = { titel: xf(schrift(14, 1, 'FFFFFF'), flaeche('404040'), 0), text: xf(norm10, 0, 0), gruppe: xf(fett10, flaeche('BFBFBF'), rahmen), kopf: xf(fett10, flaeche('E2E2E2'), rahmen), fett: xf(fett10, 0, rahmen), zelle: xf(norm10, 0, rahmen), betrieb: xf(norm10, flaeche('FFF2CC'), rahmen) };
-    const BR = [9, 32, 82, 28, 13], reihen = [], verb = [], x = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const reihe = (zellen, ganz) => {   // zellen: [[Text, Format]…]
-      const z = reihen.length + 1, n = Math.max(...zellen.map(([t], i) => umbruch(String(t), (ganz ? 164 : BR[i]) * 0.92)));
-      if (ganz) verb.push(`A${z}:E${z}`);
-      const alle = ganz ? BR.map((_, i) => [i ? '' : zellen[0][0], zellen[0][1]]) : zellen;
-      reihen.push(`<row r="${z}" ht="${ganz === 'titel' ? 24 : n * 13.5 + 5}" customHeight="1">${alle.map(([t, f], i) => `<c r="${bst(i + 1)}${z}" s="${f}"${t === '' ? '/>' : ` t="inlineStr"><is><t xml:space="preserve">${x(t)}</t></is></c>`}`).join('')}</row>`);
-    };
-    reihe([['SPALTENBESCHREIBUNG', F.titel]], 'titel');
-    reihe([['Dieses Blatt erklärt, was in den einzelnen Spalten steht und woher die Angaben kommen. Gelb hinterlegt sind Angaben, die nur der Betrieb machen kann. „Pflicht“ kennzeichnet die Mindestangaben nach § 6 Abs. 12 Gefahrstoffverordnung (GefStoffV). SDB ist die Abkürzung für Sicherheitsdatenblatt. Rot hinterlegte Felder im Verzeichnis zeigen fehlende Angaben oder besondere Gefahren.', F.text]], 'text');
+    return (w.formate = { titel: xf(schrift(14, 1, 'FFFFFF'), flaeche('404040'), 0), text: xf(norm10, 0, 0), gruppe: xf(fett10, flaeche('BFBFBF'), rahmen), kopf: xf(fett10, flaeche('E2E2E2'), rahmen), fett: xf(fett10, 0, rahmen), zelle: xf(norm10, 0, rahmen), betrieb: xf(norm10, flaeche('FFF2CC'), rahmen) });
+  }
+
+  function beschreibung(w) {
+    const z = [['titel', 'SPALTENBESCHREIBUNG'], ['text', 'Dieses Blatt erklärt, was in den einzelnen Spalten steht und woher die Angaben kommen. Gelb hinterlegt sind Angaben, die nur der Betrieb machen kann. „Pflicht“ kennzeichnet die Mindestangaben nach § 6 Abs. 12 Gefahrstoffverordnung (GefStoffV). SDB ist die Abkürzung für Sicherheitsdatenblatt. Rot hinterlegte Felder im Verzeichnis zeigen fehlende Angaben oder besondere Gefahren.']];
     for (const [titel, zeilen] of TEXTE[w.form]) {
-      const spalten = !/^Weitere/.test(titel);
-      reihe([[titel, F.gruppe]], 'gruppe');
-      reihe([spalten ? 'Spalte' : '', spalten ? 'Überschrift' : 'Blatt', 'Was steht hier?', 'Woher kommt die Angabe?', spalten ? 'Pflicht' : ''].map(t => [t, F.kopf]));
-      zeilen.forEach(([t, erkl, her, pf], i) => reihe([[spalten ? bst(i + 1) : '', F.zelle], [t, F.fett], [erkl, F.zelle], [her, her === BETR ? F.betrieb : F.zelle], [pf ? 'Pflicht' : '', F.zelle]]));
+      const sp = !/^Weitere/.test(titel);
+      z.push(['gruppe', titel], ['kopf', sp ? 'Spalte' : '', sp ? 'Überschrift' : 'Blatt', 'Was steht hier?', 'Woher kommt die Angabe?', sp ? 'Pflicht' : '']);
+      zeilen.forEach(([t, erkl, her, pf], i) => z.push(['zeile', sp ? bst(i + 1) : '', [t, 'fett'], erkl, [her, her === BETR ? 'betrieb' : 'zelle'], pf ? 'Pflicht' : '']));
     }
-    let nr = 1; while (m.hat(`xl/worksheets/sheet${nr}.xml`)) nr++;
-    const pfad = `xl/worksheets/sheet${nr}.xml`;
-    m.neu(pfad, `<worksheet xmlns="${S}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:E${reihen.length}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${BR.map((b, i) => `<col min="${i + 1}" max="${i + 1}" width="${b}" customWidth="1"/>`).join('')}</cols><sheetData>${reihen.join('')}</sheetData><mergeCells count="${verb.length}">${verb.map(v => `<mergeCell ref="${v}"/>`).join('')}</mergeCells><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`);
-    const ct = m.doc('[Content_Types].xml'), o = ct.createElementNS(CT, 'Override');
-    o.setAttribute('PartName', '/' + pfad); o.setAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'); ct.documentElement.appendChild(o);
-    const b = wb.createElementNS(S, 'sheet'); b.setAttribute('name', BESCHR);
-    b.setAttribute('sheetId', 1 + Math.max(...[...blaetter.children].map(s => +s.getAttribute('sheetId'))));
-    b.setAttributeNS(R, 'r:id', m.beziehungDazu('xl/workbook.xml', 'worksheet', pfad)); blaetter.appendChild(b);
+    textblatt(w, BESCHR, [9, 32, 82, 28, 13], z);
+  }
+
+  // Handlungsanleitung zum Blatt „Einstellungen“ der langen Form (Marco 23.12.2026). Zellen, Listenbereiche und Wirkungen
+  // entsprechen den Formeln, Namen (L_…) und Gültigkeitslisten der Vorlage GSV-2026.2; bei einer neuen Struktur hier anpassen.
+  const ANLEITUNG = (() => {
+    const g = t => [t, 'betrieb'], f = t => [t, 'fett'], NEIN = 'Nein, bitte nicht ändern.', nurWahl = 'Nein. Nur auswählen, die Liste nicht ändern.';
+    const schritt = (n, t, x) => ['breit', String(n), f(t), x];
+    return [
+      ['titel', 'ANLEITUNG ZUM BLATT „EINSTELLUNGEN“'],
+      ['text', 'Im Blatt „Einstellungen“ stehen die Angaben zu Ihrem Unternehmen und die Auswahllisten für die anderen Blätter. Sie füllen es einmal am Anfang aus und ändern es nur, wenn sich im Betrieb etwas ändert. Gelb hinterlegt sind hier die Felder, die Sie selbst ausfüllen oder anpassen dürfen. SDB ist die Abkürzung für Sicherheitsdatenblatt.'],
+      ['gruppe', '1. So gehen Sie vor'], ['kopfbreit', 'Schritt', 'Aufgabe', 'Was ist zu tun?'],
+      schritt(1, 'Unternehmen eintragen', 'Blatt „Einstellungen“ öffnen. In C3 bis C5 Unternehmen, Standort und die verantwortliche Person eintragen, in C7 die Fachkraft für Arbeitssicherheit (Sifa) oder eine andere fachkundige Person.'),
+      schritt(2, 'Arbeitsbereiche anpassen', 'In B13 bis B72 stehen Beispiele wie Lager oder Werkstatt. Durch die Bezeichnungen ersetzen, die in Ihrem Betrieb üblich sind, und fehlende Bereiche direkt darunter ergänzen.'),
+      schritt(3, 'Mengenbereiche prüfen', 'Die fünf Mengenklassen in C13 bis C17 passen für die meisten Betriebe. Nur ändern, wenn Sie andere Klassen brauchen, am besten nach Rücksprache mit der Sifa.'),
+      schritt(4, 'Verzeichnis ausfüllen', 'Zum Blatt „Gefahrstoffverzeichnis“ wechseln. In den gelben Spalten N, O und P eine Zelle anklicken, auf den kleinen Pfeil rechts neben der Zelle klicken und den passenden Eintrag auswählen.'),
+      schritt(5, 'Kontrollieren', 'Spalte R „Prüfhinweis“ lesen. Dort steht, welche Angaben noch fehlen. Rot hinterlegte Felder sind noch auszufüllen.'),
+      schritt(6, 'Stand aktualisieren', 'Nach eigenen Änderungen in C6 das aktuelle Datum eintragen und die Änderung im Blatt „Änderungsprotokoll“ festhalten. Datei speichern.'),
+      ['gruppe', '2. Angaben zum Unternehmen (Zellen C3 bis C9)'], ['kopf', 'Zelle', 'Feld', 'Was trage ich ein?', 'Wo wirkt es sich aus?', 'Darf ich das ändern?'],
+      ['zeile', 'C3', f('Unternehmen'), 'Vollständiger Firmenname, z. B. Muster Spedition GmbH.', 'Erscheint in der Kopfzeile des Gefahrstoffverzeichnisses.', g('Ja')],
+      ['zeile', 'C4', f('Standort'), 'Anschrift oder Name des Standorts, für den dieses Verzeichnis gilt. Bei mehreren Standorten empfiehlt sich je Standort eine eigene Datei.', 'Erscheint in der Kopfzeile des Gefahrstoffverzeichnisses.', g('Ja')],
+      ['zeile', 'C5', f('Verantwortlich'), 'Name der Person, die im Betrieb für das Verzeichnis zuständig ist und es aktuell hält, z. B. Betriebsleitung oder Gefahrstoffbeauftragte.', 'Erscheint in der Kopfzeile des Gefahrstoffverzeichnisses.', g('Ja')],
+      ['zeile', 'C6', f('Stand (Datum)'), 'Datum der letzten Änderung in der Form TT.MM.JJJJ, z. B. 15.03.2027.', 'Erscheint oben rechts im Gefahrstoffverzeichnis. Wird das Verzeichnis durch Ihre Sifa aktualisiert, ist das Datum bereits gesetzt.', g('Ja, nach jeder eigenen Änderung')],
+      ['zeile', 'C7', f('Fachkundige Person / Sifa'), 'Name der Person, die bei Gefahrstoffen fachkundig berät, in der Regel die Fachkraft für Arbeitssicherheit.', 'Steht nur in diesem Blatt und dient als Ansprechpartner.', g('Ja')],
+      ['zeile', 'C8', f('Strukturversion'), 'Nichts eintragen. Der Wert GSV-2026.2 kennzeichnet den Aufbau der Datei.', 'Wird der Wert geändert oder gelöscht, kann das Verzeichnis später nicht mehr automatisch aktualisiert werden.', NEIN],
+      ['zeile', 'C9', f('Prüfintervall SDB in Jahren'), 'Zahl der Jahre, nach denen ein SDB auf Aktualität geprüft werden soll. Voreingestellt sind 3 Jahre. Das ist eine interne Festlegung und keine gesetzliche Frist. Nur eine Zahl eintragen, ohne das Wort „Jahre“.', 'Ist ein SDB älter, erscheint in Spalte R „SDB älter als Prüfintervall“. Dann beim Lieferanten nach einer neuen Fassung fragen. Bleibt das Feld leer, wird jedes ältere SDB gemeldet.', g('Ja, nach Rücksprache mit der Sifa')],
+      ['gruppe', '3. Auswahllisten (ab Zeile 13)'], ['kopf', 'Zellen', 'Liste', 'Was bedeuten die Einträge?', 'Wo wird die Liste verwendet?', 'Darf ich das ändern?'],
+      ['zeile', 'B13 bis B72', f('Arbeitsbereiche'), 'Bereiche, in denen Beschäftigte mit Gefahrstoffen in Kontakt kommen können. Bis zu 60 Einträge sind möglich.', 'Gefahrstoffverzeichnis, Spalte N. Mehrere Bereiche mit Semikolon trennen, z. B. Lager; Werkstatt. Excel zeigt dann einen Hinweis, den Sie mit OK bestätigen können.', g('Ja, ändern und ergänzen')],
+      ['zeile', 'C13 bis C17', f('Mengenbereiche'), 'Mengenklassen für die Menge im Betrieb. Feststoffe in kg, Flüssigkeiten in L. Die Klassen sind ein Vorschlag und nicht gesetzlich vorgegeben.', 'Gefahrstoffverzeichnis, Spalte O.', g('Ja, die fünf Texte dürfen geändert werden. Eine sechste Klasse in C18 erscheint nicht in der Auswahl.')],
+      ['zeile', 'D13 bis D14', f('Mengenbezug'), '„max. vorhandene Menge“: so viel ist höchstens gleichzeitig im Betrieb. „Jahresverbrauch“: so viel wird in einem Jahr verbraucht.', 'Gefahrstoffverzeichnis, Spalte P.', nurWahl],
+      ['zeile', 'E13 bis E15', f('CMR'), '„Ja“: Produkt ist als krebserzeugend, keimzellmutagen oder reproduktionstoxisch Kategorie 1A oder 1B eingestuft. „Nein“: ist es nicht. „Unklar“: muss noch geklärt werden.', 'Gefahrstoffverzeichnis, Spalte M. „Ja“ wird rot hinterlegt. „Ja“ und „Unklar“ lösen in Spalte R einen Prüfhinweis aus.', nurWahl],
+      ['zeile', 'F13 bis F15', f('Signalwort'), '„Gefahr“, „Achtung“ oder „kein“, wie im SDB und auf dem Etikett angegeben.', 'Gefahrstoffverzeichnis, Spalte H.', nurWahl],
+      ['zeile', 'G13 bis G15', f('SDB-Rechtsrahmen'), '„EU (REACH)“: europäisches SDB, für Betriebe in Deutschland richtig. „CH (ChemV)“: Schweizer SDB. „Sonstiges“: anderes Land.', 'Gefahrstoffverzeichnis, Spalte G. Bei allem außer „EU (REACH)“ erscheint in Spalte R „kein EU-SDB“. Dann beim Lieferanten das deutsche SDB anfordern.', nurWahl],
+      ['zeile', 'H13 bis H15', f('Ja/Nein'), '„ja“: Es gibt einen Arbeitsplatzgrenzwert. „nein“: Es gibt keinen. „prüfen“: noch offen.', 'Zusatzdaten, Spalte I „AGW vorhanden“.', nurWahl],
+      ['zeile', 'I13 bis I16', f('Vorsorge ArbMedVV'), 'Arbeitsmedizinische Vorsorge nach der Verordnung zur arbeitsmedizinischen Vorsorge. „Pflichtvorsorge“: Die Tätigkeit darf nur ausgeübt werden, wenn die Vorsorge stattgefunden hat. „Angebotsvorsorge“: Der Arbeitgeber muss sie anbieten, die Teilnahme ist freiwillig. Welche Vorsorge gilt, bitte mit dem Betriebsarzt klären.', 'Zusatzdaten, Spalte N.', nurWahl],
+      ['zeile', 'J13 bis J36', f('Lagerklassen TRGS 510'), 'Einteilung der Gefahrstoffe für die Lagerung. Die Bedeutung der Kürzel steht unten in Abschnitt 5.', 'Zusatzdaten, Spalte E.', nurWahl],
+      ['zeile', 'K13 bis K17', f('WGK'), 'Wassergefährdungsklasse: nwg = nicht wassergefährdend, WGK 1 = schwach, WGK 2 = deutlich, WGK 3 = stark, awg = allgemein wassergefährdend.', 'Zusatzdaten, Spalte F.', nurWahl],
+      ['gruppe', '4. Beispiele und häufige Fragen'], ['kopfbreit', '', 'Frage', 'Antwort'],
+      ...[['Wie ergänze ich einen Arbeitsbereich?', 'In Spalte B die erste leere Zelle unter dem letzten Eintrag anklicken, z. B. B19, den Namen eintippen, z. B. Waschhalle, und mit Enter bestätigen. Der neue Bereich steht sofort in der Auswahl der Spalte N. Bitte keine leere Zeile dazwischen lassen.'],
+        ['Wie lösche ich einen Arbeitsbereich?', 'Den Eintrag überschreiben oder den letzten Eintrag an seine Stelle setzen, damit keine Lücke entsteht. Nur den Inhalt löschen (Taste Entf), nicht die ganze Zeile. Sonst verschwinden auch die Einträge der anderen Listen in dieser Zeile.'],
+        ['Ich habe einen Eintrag umbenannt. Was passiert mit der Tabelle?', 'Bereits ausgewählte Einträge im Gefahrstoffverzeichnis ändern sich nicht von selbst. Bitte dort einmal neu auswählen.'],
+        ['Kann ich auch etwas eintippen, das nicht in der Liste steht?', 'Ja, die meisten Felder lassen das ohne Warnung zu. Bitte trotzdem die Listeneinträge verwenden. Bei CMR und SDB-Rechtsrahmen arbeitet der Prüfhinweis nur mit der genauen Schreibweise richtig.'],
+        ['Was darf ich auf keinen Fall tun?', 'Im Blatt „Einstellungen“ keine Zeilen oder Spalten einfügen, löschen oder verschieben. Das Blatt nicht umbenennen und nicht löschen. Die Strukturversion in C8 nicht ändern.'],
+      ].map(([a, b]) => ['breit', '', f(a), b]),
+      ['gruppe', '5. Bedeutung der Lagerklassen (TRGS 510)'], ['kopfbreit', 'Klasse', 'Hinweis', 'Kurz erklärt'],
+      ...[['1', 'Explosive Gefahrstoffe'], ['2A', 'Gase (ohne Aerosolpackungen und Feuerzeuge)'], ['2B', 'Aerosolpackungen (Spraydosen) und Feuerzeuge'], ['3', 'Entzündbare Flüssigkeiten'],
+        ['4.1A', 'Sonstige explosionsgefährliche Gefahrstoffe'], ['4.1B', 'Entzündbare feste Gefahrstoffe'], ['4.2', 'Pyrophore oder selbsterhitzungsfähige Gefahrstoffe, können sich an der Luft selbst entzünden'], ['4.3', 'Gefahrstoffe, die bei Berührung mit Wasser entzündbare Gase bilden'],
+        ['5.1A', 'Stark oxidierende Gefahrstoffe'], ['5.1B', 'Oxidierende Gefahrstoffe'], ['5.1C', 'Ammoniumnitrat und ammoniumnitrathaltige Zubereitungen'], ['5.2', 'Organische Peroxide und selbstzersetzliche Gefahrstoffe'],
+        ['6.1A', 'Brennbar, akut toxisch Kategorie 1 oder 2 (sehr giftig)'], ['6.1B', 'Nicht brennbar, akut toxisch Kategorie 1 oder 2 (sehr giftig)'], ['6.1C', 'Brennbar, akut toxisch Kategorie 3 (giftig) oder chronisch wirkend'], ['6.1D', 'Nicht brennbar, akut toxisch Kategorie 3 (giftig) oder chronisch wirkend'],
+        ['6.2', 'Ansteckungsgefährliche Stoffe'], ['7', 'Radioaktive Stoffe'], ['8A', 'Brennbare ätzende Gefahrstoffe'], ['8B', 'Nicht brennbare ätzende Gefahrstoffe'],
+        ['10', 'Brennbare Flüssigkeiten, die in keine der Klassen 1 bis 8 fallen'], ['11', 'Brennbare Feststoffe, die in keine der Klassen 1 bis 8 fallen'], ['12', 'Nicht brennbare Flüssigkeiten'], ['13', 'Nicht brennbare Feststoffe'],
+      ].map(([a, b]) => ['breit', f(a), +a >= 10 ? 'ohne Klasse 1 bis 8' : a === '6.2' || a === '7' ? 'eigene Vorschriften' : '', b]),
+      ['text', 'Eine Lagerklasse 9 gibt es nicht. Maßgeblich ist die Angabe im SDB. Welche Klassen zusammen gelagert werden dürfen, regelt die Zusammenlagerungstabelle der TRGS 510. Fragen dazu beantwortet Ihre Fachkraft für Arbeitssicherheit.'],
+    ];
+  })();
+  function anleitung(w) {
+    if (textblatt(w, 'Anleitung Einstellungen', [13, 32, 70, 48, 32], ANLEITUNG) && !w.ein.text(1, 4)) w.ein.setze(1, 4, 'Ausführliche Anleitung: Blatt „Anleitung Einstellungen“');
   }
 
   // Spalte „Piktogramme (Bild)“: bei jedem Schreiben neu gesetzt, Bilder aus dem Blatt Hinweise der Vorlage
