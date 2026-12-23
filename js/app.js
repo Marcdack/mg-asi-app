@@ -870,7 +870,7 @@
     { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
   ];
   // Aufträge und Ergebnisse von Claude: Auftrag_*.json bzw. <auftrag-id>.json, also jede JSON-Datei ohne bekannten anderen Namen
-  const ANDERE_JSON = /^(GfB-Paket_|Regalpruefung_|Leiterpruefung_|checklisten_katalog|gfb_checklisten|piktogramme|kunden_asd_|gef_wissen)/;
+  const ANDERE_JSON = /^(Feststellungen_|GfB-Paket_|Regalpruefung_|Leiterpruefung_|checklisten_katalog|gfb_checklisten|piktogramme|kunden_asd_|gef_wissen)/;
   TEILE.push({ name: 'Aufträge', eigene: true, trifft: n => /\.json$/.test(n) && !ANDERE_JSON.test(n) && !TEILE.some(t => t.re && t.re.test(n)), laden: () => Desktop.auftraegeLaden(true) });
   const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
 
