@@ -137,13 +137,15 @@ const Bau = (() => {
   async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'baufoto').sort((a, b) => a.nr - b.nr); }
 
   // Zwei Stände derselben Baustelle zusammenführen: je Eintrag gilt der neuere Zeitstempel
+  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende'];
   function mischen(a, b) {
     const liste = (x, y) => { const m = new Map((x || []).map(q => [q.id, q])); for (const q of y || []) { const v = m.get(q.id); if (!v || String(v.g) < String(q.g)) m.set(q.id, q); } return [...m.values()]; };
+    const planN = String(a.planG || '') >= String(b.planG || '') ? a : b;   // Angaben zum SiGe-Plan (js/sige.js)
     const neuer = String(a.stammG) >= String(b.stammG) ? a : b;
-    return { ...a, kunde: neuer.kunde, stamm: neuer.stamm, status: neuer.status, stammG: neuer.stammG, firmen: liste(a.firmen, b.firmen), maengel: liste(a.maengel, b.maengel), begehungen: liste(a.begehungen, b.begehungen) };
+    return { ...a, kunde: neuer.kunde, stamm: neuer.stamm, status: neuer.status, stammG: neuer.stammG, plan: planN.plan, planG: planN.planG, ...Object.fromEntries(LISTEN.map(k => [k, liste(a[k], b[k])])), maengel: liste(a.maengel, b.maengel), begehungen: liste(a.begehungen, b.begehungen) };
   }
-  const inhalt = b => ({ format: 'mg-asi-baustelle/1', id: b.id, kunde: b.kunde, status: b.status, stamm: b.stamm, stammG: b.stammG, firmen: b.firmen, maengel: b.maengel, begehungen: b.begehungen, erstellt: b.erstellt });
-  const abdruck = b => JSON.stringify([b.status, b.kunde, b.stamm, ...['firmen', 'maengel', 'begehungen'].map(k => [...b[k]].sort((x, y) => x.id.localeCompare(y.id)))]);
+  const inhalt = b => ({ format: 'mg-asi-baustelle/1', id: b.id, kunde: b.kunde, status: b.status, stamm: b.stamm, stammG: b.stammG, plan: b.plan, planG: b.planG, ...Object.fromEntries(LISTEN.map(k => [k, b[k] || []])), maengel: b.maengel, begehungen: b.begehungen, erstellt: b.erstellt });
+  const abdruck = b => JSON.stringify([b.status, b.kunde, b.stamm, b.plan || null, ...[...LISTEN, 'maengel', 'begehungen'].map(k => [...(b[k] || [])].sort((x, y) => x.id.localeCompare(y.id)))]);
 
   // ---------- Bausteine der Ansichten ----------
   const kopfZeile = (b, k) => `<p class="mut">${e((k || b.kunde).name)} · ${b.kunde.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(b.kunde.nr || '')}</p>`;
@@ -216,7 +218,7 @@ const Bau = (() => {
     return `<h2>${e(s.name || 'Neue Baustelle')}</h2>${kopfZeile(b, k)}
       ${k ? '' : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${b.status === 'beendet' ? '<span class="badge">beendet</span>' : ''}
-        <p><a class="btn ye" href="#baub/neu~${e(b.id)}">Neue Begehung starten</a> ${ziel ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Navigation starten</a>` : ''}</p></div>
+        <p><a class="btn ye" href="#baub/neu~${e(b.id)}">Neue Begehung starten</a> ${ziel ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Navigation starten</a>` : ''} <a class="btn" href="#sige/${e(b.id)}">SiGe-Plan${Sige.staende(b).length ? ` (Stand ${Sige.staende(b)[0].nr})` : ''}</a></p></div>
       <details class="card" id="bauOffen" ${maengel.length ? 'open' : ''}><summary><b>Offene Mängel (${maengel.length})</b></summary><div class="list">${maengel.map(mangel).join('') || '<span class="mut">keine</span>'}</div></details>
       ${erledigt.length ? `<details class="card" id="bauErl"><summary><b>Erledigte Mängel (${erledigt.length})</b></summary><div class="list">${erledigt.map(mangel).join('')}</div></details>` : ''}
       <details class="card" id="bauBeg" ${beg.length ? 'open' : ''}><summary><b>Begehungen (${beg.length})</b></summary><div class="list">${beg.map(x => x.h).join('') || '<span class="mut">keine</span>'}</div></details>
@@ -289,10 +291,24 @@ const Bau = (() => {
         <p><button type="button" class="btn" data-act="bauWord">Protokoll-Vorschau (Word) herunterladen</button> ${Vorgang.wegKnopf('bauBegWeg', g.id, 'Aus der App entfernen')}</p></div>`;
   }
 
+  // Nach einer Eingabe neu zeichnen, ohne den Klick zu verlieren, der das Feld verlassen hat, und ohne den Cursor aus dem nächsten Feld zu nehmen
+  let gedrueckt = false;
+  for (const [ev, w] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(ev, () => { gedrueckt = w; }, true);
+  async function ruhigZeichnen() {
+    const vor = api.aktuell();
+    do { await new Promise(r => setTimeout(r, 60)); } while (gedrueckt);
+    if (api.aktuell().name !== vor.name || api.aktuell().arg !== vor.arg) return;
+    const a = document.activeElement, attr = a && [...a.attributes].find(x => x.name.startsWith('data-') && x.value), y = window.scrollY;
+    await api.render();
+    const n = attr && document.querySelector(`[${attr.name}="${CSS.escape(attr.value)}"]`);
+    if (n) n.focus({ preventScroll: true });
+    window.scrollTo(0, y);
+  }
+
   // ---------- Eingaben ----------
   async function eingabe(el, still) {
     const id = api.aktuell().arg, d = el.dataset, w = el.type === 'checkbox' ? el.checked : el.value;
-    if (d.baus !== undefined) { await baustelle(id, b => { b.stamm = { ...b.stamm, [d.baus]: w }; b.stammG = jetzt(); }); if (!still && ['name', 'ort', 'arbeitgeber', 'arbeitstage', 'gleichzeitig', 'personentage'].includes(d.baus)) api.render(); return; }
+    if (d.baus !== undefined) { await baustelle(id, b => { b.stamm = { ...b.stamm, [d.baus]: w }; b.stammG = jetzt(); }); if (!still && ['name', 'ort', 'arbeitgeber', 'arbeitstage', 'gleichzeitig', 'personentage'].includes(d.baus)) await ruhigZeichnen(); return; }
     if (d.bauanh !== undefined) {
       await baustelle(id, b => { const s = b.stamm = { ...b.stamm }; if (d.bauanh === 'keine') { s.keinAnhang2 = w; if (w) s.anhang2 = []; } else { s.anhang2 = (s.anhang2 || []).filter(x => x !== d.bauanh).concat(w ? [d.bauanh] : []); if (w) s.keinAnhang2 = false; } b.stammG = jetzt(); });
       return api.render();
@@ -520,7 +536,7 @@ const Bau = (() => {
     const ziel = nur && (nur.art === 'baustelle' ? nur.id : ((await DB.get('baubegehungen', nur.id)) || {}).baustelleId);
     for (const b of await DB.all('baustellen')) {
       if (!b.offen || !(b.stamm.name || '').trim() || (nur && b.id !== ziel)) continue;
-      try { await baustelleHochladen(b.id, dir); n++; } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
+      try { n += await Sige.hochladen(b, kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++; } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
     if (fehler.length) throw new Error('Baustellen: ' + fehler.join('; '));
     return n;
@@ -586,5 +602,5 @@ const Bau = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { ruhigZeichnen, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();

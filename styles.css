@@ -287,3 +287,8 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 .leivor{display:flex;flex-wrap:wrap;gap:8px}
 .leipr{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}
 .leipr .badge{flex:0 0 64px;text-align:center}
+
+/* SiGe-Plan: Bauablauf als Balken */
+.plz{margin:8px 0}.plz span{font-size:14px}
+.plb{position:relative;height:14px;background:var(--line);border-radius:7px;overflow:hidden;margin-top:3px}
+.plb i{position:absolute;top:0;bottom:0;min-width:3px;background:var(--ye);border-radius:7px}
