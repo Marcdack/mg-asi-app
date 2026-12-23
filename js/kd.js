@@ -27,6 +27,9 @@ const Kd = (() => {
   // Unterordner im Kundenordner nach Gruppe
   const ziel = gruppe => /brand/i.test(gruppe) ? '080_Brandschutz' : /bestell|beauftrag|nachweis/i.test(gruppe) ? '110_Beauftragte' : '190_Aushänge_und_Infos';
 
+  // Bestellungen betreffen einzelne Beschäftigte: Name, Lehrgang usw. nicht beim Kunden merken, nicht ins nächste Dokument übernehmen
+  const jePerson = gruppe => ziel(gruppe) === '110_Beauftragte';
+
   // Bekannte Felder. aus: aus dem Kundenstamm (wird nicht gemerkt); start: Vorschlag aus dem Kundenstamm;
   // allg: gilt für alle Kunden derselben Art (ASD und Individual getrennt)
   const BEKANNT = {
@@ -189,7 +192,7 @@ const Kd = (() => {
     const da = await angaben(k), neu = await offeneAngaben(), am = new Date().toISOString();
     for (const { name } of v.felder) {
       const s = spez(name);
-      if (s.aus || typ(name) === 'date') continue;
+      if (s.aus || typ(name) === 'date' || (jePerson(v.gruppe) && !s.allg)) continue;
       const wert = wertText(name, n.f[name]), alt = (s.allg ? da.allg : da.kunde)[name];
       if (wert === (alt ? alt.v : '')) continue;
       const o = s.allg ? neu.allgemein[k.typ] : (neu.kunden[k.id] = neu.kunden[k.id] || {});
@@ -292,7 +295,7 @@ const Kd = (() => {
       <details class="card sec"><summary><b>Eigene Vorlagen ergänzen</b></summary>
         <p><b>Word:</b> An die gewünschten Stellen Platzhalter in doppelten geschweiften Klammern schreiben, z. B. {{Firma}} oder {{Ersthelfer}}, und die Datei in Drive in den passenden Gruppenordner legen: myASI/${PFAD.join('/')}. Danach „Alles abgleichen“.</p>
         <p><b>PDF:</b> Ausfüllbare PDF gehen direkt, der Name des Textfelds wird zum Feldnamen. Ein PDF ohne Formularfelder wird unverändert abgelegt.</p>
-        <p>Automatisch gefüllt werden: ${Object.keys(BEKANNT).filter(x => BEKANNT[x].aus).map(x => `{{${x}}}`).join(', ')}. Jeder andere Name wird als Feld abgefragt und beim Kunden gemerkt. Ein Fragezeichen am Ende, z. B. {{Hinweis?}}, macht die Angabe freiwillig.</p>
+        <p>Automatisch gefüllt werden: ${Object.keys(BEKANNT).filter(x => BEKANNT[x].aus).map(x => `{{${x}}}`).join(', ')}. Jeder andere Name wird als Feld abgefragt und beim Kunden gemerkt, außer bei Bestellungen und Nachweisen. Ein Fragezeichen am Ende, z. B. {{Hinweis?}}, macht die Angabe freiwillig.</p>
         <p><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen">Vorlagen neu laden</button>${c ? ` <span class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}</span>` : ''}</p></details>`;
   }
   // Vorschläge aus anderen Kunden derselben Art (ASD und Individual bleiben getrennt)
@@ -330,7 +333,7 @@ const Kd = (() => {
       ${!v ? '<div class="hint">Die Vorlage zu diesem Dokument ist nicht im Gerät oder wurde in Drive umbenannt oder entfernt.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>' : ''}
       ${warnung ? `<div class="hint" id="kdDoppelt"><span class="badge warn">Achtung</span> ${e(warnung)}</div>` : ''}
       ${stamm.length ? `<h3>Aus den Kundendaten</h3><div class="card">${stamm.join('')}<p class="mut">Änderungen gelten nur für dieses Dokument, Kundenstamm und myASI bleiben unverändert.</p></div>` : ''}
-      ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.</p></div>` : ''}
+      ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">${jePerson(n.gruppe) ? 'Diese Angaben stehen nur in diesem Dokument, die App übernimmt sie nicht in andere. Freiwillige Felder können leer bleiben und von Hand ausgefüllt werden, dann wird kein Name gespeichert. Je Person ein eigenes Dokument anlegen.' : 'Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.'}</p></div>` : ''}
       <h3>Abschluss</h3>
       <div class="card">
         ${logoPlatz(n) ? await Logo.wahl(k, n.logo, 'data-kdlogo', dis) : '<p class="mut">Auf diesem Aushang ist kein Platz für ein Kundenlogo.</p>'}
