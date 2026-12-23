@@ -447,7 +447,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Lei.views, Sig.views, Bau.views, Info.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Lei.views, Sig.views, Bau.views, Sige.views, Info.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -463,6 +463,7 @@
   Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
 
   Gef.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  Sige.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Bau.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Info.init({ e, toast, datumDE, render: () => render() });
@@ -484,7 +485,7 @@
     if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
     if (gleich) for (const id of auf) { const d = document.getElementById(id); if (d) d.open = true; }
     document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
-    const nav = document.querySelector(`[data-nav="${{ bau: 'sig', baub: 'sig' }[aktuell.name] || aktuell.name}"]`);
+    const nav = document.querySelector(`[data-nav="${{ bau: 'sig', baub: 'sig', sige: 'sig' }[aktuell.name] || aktuell.name}"]`);
     if (nav) nav.setAttribute('aria-current', 'page');
     nachRender(y);
     updSync();
@@ -505,7 +506,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'lei', 'sig', 'bau', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'lei', 'sig', 'bau', 'sige', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -515,7 +516,7 @@
   $back.addEventListener('click', () => {
     if (schritte > 0) { schritte -= 2; history.back(); return; }
     const [n, a] = location.hash.slice(1).split('/');
-    if (n === 'bau' && !a) { location.hash = 'sig'; return; }
+    if ((n === 'bau' || n === 'sige') && !a) { location.hash = 'sig'; return; }
     if (OBEN.includes(n) && !a) { location.hash = Desktop.istDesk() ? 'desk' : 'start'; return; }
     location.hash = { kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', kd: 'kd', gef: 'gef', lei: 'lei', baub: 'bau', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start'));
   });
@@ -683,6 +684,7 @@
           if (await Bn.aktion(t)) return;
           if (await Pr.aktion(t)) return;
           if (await Bau.aktion(t)) return;
+          if (await Sige.aktion(t)) return;
           if (await Logo.aktion(t)) return;
           if (await Kd.aktion(t)) return;
           if (await Gef.aktion(t)) return;
@@ -886,7 +888,7 @@
   TEILE.push({ name: 'Aufträge', eigene: true, trifft: n => /\.json$/.test(n) && !ANDERE_JSON.test(n) && !TEILE.some(t => t.re && t.re.test(n)), laden: () => Desktop.auftraegeLaden(true) });
   const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
 
-  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gef', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
+  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gef', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub', 'sige'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
   const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg) || !!document.querySelector('.vg');
   // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
   function leiseZeichnen() {
