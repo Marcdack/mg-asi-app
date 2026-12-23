@@ -3,9 +3,9 @@
 // im Chat abgearbeitet („Aufträge abarbeiten“). Claude setzt dort Status und Ergebnis.
 const Desktop = (() => {
   const AUFTRAGSTYPEN = {
-    'bericht': { name: 'Begehungsbericht', kurz: 'Fotos und Checkliste fachlich auswerten, abgabereifer Bericht nach Vorlage V4.0', nurAsd: false },
-    'gfb-entwurf': { name: 'Gefährdungsbeurteilung', kurz: 'Entwurf nach myASI-Matrix aus allen Erkenntnissen, abgabereif zur Leseprüfung', nurAsd: false },
-    'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus der Fotoanalyse, Farbe nach Masterregelwerk V3', nurAsd: false },
+    'bericht': { name: 'Begehungsbericht', kurz: 'Fotos, Checklisten und Feststellungen fachlich auswerten, abgabereifer Bericht nach Vorlage V5', nurAsd: false },
+    'gfb-entwurf': { name: 'Gefährdungsbeurteilung', kurz: 'Entwurf nach myASI-Matrix aus allen Erkenntnissen inkl. Feststellungen, abgabereif zur Leseprüfung', nurAsd: false },
+    'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus Fotoanalyse und Feststellungen, Farbe nach Masterregelwerk V3', nurAsd: false },
     'gefahrstoffverzeichnis': { name: 'Gefahrstoffverzeichnis', kurz: 'Aus den erfassten Sicherheitsdatenblättern', nurAsd: false }
   };
   // Reihenfolge der Kacheln auf dem Desktop (Startseite am PC). Die Seitenleiste in index.html hat dieselbe Reihenfolge, bei Änderungen beide anpassen.
@@ -256,6 +256,7 @@ const Desktop = (() => {
   async function detail(id) {
     const { e, datumDE, uhr } = api;
     const j = await Drive.readJson(id);
+    Fst.zuruecksetzen(id);
     const a = await DB.setting('driveAuftraege');
     const zuDiesem = a ? a.liste.filter(x => x.begehung && x.begehung.fileId === id) : [];
     const beantwortet = j.checkliste.map(s => ({ ...s, punkte: s.punkte.filter(p => p.antwort || p.notiz) }));
@@ -282,9 +283,11 @@ const Desktop = (() => {
               ${da ? `<span class="badge ${da.status === 'erledigt' ? 'ok' : ''}">${e(STATUS_TXT[da.status] || da.status)}</span>`
                    : `<button class="btn" data-act="auftrag" data-typ="${k}" data-id="${e(id)}">anlegen</button>`}</div>`;
           }).join('')}
+          ${(j.checklisten || []).length ? `<p class="mut">Bericht, GfB und Betriebsanweisungen übernehmen die ${await Fst.anzahl(id, j)} Feststellungen aus der Liste „Mängel und Feststellungen“.</p>` : ''}
           <label class="f" style="margin-top:8px"><span>Hinweis an Claude zum nächsten Auftrag (optional)</span><input type="text" id="aufHinweis"></label>
         </div>
       </div>
+      ${await Fst.block(id, j)}
       <h3>Fotos (${(j.fotos || []).length})</h3>
       <div class="photos dphotos">${(j.fotos || []).map(f => `<button type="button" class="ph" data-act="fotoGross" data-id="${e(f.driveId)}">
         <img alt="${e(f.bereich)} ${f.nr}" data-drive="${e(f.driveId)}"><span class="cap">${e(f.bereich)} ${f.nr} · ${new Date(f.aufgenommen).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')}</div>
@@ -333,7 +336,8 @@ const Desktop = (() => {
       regeln: j.kunde.typ === 'ind'
         ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.'
         : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.',
-      ergebnis: null
+      ergebnis: null,
+      ...(await Fst.fuerAuftrag(typ, begId, j))
     };
     const o = await ordner();
     const name = `Auftrag_${jetzt.slice(0, 10)}_${typ}_${(j.kunde.nr || j.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}.json`;
@@ -343,6 +347,7 @@ const Desktop = (() => {
   }
 
   async function aktion(t) {
+    if (await Fst.aktion(t)) return true;
     switch (t.dataset.act) {
       case 'entf': {
         const { art, id, titel } = t.dataset, an = t.dataset.an === '1';
@@ -389,6 +394,7 @@ const Desktop = (() => {
 
   function init(a) {
     api = a;
+    Fst.init(a);
     const desk = () => document.documentElement.classList.toggle('desk', window.innerWidth >= 900);
     desk(); window.addEventListener('resize', desk);
     document.addEventListener('click', ev => {
