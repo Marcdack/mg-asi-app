@@ -1,0 +1,14 @@
+// Modul SiGeKo: Übersicht der Unterpunkte (#sig).
+// Neuer Unterpunkt = neuer Eintrag in PUNKTE. Fertige Punkte bekommen href, geplante plan: true.
+const Sig = (() => {
+  const PUNKTE = [
+    { id: 'betr', name: 'Baustellenbetreuung allgemein', kurz: 'Baustelle anlegen, begehen, Mängel verfolgen, Protokoll mit Fotos.', c: '#b86e00', href: '#bau' },
+    { id: 'sige', name: 'SiGe-Plan', kurz: 'Sicherheits- und Gesundheitsschutzplan nach Baustellenverordnung und RAB 31.', c: '#0d5c63', plan: true },
+    { id: 'asp', name: 'Arbeits- und Sicherheitsplan', kurz: 'Arbeiten in kontaminierten Bereichen nach TRGS 524.', c: '#a8480f', plan: true },
+    { id: 'asb', name: 'Asbest', kurz: 'Unterlagen zu Tätigkeiten mit Asbest nach TRGS 519.', c: '#7a3e9d', plan: true }
+  ];
+  const views = {
+    async sig() { return `<h2>SiGeKo</h2><div class="tiles dtiles">${PUNKTE.map(Desktop.kachel).join('')}</div>`; }
+  };
+  return { views };
+})();

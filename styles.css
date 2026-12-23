@@ -258,3 +258,22 @@ details.gefsdb ul{margin:4px 0 10px;padding-left:20px}
 img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--line);max-width:min(260px,100%);object-fit:contain;vertical-align:middle}
 .logowahl{display:flex;align-items:center;gap:10px;margin:0 0 12px;min-height:44px}
 .logowahl input{width:22px;height:22px;flex:0 0 auto}
+/* Mängel und Feststellungen (js/fst.js) */
+.fst{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:6px 10px}
+.fst.aus{opacity:.55}
+.fst summary{cursor:pointer;padding:4px 0}
+.fst-body{padding:6px 0 4px}
+.fst-m{gap:6px;margin:4px 0;align-items:center}
+.fst-m select{max-width:190px}
+.fst-ck{display:flex;gap:8px;align-items:center;margin:8px 0}
+.row.wrap{flex-wrap:wrap;gap:10px}
+.badge.fst-P1{background:#b3261e;color:#fff}.badge.fst-P2{background:#d9480f;color:#fff}
+.badge.fst-P3{background:#b8860b;color:#111}.badge.fst-P4{background:#2f6f3e;color:#fff}.badge.fst-NV{background:#666;color:#fff}
+
+/* Leistung */
+.leiz{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}
+.leiz-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 10px;margin-top:8px}
+.leiq{display:flex;width:100%;margin-bottom:8px;text-align:left}
+.leivor{display:flex;flex-wrap:wrap;gap:8px}
+.leipr{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}
+.leipr .badge{flex:0 0 64px;text-align:center}
