@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien im Gerät, damit die App ohne Netz startet.
 // Bei jeder Änderung an App-Dateien VERSION erhöhen.
-const VERSION = 'mg-asi-0.6.59';
+const VERSION = 'mg-asi-0.6.60';
 const OCR_CACHE = 'mg-asi-ocr-1';   // Texterkennung (vendor/tesseract), wird von js/ocr.js befüllt und bleibt über Versionen erhalten
 const PDF_CACHE = 'mg-asi-pdf-1';   // PDF-Leser (vendor/pdfjs), wird von js/gef_sdb.js befüllt und bleibt über Versionen erhalten
 const DATEIEN = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/config.js', 'js/checklist.js',
