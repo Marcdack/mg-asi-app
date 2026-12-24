@@ -74,13 +74,13 @@ const Fach = (() => {
       <p>${Object.values(TYPEN).map(T => `<button type="button" class="btn" data-act="fachNeu" data-id="${T.typ}~${e(b.id)}">${T.neu}</button>`).join(' ')}</p></details>`; };
   async function blatt(T, b, f) {
     const k = await B().kundeVon(b), st = staende(b, f), hin = pruefen(b, f), fa = k2 => `data-fa="${e(k2)}"`;
-    const teil = (t, art, i) => `<details class="card" id="ft_${e(t.id)}"><summary><b>${i + 1}. ${e(art.kopf(t.d) || 'ohne Bezeichnung')}</b></summary>${art.felder.filter(q => zeigt(q, t.d)).map(q => feldHtml(b, t.d, q, k2 => `data-fat="${e(t.id)}.${e(k2)}"`)).join('')}
+    const teil = (t, art, i) => `<details class="card" id="ft_${e(t.id)}"><summary><b>${i + 1}. ${e(art.kopf(t.d) || 'ohne Bezeichnung')}</b></summary>${Unt.herkunft(b, 't.' + t.id)}${art.felder.filter(q => zeigt(q, t.d)).map(q => feldHtml(b, t.d, q, k2 => `data-fat="${e(t.id)}.${e(k2)}"`)).join('')}
       <p><button type="button" class="btn" data-act="fachTeilKopie" data-id="${e(t.id)}">Kopieren</button> ${Vorgang.wegKnopf('fachTeilWeg', t.id)}</p></details>`;
     return `<h2>${T.name}</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${b.kunde.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(b.kunde.nr || '')}</p>
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${st.length ? `<span class="badge">Stand ${st[0].nr} vom ${api.datumDE(st[0].datum)}</span>` : '<span class="badge">noch kein Stand ausgegeben</span>'} ${geaendertSeit(b, f) ? '<span class="badge warn">seitdem geändert</span>' : ''}
         <p class="mut">${T.rolle}</p></div>
       ${T.oben ? T.oben(b, f) : ''}
-      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa)).join('')}</details>`;
+      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}</details>`;
         const l = teileVon(b, f, a.teile), art = T.teile[a.teile]; return `<h3>${e(a.t)} (${l.length})</h3>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${l.map((t, j) => teil(t, art, j)).join('')}<p><button type="button" class="btn" data-act="fachTeilNeu" data-id="${a.teile}">${art.neu}</button></p>`; }).join('')}
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, f.d.logo, 'data-fa="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="fachHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
@@ -209,6 +209,12 @@ const Fach = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el).catch(() => {}); }, 600));
     });
   }
+  // Felder aller Fachunterlagen für die Auswertung der Kundenunterlagen (js/unt.js)
+  const ARTEN = { '': 'Text', z: 'Text, eine Zeile', d: 'JJJJ-MM-TT', n: 'ganze Zahl', w: 'Schlüssel aus opt', m: 'Liste aus opt', f: 'Firmenname', s: 'Schlüssel aus opt, Begründung in hinweis' };
+  const felder = l => l.map(q => ({ k: q.k, t: q.t, art: q.art || '', format: ARTEN[q.art || ''], ...(q.opt || q.art === 's' ? { opt: q.opt || NACHWEIS } : {}) }));
+  const schema = () => Object.values(TYPEN).map(T => ({ typ: T.typ, name: T.name, felder: felder(T.abschnitte.flatMap(a => a.felder || [])), teile: Object.fromEntries(Object.entries(T.teile || {}).map(([k, a]) => [k, { name: (T.abschnitte.find(q => q.teile === k) || {}).t || k, felder: felder(a.felder) }])) }));
+  // Unterlage mit fester Kennung anlegen, innerhalb von Bau.baustelle(id, fn)
+  const anlegen = (b, typ, id) => { const f = { id, typ, d: { titel: '', ...(TYPEN[typ].vorgabe ? TYPEN[typ].vorgabe(b) : {}) }, erstellt: jetzt(), g: jetzt() }; f.d.titel = f.d.titel || b.stamm.name || ''; b.fach = (b.fach || []).filter(q => q.id !== id); b.fach.push(f); return f; };
   const typ = T => { TYPEN[T.typ] = T; return { views: { [T.typ]: arg => ansicht(T.typ, arg) } }; };
-  return { typ, init, aktion, hochladen, block, unterlagen, staende, name: f => TYPEN[f.typ].name, gefahrstoff: b => unterlagen(b).filter(f => TYPEN[f.typ].sigeGef), _test: { pruefen, dokument, teileVon } };
+  return { typ, init, aktion, hochladen, block, unterlagen, staende, anlegen, get schema() { return schema(); }, name: f => TYPEN[f.typ].name, gefahrstoff: b => unterlagen(b).filter(f => TYPEN[f.typ].sigeGef), _test: { pruefen, dokument, teileVon } };
 })();

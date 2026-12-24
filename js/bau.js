@@ -161,7 +161,7 @@ const Bau = (() => {
   async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'baufoto').sort((a, b) => a.nr - b.nr); }
 
   // Zwei Stände derselben Baustelle zusammenführen: je Eintrag gilt der neuere Zeitstempel
-  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende'];
+  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende', 'unterlagen', 'auswertungen', 'aufwand', 'herkunft'];
   function mischen(a, b) {
     const liste = (x, y) => { const m = new Map((x || []).map(q => [q.id, q])); for (const q of y || []) { const v = m.get(q.id); if (!v || String(v.g) < String(q.g)) m.set(q.id, q); } return [...m.values()]; };
     const planN = String(a.planG || '') >= String(b.planG || '') ? a : b;   // Angaben zum SiGe-Plan (js/sige.js)
@@ -239,14 +239,14 @@ const Bau = (() => {
       ...drive.map(g => ({ d: g.datum, h: `<div class="lrow"><a href="https://drive.google.com/file/d/${e(g.pdfId || g.docxId)}/view" target="_blank" rel="noopener"><span class="grow">Nr. ${g.nr} · ${api.datumDE(g.datum)}<br><span class="mut">Protokoll öffnen ↗</span></span><span class="badge ok">in Drive</span></a></div>` }))].sort((x, y) => y.d.localeCompare(x.d));
     const mangel = m => `<div class="lrow fremd"><span class="grow"><b>${e(m.nr)}</b> ${e(m.text || 'ohne Beschreibung')}<br><span class="mut">${e([m.ort, firmaName(b, m.firmaId) || 'ohne Firma', txtVon(STUFEN, m.stufe)].filter(Boolean).join(' · '))}${m.status === 'erledigt' ? ` · erledigt ${api.datumDE(m.erledigtAm)}${m.erledigtNotiz ? ', ' + e(m.erledigtNotiz) : ''}` : ''}</span><br>${fristHtml(m)}</span>
       <button type="button" class="btn" data-act="bauMangelStatus" data-id="${e(m.id)}">${m.status === 'erledigt' ? 'Wieder offen' : 'Erledigt'}</button></div>`;
-    const sf = kk => STAMM.filter(f => kk.includes(f.k)).map(f => `<div class="grow">${feldHtml(f, s[f.k], `data-baus="${f.k}"`)}</div>`).join('');
-    const nz = (key, t) => `<label class="f grow"><span>${t}</span><input type="number" min="0" inputmode="numeric" data-baus="${key}" value="${e(s[key] ?? '')}"></label>`;
+    const sf = kk => STAMM.filter(f => kk.includes(f.k)).map(f => `<div class="grow">${feldHtml(f, s[f.k], `data-baus="${f.k}"`)}${Unt.herkunft(b, 's.' + f.k, s[f.k])}</div>`).join('');
+    const nz = (key, t) => `<label class="f grow"><span>${t}</span><input type="number" min="0" inputmode="numeric" data-baus="${key}" value="${e(s[key] ?? '')}">${Unt.herkunft(b, 's.' + key, s[key])}</label>`;
     const ziel = adresse(b);
     return `<h2>${e(s.name || 'Neue Baustelle')}</h2>${kopfZeile(b, k)}
       ${k ? '' : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
       ${k && k.typ === 'ind' && !(k.anschrift && k.ort) ? `<div class="hint">Beim Kunden fehlt noch die Anschrift. <a href="#ind-bearbeiten/${e(k.id)}">Kundendaten nachtragen</a></div>` : ''}
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${b.status === 'beendet' ? '<span class="badge">beendet</span>' : ''}
-        <p><a class="btn ye" href="#baub/neu~${e(b.id)}">Neue Begehung starten</a> ${ziel ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Navigation starten</a>` : ''} <a class="btn" href="#sige/${e(b.id)}">SiGe-Plan${Sige.staende(b).length ? ` (Stand ${Sige.staende(b)[0].nr})` : ''}</a></p></div>
+        <p><a class="btn ye" href="#baub/neu~${e(b.id)}">Neue Begehung starten</a> ${ziel ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Navigation starten</a>` : ''} <a class="btn" href="#sige/${e(b.id)}">SiGe-Plan${Sige.staende(b).length ? ` (Stand ${Sige.staende(b)[0].nr})` : ''}</a> ${Unt.knopf(b)}</p></div>
       <details class="card" id="bauOffen" ${maengel.length ? 'open' : ''}><summary><b>Offene Mängel (${maengel.length})</b></summary><div class="list">${maengel.map(mangel).join('') || '<span class="mut">keine</span>'}</div></details>
       ${Fach.block(b)}
       ${erledigt.length ? `<details class="card" id="bauErl"><summary><b>Erledigte Mängel (${erledigt.length})</b></summary><div class="list">${erledigt.map(mangel).join('')}</div></details>` : ''}
@@ -256,13 +256,13 @@ const Bau = (() => {
         <div class="row">${sf(['bauleitung', 'bauleitungTel'])}</div><div class="row">${sf(['beginn', 'ende'])}</div>
         <label class="f"><span>Meine Rolle</span>${wahlHtml(ROLLEN.map(r => [r, r]), s.rolle, 'data-baus="rolle"', '', null)}</label></details>
       <details class="card" id="bauPflicht"><summary><b>Pflichten nach Baustellenverordnung</b></summary>
-        <label class="f"><span>Beschäftigte wie vieler Arbeitgeber</span>${wahlHtml([['mehrere', 'mehrerer Arbeitgeber'], ['einer', 'eines Arbeitgebers']], s.arbeitgeber, 'data-baus="arbeitgeber"', '', 'bitte wählen')}</label>
+        <label class="f"><span>Beschäftigte wie vieler Arbeitgeber</span>${wahlHtml([['mehrere', 'mehrerer Arbeitgeber'], ['einer', 'eines Arbeitgebers']], s.arbeitgeber, 'data-baus="arbeitgeber"', '', 'bitte wählen')}${Unt.herkunft(b, 's.arbeitgeber', s.arbeitgeber)}</label>
         <div class="row">${nz('arbeitstage', 'Arbeitstage')}${nz('gleichzeitig', 'höchstens gleichzeitig Beschäftigte')}${nz('personentage', 'Personentage gesamt')}</div>
-        <div class="f"><span class="mut">Besonders gefährliche Arbeiten (Anhang II)</span>${ANHANG2.map(([n, t]) => `<label class="chk"><input type="checkbox" data-bauanh="${n}" ${(s.anhang2 || []).includes(n) ? 'checked' : ''}> <span>${n}. ${e(t)}</span></label>`).join('')}
+        <div class="f"><span class="mut">Besonders gefährliche Arbeiten (Anhang II)</span>${ANHANG2.map(([n, t]) => `<label class="chk"><input type="checkbox" data-bauanh="${n}" ${(s.anhang2 || []).includes(n) ? 'checked' : ''}> <span>${n}. ${e(t)}</span></label>${(s.anhang2 || []).includes(n) ? Unt.herkunft(b, 'h.' + n) : ''}`).join('')}
           <label class="chk"><input type="checkbox" data-bauanh="keine" ${s.keinAnhang2 ? 'checked' : ''}> <span>keine davon</span></label></div>
         ${pflichtHtml(s)}<p class="mut">Hilfe zur Einordnung nach den eingetragenen Werten, kein Ersatz für die Prüfung im Einzelfall.</p></details>
       <details class="card" id="bauFirmen"><summary><b>Firmen und Gewerke (${firmen.length})</b></summary>
-        ${firmen.map(f => `<div class="ck">${[['name', 'Firma'], ['gewerk', 'Gewerk'], ['ansprech', 'Aufsichtführender / Ansprechpartner'], ['telefon', 'Telefon']].map(([kk, t]) => feldHtml({ t, tel: kk === 'telefon' }, f[kk], `data-baufirma="${e(f.id)}.${kk}"`)).join('')}
+        ${firmen.map(f => `<div class="ck">${[['name', 'Firma'], ['gewerk', 'Gewerk'], ['ansprech', 'Aufsichtführender / Ansprechpartner'], ['telefon', 'Telefon']].map(([kk, t]) => feldHtml({ t, tel: kk === 'telefon' }, f[kk], `data-baufirma="${e(f.id)}.${kk}"`)).join('')}${Unt.herkunft(b, 'f.' + f.id, f.name)}
           <p><button type="button" class="btn del" data-act="bauFirmaWeg" data-id="${e(f.id)}">Firma entfernen</button></p></div>`).join('')}
         <p><button type="button" class="btn" data-act="bauFirmaNeu">+ Firma</button></p></details>
       <div class="card"><p><button type="button" class="btn ye" data-act="bauSpeichern">Speichern &amp; abgleichen</button>
@@ -413,7 +413,7 @@ const Bau = (() => {
         const b = await DB.get('baustellen', x), l = await DB.byIndex('baubegehungen', 'baustelle', x);
         if (!Vorgang.entfernenOk({ was: `Baustelle ${b.stamm.name || ''}`, zusatz: l.length ? `Auch ${l.length} Begehung(en) mit Fotos werden aus dem Gerät entfernt.` : '' })) return true;
         for (const g of l) await begehungLoeschen(g.id);
-        await DB.del('baustellen', x); await api.render(); return true;
+        await Unt.lokalWeg(x); await DB.del('baustellen', x); await api.render(); return true;
       }
       case 'bauWert': {
         const v = t.dataset.v;
@@ -564,7 +564,7 @@ const Bau = (() => {
     await aendern('baustellen', id, x => { x.driveId = fid; x.driveMod = mod; if (x.geaendert === stand) x.offen = false; });
   }
   async function abgleich(kundenOrdner, appDir, nur) {
-    await laden(appDir);
+    await laden(appDir); await Unt.kalkAbgleich(appDir);
     const dir = await ablageOrdner(appDir), fehler = []; let n = 0;
     const beg = (await DB.all('baubegehungen')).filter(g => g.status === 'abgeschlossen' && (!nur || (nur.art === 'baubegehung' && g.id === nur.id)));
     for (const g of beg) { try { n += await begehungHochladen(g, kundenOrdner, appDir); } catch (err) { console.error('Baustellenbegehung', err); fehler.push(`Begehung ${g.datum}: ${err.message || err}`); } }
@@ -575,7 +575,7 @@ const Bau = (() => {
         // Kunde erst nach der Baustelle angelegt: Ordner anlegen und Schlüssel nachziehen, sonst findet ihn kein anderes Gerät
         const k = await kundeVon(b); if (k && !k.driveFolderId) await kundenOrdner(k);
         const key = k && api.kSchl(await DB.get('kunden', k.id)); if (key && key !== b.kunde.key) await baustelle(b.id, x => { x.kunde = { ...x.kunde, key }; x.stammG = jetzt(); });
-        n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
+        n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Unt.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
       } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
     if (!nur && (await DB.all('baustellen')).length) try { await Mpl.laden(); } catch (err) { console.error('Mutterplan', err); fehler.push(err.message || String(err)); }
