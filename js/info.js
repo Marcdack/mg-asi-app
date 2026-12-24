@@ -43,6 +43,8 @@ const Info = (() => {
       else if (GfB.offen(p)) dazu('wartet', 'GfB-Checkliste (geändert)', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
     for (const k of Object.values(kunden)) if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
     for (const x of await Bau.lokal()) dazu(...x);
+    const fri = await Fri.offenAnzahl();
+    if (fri) dazu('wartet', `Fristen und Mängel (${fri} ${fri === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#fri', 'alle Kunden', 'fristen');
     for (const l of await Logo.alle()) if (l.offen) dazu('wartet', 'Kundenlogo', l.kundeId, '', '#kunde/' + l.kundeId, '', 'logos');
     return out;
   }
@@ -131,11 +133,12 @@ const Info = (() => {
   }
   // Block für Desktop (PC) und Start (Handy)
   async function block() {
-    const d = await sammeln();
+    const d = await sammeln(), dr = await Fri.dringend();
     const k = (key, kl = '') => { const n = key === 'entwuerfe' || key === 'wartet' || d.geladen ? d[key].length : '?'; return `<a class="kpi ${n ? kl : ''}" href="#info/${key}"><b>${n}</b><span>${STUFEN[key]}</span></a>`; };
     return `<section class="info" aria-label="Infocenter"><h3><a href="#info">Infocenter</a></h3>
       <div class="kpis">${k('entwuerfe')}${k('wartet', 'gelb')}${k('auftraege')}${k('klaerung', 'rot')}${k('ergebnisse', 'gruen')}
-        <a class="kpi" href="${Desktop.istDesk() ? '#dbeg' : '#besuche'}"><b>${d.begehungen ?? '?'}</b><span>Begehungen in Drive</span></a></div>
+        <a class="kpi" href="${Desktop.istDesk() ? '#dbeg' : '#besuche'}"><b>${d.begehungen ?? '?'}</b><span>Begehungen in Drive</span></a>
+        <a class="kpi frkpi ${dr ? 'rot' : ''}" href="#fri"><b>${dr}</b><span>Kunden mit dringenden Fristen oder Mängeln</span></a></div>
       ${await standZeile()}</section>`;
   }
 
