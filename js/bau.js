@@ -48,7 +48,7 @@ const Bau = (() => {
       { id: '1.5', q: 'Gegenseitige Gefährdungen abgestimmt, keine ungeschützten Arbeiten übereinander', gr: 'ArbSchG § 8; DGUV Vorschrift 38 § 11' },
       { id: '1.6', q: 'Schriftliche Montage-, Abbruch- oder Rückbauanweisung liegt vor, soweit erforderlich', gr: 'DGUV Vorschrift 38 § 4' }] },
     { g: '2 Baustelleneinrichtung', p: [
-      { id: '2.1', q: 'Baustelle abgegrenzt und gegen unbefugtes Betreten gesichert', gr: 'ArbStättV Anhang Nr. 5.2' },
+      { id: '2.1', q: 'Baustelle abgegrenzt und gegen unbefugtes Betreten gesichert', gr: 'DGUV Vorschrift 1 § 9; Landesbauordnung' },
       { id: '2.2', q: 'Verkehrswege sicher begehbar und befahrbar, aufgeräumt, beleuchtet', gr: 'DGUV Vorschrift 38 § 8' },
       { id: '2.3', q: 'Baustellenverkehr geregelt, Fahrer haben ausreichende Sicht', gr: 'DGUV Vorschrift 38 § 7' },
       { id: '2.4', q: 'Toiletten, Waschgelegenheiten und Pausenraum ausreichend und sauber', gr: 'ArbStättV Anhang Nr. 4; ASR A4.1' },
@@ -166,7 +166,7 @@ const Bau = (() => {
   async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'baufoto').sort((a, b) => a.nr - b.nr); }
 
   // Zwei Stände derselben Baustelle zusammenführen: je Eintrag gilt der neuere Zeitstempel
-  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende', 'unterlagen', 'auswertungen', 'aufwand', 'herkunft', 'angebote'];
+  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende', 'unterlagen', 'auswertungen', 'aufwand', 'herkunft', 'angebote', 'fotos'];
   function mischen(a, b) {
     const liste = (x, y) => { const m = new Map((x || []).map(q => [q.id, q])); for (const q of y || []) { const v = m.get(q.id); if (!v || String(v.g) < String(q.g)) m.set(q.id, q); } return [...m.values()]; };
     const planN = String(a.planG || '') >= String(b.planG || '') ? a : b;   // Angaben zum SiGe-Plan (js/sige.js)
@@ -419,7 +419,7 @@ const Bau = (() => {
         const b = await DB.get('baustellen', x), l = await DB.byIndex('baubegehungen', 'baustelle', x);
         if (!Vorgang.entfernenOk({ was: `Baustelle ${b.stamm.name || ''}`, zusatz: l.length ? `Auch ${l.length} Begehung(en) mit Fotos werden aus dem Gerät entfernt.` : '' })) return true;
         for (const g of l) await begehungLoeschen(g.id);
-        await Unt.lokalWeg(x); await DB.del('baustellen', x); await api.render(); return true;
+        await Unt.lokalWeg(x); await BFoto.lokalWeg(x); await DB.del('baustellen', x); await api.render(); return true;
       }
       case 'bauWert': {
         const v = t.dataset.v;
@@ -581,7 +581,7 @@ const Bau = (() => {
         // Kunde erst nach der Baustelle angelegt: Ordner anlegen und Schlüssel nachziehen, sonst findet ihn kein anderes Gerät
         const k = await kundeVon(b); if (k && k.typ === 'ind' && !k.driveFolderId) await kundenOrdner(k);
         const key = k && api.kSchl(await DB.get('kunden', k.id)); if (key && key !== b.kunde.key) await baustelle(b.id, x => { x.kunde = { ...x.kunde, key }; x.stammG = jetzt(); });
-        n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Unt.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Ang.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
+        n += await BFoto.hochladen(await DB.get('baustellen', b.id), kundenOrdner); n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Unt.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Ang.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
       } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
     if (!nur && (await DB.all('baustellen')).length) try { await Mpl.laden(); } catch (err) { console.error('Mutterplan', err); fehler.push(err.message || String(err)); }
@@ -616,7 +616,7 @@ const Bau = (() => {
     g.jsonId = await Drive.upload(dateiname(g, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, g.jsonId || undefined);
     if (!g.auftragAngelegt) {
       const am = jetzt(), auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'baustellenprotokoll', erstellt: am, status: 'offen', kunde, baubegehung: { fileId: g.jsonId, baustelle: b.stamm.name, nr: g.nr, datum: g.datum, ordnerId: dir, protokollDocx: g.docxId },
-        hinweis: 'Protokoll-Entwurf liegt vor. Fotos auswerten, Feststellungen und Maßnahmen ausformulieren, weitere auf den Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Endfassung als Word und PDF neben den Entwurf, Fotos beim jeweiligen Mangel.',
+        hinweis: 'Protokoll-Entwurf liegt vor. Vorgehen nach ANWEISUNG_baustellenbericht.md (_Module/09_SiGeKo): Fotos auswerten, Feststellungen und Maßnahmen ausformulieren, weitere auf den Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Bericht mit der Berichtsvorlage Baustelle zuerst als Entwurf ohne Unterschrift, Endfassung als Word und PDF erst nach Freigabe neben den Protokoll-Entwurf.',
         regeln: REGEL(k2, b), ergebnis: null };
       await Drive.upload(`Auftrag_${am.slice(0, 10)}_baustellenprotokoll_${san(k2.nr || k2.name)}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir));
       g.auftragAngelegt = am;

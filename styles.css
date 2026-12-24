@@ -292,3 +292,8 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 .plz{margin:8px 0}.plz span{font-size:14px}
 .plb{position:relative;height:14px;background:var(--line);border-radius:7px;overflow:hidden;margin-top:3px}
 .plb i{position:absolute;top:0;bottom:0;min-width:3px;background:var(--ye);border-radius:7px}
+.bfotos{margin-top:12px}
+.bfotos .row{align-items:center}
+.bfotos .prfotoliste{margin-top:8px}
+.bfotos .prfz label.f{margin:0;min-width:0}
+@media(max-width:480px){.bfotos .prfz{flex-wrap:wrap}.bfotos .prfz label.f{flex:1 1 55%}}
