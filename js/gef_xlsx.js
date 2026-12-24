@@ -17,7 +17,7 @@ const GefXlsx = (() => {
   // Feld -> Spalte
   const SP_LANG = { id: 1, name: 2, hersteller: 3, artikel: 4, version: 5, datum: 6, recht: 7, signal: 8, ghs: 9, clp: 11, h: 12, cmr: 13, bereich: 14, menge: 15, bezug: 16, datei: 17 };
   const SP_KURZ = { name: 1, hersteller: 2, stand: 3, clp: 4, h: 5, cmr: 6, bereich: 7, menge: 8, datei: 9 };
-  const SP_ZUSATZ = { verwendung: 3, lagerort: 4, lgk: 5, wgk: 6, un: 7, flamm: 8, agw: 9, bemerkung: 15 };
+  const SP_ZUSATZ = { verwendung: 3, lagerort: 4, lgk: 5, wgk: 6, un: 7, flamm: 8, agw: 9, baStand: 11, bemerkung: 15 };
   const FEHLER = 'Die Excel-Datei hat nicht den Aufbau der Vorlage (lang GSV-2026.2 oder kurz mit 9 Spalten). Sie wurde nicht verändert.';
   const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
   const bst = n => { let s = ''; while (n) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
