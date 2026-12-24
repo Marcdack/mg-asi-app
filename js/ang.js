@@ -99,11 +99,13 @@ const Ang = (() => {
     O.push(par(run('Angebot Sicherheits- und Gesundheitsschutzkoordination', { b: 1, sz: 32 }), { before: bogen ? 240 : 480, after: 20 }), txt('Grundlage: § 3 Baustellenverordnung (BaustellV), RAB 30', { sz: 18, c: '595959', after: 120 }));
     O.push(tabelle([3000, 6638], null, m.bau.map(([a, t]) => [{ t: a, b: 1, fill: G.feld }, t]), G), txt(m.anrede, { before: 200, after: 100 }), txt(m.ein, { after: 100 }));
     const kopf = m.einzeln ? ['Nr.', 'Leistung', 'Menge', re('Einzelpreis'), re('Gesamt')] : ['Nr.', 'Leistung', 'Anzahl'], br = m.einzeln ? [600, 4538, 1500, 1500, 1500] : [600, 7738, 1300];
-    const leistung = z => ({ xml: txt(z.titel, { b: 1, after: 0 }) + (z.text ? txt(z.text, { sz: 19, after: 0 }) : '') }), zeile = (z, i) => m.einzeln ? [String(i + 1), leistung(z), z.menge, ...(z.ep ? [re(z.ep), re(z.gp)] : [re(z.gp, { span: 2 })])] : [String(i + 1), leistung(z), z.anzahl];
-    const T = 4, summe = (t, w, b) => m.einzeln ? [{ t, b, span: T, fill: b ? G.feld : '' }, re(w, { b, fill: b ? G.feld : '' })] : null;
-    const summen = [m.gesamt && [`Alle Leistungen, ${m.gesamt.menge}`, m.gesamt.gp], m.fahrt.gp && [`Fahrtkosten: ${m.fahrt.text}`, m.fahrt.gp], [m.klein ? 'Endpreis' : 'Summe netto', m.summe, 1], ...(m.brutto ? [[m.ust, m.ustB], ['Gesamtpreis brutto', m.brutto, 1]] : [])].filter(Boolean);
-    O.push(h('Leistungen'), tabelle(br, kopf, [...m.zeilen.map(zeile), ...(m.einzeln ? summen.map(x => summe(x[0], x[1], x[2])) : [])], G));
-    if (!m.einzeln) O.push(txt('', { after: 60 }), tabelle([7638, 2000], null, summen.map(([t, w, b]) => [{ t, b, fill: b ? G.feld : '' }, re(w, { b, fill: b ? G.feld : '' })]), G));
+    // Summenblock und letzte Leistung bleiben auf einer Seite zusammen (keep)
+    const leistung = (z, keep) => ({ xml: txt(z.titel, { b: 1, after: 0, keep }) + (z.text ? txt(z.text, { sz: 19, after: 0, keep }) : '') }), zeile = (z, i) => m.einzeln ? [String(i + 1), leistung(z, i === m.zeilen.length - 1), z.menge, ...(z.ep ? [re(z.ep), re(z.gp)] : [re(z.gp, { span: 2 })])] : [String(i + 1), leistung(z), z.anzahl];
+    // Netto, Umsatzsteuer und Gesamtpreis stehen in einer Tabellenzeile: Google Docs trennt sie sonst beim PDF auf zwei Seiten (keepNext wird dort nicht beachtet)
+    const ende = [[m.klein ? 'Endpreis' : 'Summe netto', m.summe, 1], ...(m.brutto ? [[m.ust, m.ustB], ['Gesamtpreis brutto', m.brutto, 1]] : [])], spalte = (i, jc) => ({ fill: G.feld, xml: ende.map((x, n) => txt(x[i], { b: x[2], jc, after: n < ende.length - 1 ? 50 : 0 })).join('') });
+    const summen = [...[m.gesamt && [`Alle Leistungen, ${m.gesamt.menge}`, m.gesamt.gp], m.fahrt.gp && [`Fahrtkosten: ${m.fahrt.text}`, m.fahrt.gp]].filter(Boolean).map(([t, w]) => [{ t, keep: 1 }, re(w)]), [spalte(0), spalte(1, 'right')]];
+    O.push(h('Leistungen'), tabelle(br, kopf, [...m.zeilen.map(zeile), ...(m.einzeln ? summen.map(([a, w]) => [{ ...a, span: 4 }, w]) : [])], G));
+    if (!m.einzeln) O.push(txt('', { after: 60 }), tabelle([7638, 2000], null, summen, G));
     if (m.steuer) O.push(txt(m.steuer, { before: 80 }));
     if (m.wahl.length) O.push(h('Wahlfreie Leistungen'), txt(`Nicht im Gesamtpreis enthalten. Bitte ankreuzen, was zusätzlich beauftragt wird.${m.brutto ? ' Preise netto zuzüglich Umsatzsteuer.' : ''}`), tabelle([600, 6038, 3000], ['', 'Leistung', re('Preis')], m.wahl.map(z => ['☐', leistung(z), re([z.ep && z.menge !== 'pauschal' ? `${z.menge.replace(/ ×$/, '')} × ${z.ep}` : '', z.gp].filter(Boolean).join(' = '))]), G));
     for (const [t, w] of m.abs) { if (t) O.push(h(t)); O.push(...w.split('\n').filter(z => z.trim()).map(z => txt(z, t ? {} : { before: 80 }))); }
