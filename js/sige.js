@@ -120,8 +120,8 @@ const Sige = (() => {
   async function liste() {
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
     return `<h2>SiGe-Plan</h2><p class="mut">Der SiGe-Plan gehört zu einer Baustelle. Baustelle wählen oder unter „Baustellenbetreuung“ neu anlegen.</p>
-      <div class="list card">${l.map(b => { const s = staende(b)[0], n = da(b.vorgaenge).length, p = B().pflichten(b.stamm).sigeplan;
-        return `<div class="lrow"><a href="#sige/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${e(b.kunde.name)} · ${n} Arbeitsabläufe${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>
+      ${B().filterHtml()}<div class="list card">${B().gefiltert(l).map(b => { const s = staende(b)[0], n = da(b.vorgaenge).length, p = B().pflichten(b.stamm).sigeplan;
+        return `<div class="lrow"><a href="#sige/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${B().fuerBadge(b)} ${e(b.kunde.name)} · ${n} Arbeitsabläufe${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>
           <span class="badge ${p === true && !s ? 'warn' : ''}">${p === true ? 'erforderlich' : p === false ? 'nicht erforderlich' : 'Pflicht offen'}</span></a></div>`; }).join('') || '<span class="mut">keine Baustelle angelegt</span>'}</div>
       <p><a class="btn ye" href="#bau">Baustelle anlegen</a></p>`;
   }
@@ -163,7 +163,7 @@ const Sige = (() => {
   async function planHtml(b) {
     const { wahlHtml, kundeVon, pflichtHtml } = B(), p = b.plan || {}, vs = vorgaenge(b), ein = da(b.einrichtungen), ueb = ueberschneidungen(b), offenU = ueb.filter(u => !u.ohne && !u.text.trim()).length, st = staende(b), fi = da(b.firmen), k = await kundeVon(b);
     const hin = pruefen(b), bereiche = [...new Set(vs.map(v => v.bereich).filter(Boolean))];
-    return `<h2>SiGe-Plan</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${b.kunde.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(b.kunde.nr || '')}</p>
+    return `<h2>SiGe-Plan</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${e(kundeArt(b.kunde))} ${B().fuerBadge(b)}</p>
       <datalist id="plBereiche">${bereiche.map(x => `<option value="${e(x)}">`).join('')}</datalist>
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${st.length ? `<span class="badge">Stand ${st[0].nr} vom ${api.datumDE(st[0].datum)}</span>` : '<span class="badge">noch kein Stand ausgegeben</span>'} ${geaendertSeit(b) ? '<span class="badge warn">seitdem geändert</span>' : ''}
         <details id="plPflicht"><summary>Pflicht zum SiGe-Plan prüfen</summary>${pflichtHtml(b.stamm)}<p><a class="btn" href="#bau/${e(b.id)}">Angaben auf der Baustelle ändern</a></p></details></div>
@@ -311,7 +311,7 @@ const Sige = (() => {
     let n = 0;
     for (const { id: sid } of da(b.staende).filter(s => !s.docxId)) {
       const k = await B().kundeVon(b); if (!k) throw new Error('Kunde nicht im Gerät');
-      const kid = await kundenOrdner(k), k2 = await DB.get('kunden', k.id);
+      const kid = await kundenOrdner(k, B().istSvg(b)), k2 = await DB.get('kunden', k.id);
       // Nummer inzwischen auf einem anderen Gerät vergeben: neu vergeben
       b = await B().baustelle(b.id, q => { const s = q.staende.find(y => y.id === sid); if (da(q.staende).some(y => y.id !== sid && y.nr === s.nr)) s.nr = naechsterStand(q, sid); });
       const s = b.staende.find(y => y.id === sid), { ORDNER, san } = B(), bsOrdner = san(`Baustelle_${b.stamm.name}`);

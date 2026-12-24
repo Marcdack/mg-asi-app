@@ -60,13 +60,13 @@ const Fach = (() => {
     const [bid, fid] = arg.split('~'), b = await DB.get('baustellen', bid); if (!b) return '<p>Baustelle nicht im Gerät. „Alles abgleichen“ holt sie aus Drive.</p>';
     const f = da(b.fach).find(x => x.id === fid); return f ? blatt(T, b, f) : `<p>Diese Unterlage gibt es nicht mehr. <a href="#bau/${e(bid)}">Zur Baustelle</a></p>`;
   }
-  const zeile = (T, b, f) => { const s = staende(b, f)[0], m = T.marke(b, f); return `<div class="lrow"><a href="#${T.typ}/${e(b.id)}~${e(f.id)}"><span class="grow">${e(f.d.titel || 'ohne Bezeichnung')}<br><span class="mut">${e(b.stamm.name || 'ohne Bezeichnung')} · ${e(b.kunde.name)}${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>${m ? `<span class="badge ${m[1] || ''}">${e(m[0])}</span>` : ''}</a></div>`; };
+  const zeile = (T, b, f) => { const s = staende(b, f)[0], m = T.marke(b, f); return `<div class="lrow"><a href="#${T.typ}/${e(b.id)}~${e(f.id)}"><span class="grow">${e(f.d.titel || 'ohne Bezeichnung')}<br><span class="mut">${e(b.stamm.name || 'ohne Bezeichnung')} · ${B().fuerBadge(b)} ${e(b.kunde.name)}${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>${m ? `<span class="badge ${m[1] || ''}">${e(m[0])}</span>` : ''}</a></div>`; };
   async function liste(T) {
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
     return `<h2>${T.name}</h2><p class="mut">${T.einleitung}</p>
       <div class="card"><label class="f"><span>Neu anlegen für Baustelle</span>${B().wahlHtml(l.map(b => [b.id, `${b.stamm.name || 'ohne Bezeichnung'} (${b.kunde.name})`]), '', 'id="fachBaustelle"', '', l.length ? 'bitte wählen' : 'keine Baustelle angelegt')}</label>
         <p><button type="button" class="btn ye" data-act="fachNeu" data-id="${T.typ}">${T.neu}</button> <a class="btn" href="#bau">Baustelle anlegen</a></p></div>
-      <h3>Angelegt</h3><div class="list card">${l.flatMap(b => unterlagen(b, T.typ).map(f => zeile(T, b, f))).join('') || '<span class="mut">noch nichts</span>'}</div>`;
+      <h3>Angelegt</h3>${B().filterHtml()}<div class="list card">${B().gefiltert(l).flatMap(b => unterlagen(b, T.typ).map(f => zeile(T, b, f))).join('') || '<span class="mut">noch nichts</span>'}</div>`;
   }
   // Block auf der Seite der Baustelle
   const block = b => { const l = Object.values(TYPEN).flatMap(T => unterlagen(b, T.typ).map(f => zeile(T, b, f)));
@@ -76,7 +76,7 @@ const Fach = (() => {
     const k = await B().kundeVon(b), st = staende(b, f), hin = pruefen(b, f), fa = k2 => `data-fa="${e(k2)}"`;
     const teil = (t, art, i) => `<details class="card" id="ft_${e(t.id)}"><summary><b>${i + 1}. ${e(art.kopf(t.d) || 'ohne Bezeichnung')}</b></summary>${Unt.herkunft(b, 't.' + t.id)}${art.felder.filter(q => zeigt(q, t.d)).map(q => feldHtml(b, t.d, q, k2 => `data-fat="${e(t.id)}.${e(k2)}"`)).join('')}
       <p><button type="button" class="btn" data-act="fachTeilKopie" data-id="${e(t.id)}">Kopieren</button> ${Vorgang.wegKnopf('fachTeilWeg', t.id)}</p></details>`;
-    return `<h2>${T.name}</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${b.kunde.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(b.kunde.nr || '')}</p>
+    return `<h2>${T.name}</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${e(kundeArt(b.kunde))} ${B().fuerBadge(b)}</p>
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${st.length ? `<span class="badge">Stand ${st[0].nr} vom ${api.datumDE(st[0].datum)}</span>` : '<span class="badge">noch kein Stand ausgegeben</span>'} ${geaendertSeit(b, f) ? '<span class="badge warn">seitdem geändert</span>' : ''}
         <p class="mut">${T.rolle}</p></div>
       ${T.oben ? T.oben(b, f) : ''}
@@ -179,7 +179,7 @@ const Fach = (() => {
     for (const { id: sid, fid } of da(b.fachstaende).filter(s => !s.docxId)) {
       const f = da(b.fach).find(x => x.id === fid); if (!f) continue;   // Unterlage inzwischen entfernt
       const T = TYPEN[f.typ], k = await B().kundeVon(b); if (!k) throw new Error('Kunde nicht im Gerät');
-      const kid = await kundenOrdner(k), k2 = await DB.get('kunden', k.id);
+      const kid = await kundenOrdner(k, B().istSvg(b)), k2 = await DB.get('kunden', k.id);
       // Nummer inzwischen auf einem anderen Gerät vergeben: neu vergeben
       b = await B().baustelle(b.id, q => { const s = q.fachstaende.find(y => y.id === sid); if (da(q.fachstaende).some(y => y.id !== sid && y.fid === fid && y.nr === s.nr)) s.nr = naechsterStand(q, fid, sid); });
       const s = b.fachstaende.find(y => y.id === sid), { ORDNER, san } = B();

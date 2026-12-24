@@ -205,7 +205,7 @@
               k.ansprechListe && k.ansprechListe[0] ? 'AP ' + e(k.ansprechListe[0].name) : '',
               k.kontingent && k.kontingent.stdAS != null ? `<span class="${+k.kontingent.stdAS < 0 ? 'neg' : ''}">Std. AS ${e(k.kontingent.stdAS)}</span>` : '',
               k.gfb ? (k.gfb.letzteBewertung ? 'GfB ' + datumDE(String(k.gfb.letzteBewertung).slice(0, 10)) : '<span class="neg">keine GfB</span>') : ''].filter(Boolean).join(' · ')}</span>` : ''}</span>${k.gesperrt ? '<span class="badge warn">gesperrt</span>' : ''}${k.nichtInListe ? '<span class="badge warn">nicht in myASI-Liste</span>' : ''}
-            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? (k.hauptId ? 'Standort' : n ? `${n} Standort${n > 1 ? 'e' : ''}` : 'Individual') : 'ASD'}</span>${n ? '</button>' : '</a>'}
+            <span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? (k.hauptId ? 'Standort' : n ? `${n} Standort${n > 1 ? 'e' : ''}` : k.svg ? 'SVG' : 'Individual') : 'ASD'}</span>${n ? '</button>' : '</a>'}
             ${n ? `<a class="btn" href="#kunde/${e(k.id)}" aria-label="${e(k.name)} öffnen">Öffnen</a>` : ''}${k.typ === 'ind' && navLink(k) ? `<a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener" aria-label="Navigation zu ${e(k.name)}">Route</a>` : ''}
             <button type="button" class="btn ${weg ? '' : 'del'}" data-act="kundeAus" data-id="${e(k.id)}" data-an="${weg ? '0' : '1'}">${weg ? 'Zurückholen' : 'Entfernen'}</button>${weg ? `<button type="button" class="btn del" data-act="kundeLoeschen" data-id="${e(k.id)}">Endgültig löschen</button>` : ''}</div>`; }).join('')}
         </div>
@@ -267,7 +267,7 @@
           <div class="list">${standorte.map(s => `<div style="display:flex;align-items:center;gap:8px"><a style="flex:1" href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e(navZiel(s))}</span></span></a>${navLink(s) ? `<a class="btn" href="${e(navLink(s))}" target="_blank" rel="noopener" style="flex:0 0 auto;width:auto" aria-label="Navigation zu ${e(s.name)}">Route</a>` : ''}</div>`).join('') || '<span class="mut">noch keine</span>'}</div>
           <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : ''}
         <div class="card">
-          <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
+          <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${e(kundeArt(k))}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
           ${k.nichtInListe ? '<p><span class="badge warn">nicht mehr in der myASI-Kundenliste</span></p>' : ''}
           ${k.bereiche ? `<p class="mut">Betreuungsbereiche: ${e(k.bereiche)}</p>` : ''}
           ${k.kontingent || k.gfb ? `<table class="kv"><tbody>
@@ -469,7 +469,7 @@
   Gef.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Sige.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Fach.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
-  Unt.init({ kSchl, e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  Unt.init({ sigekoOrdner: async k => k.typ === 'asd' ? sigekoOrdner(k, await kundenIds()) : k.driveFolderId, kSchl, e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Asa.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Bau.init({ e, toast, datumDE, kSchl, sauber, indNeu, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -792,7 +792,7 @@
       } else {
         const name = sauber(fd.name);
         if (!name) return;
-        k = indNeu(name, { ...stamm, ...(fd.hauptId ? { hauptId: fd.hauptId } : {}) });
+        k = indNeu(name, { ...stamm, ...(fd.hauptId ? { hauptId: fd.hauptId, ...((await DB.get('kunden', fd.hauptId) || {}).svg ? { svg: true } : {}) } : {}) });
       }
       await DB.put('kunden', k);
       if (fd.kid) toast('Gespeichert. Wird beim nächsten Abgleich nach Drive übertragen.');
@@ -958,7 +958,7 @@
   async function kundenIds() {
     const root = CONFIG.rootFolderId || await Drive.findFolder(CONFIG.rootFolder, 'root');
     if (!root) throw new Error(`Ordner „${CONFIG.rootFolder}“ nicht gefunden.`);
-    const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root) };
+    const ids = { root, asd: await Drive.findFolder(CONFIG.asdFolder, root), ind: await Drive.findFolder(CONFIG.indFolder, root), svg: await Drive.findFolder(CONFIG.svgFolder, root) };
     if (!ids.asd || !ids.ind) throw new Error('ASD_Kunden oder Individual_Kunden fehlt unter myASI. Es wird nichts angelegt.');
     return ids;
   }
@@ -968,7 +968,7 @@
     if (prueft) await Promise.race([prueft.catch(() => {}), new Promise(r => setTimeout(r, 20000))]);   // laufende Prüfung abwarten
     Drive.hintergrund(still); Drive.cacheLeeren();
     const ids = await kundenIds();
-    return { ids, appDir: await Drive.ensureFolder(CONFIG.appDataFolder, ids.root), ko: k => kundenOrdner(k, ids, true) };
+    return { ids, appDir: await Drive.ensureFolder(CONFIG.appDataFolder, ids.root), ko: (k, sigeko) => sigeko && k.typ === 'asd' ? sigekoOrdner(k, ids, true) : kundenOrdner(k, ids, true) };
   }
 
   // [Name, Modul (nur Schritte, die hochladen), Funktion]. Eine zurückgegebene Zahl sind übertragene Dateien/Vorgänge.
@@ -1085,6 +1085,13 @@
   }
   const geloeschtSet = (ans) => new Set(((ans && ans.ausgeblendet && ans.ausgeblendet.geloescht) || []).map(x => x.key));
 
+  const svgOrdner = async ids => ids.svg || (ids.svg = await Drive.ensureFolder(CONFIG.svgFolder, ids.root));
+  // Ordner eines ASD-Kunden für SiGeKo-Aufträge der SVG: eigener Ordner unter SVG_SiGeKo, nie unter ASD_Kunden
+  async function sigekoOrdner(k, ids, anlegen) {
+    const nr = sauber(k.nr), par = anlegen ? await svgOrdner(ids) : ids.svg; if (!par) return null;
+    const f = (await Drive.list(`name contains '${Drive.esc(nr)}' and '${par}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`)).find(x => x.name.startsWith(nr + '_'));
+    return f ? f.id : anlegen ? Drive.createFolder(`${nr}_${sauber(k.name)}`, par) : null;
+  }
   async function kundenOrdner(k, ids, pruefen) {
     if (k.driveFolderId && pruefen && !(await Drive.aktiv(k.driveFolderId))) {
       k.driveFolderId = null; k.stammDriveId = null; if (k.typ === 'ind') k.stammGeaendert = true;
@@ -1098,7 +1105,7 @@
       id = f ? f.id : null; k.driveFolderName = f ? f.name : `${nr}_${sauber(k.name)}`;
       if (!id) id = await Drive.createFolder(`${nr}_${sauber(k.name)}`, ids.asd);
     } else {
-      let par = ids.ind;
+      let par = k.svg && !k.hauptId ? await svgOrdner(ids) : ids.ind;
       if (k.hauptId) {   // Standort: Ordner unter <Hauptkunde>/Standorte
         const h = await DB.get('kunden', k.hauptId);
         if (!h || !h.driveFolderId) throw new Error(`Hauptkunde von „${k.name}“ hat noch keinen Drive-Ordner.`);
@@ -1239,13 +1246,17 @@
     // 1b. Individual-Kunden geräteübergreifend: Ordner unter Individual_Kunden, Stammdaten in 000_Stammdaten/kunde.json
     const indOrdner = await Drive.list(`'${ids.ind}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
     let lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind');
-    const aktiveIds = new Set(indOrdner.map(f => f.id));
-    async function indImport(f, hauptId) {
+    const svgAlle = ids.svg ? await Drive.list(`'${ids.svg}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`) : [], svgIds = new Set(svgAlle.map(f => f.id));
+    const aktiveIds = new Set([...indOrdner, ...svgAlle].map(f => f.id));
+    // Unter SVG_SiGeKo liegen auch Ordner für ASD-Kunden: nur Ordner mit eigener kunde.json sind SVG-Kunden
+    for (const f of svgAlle) { const st = !lokal.some(x => x.driveFolderId === f.id) && await Drive.findFolder('000_Stammdaten', f.id); if (lokal.some(x => x.driveFolderId === f.id) || (st && await Drive.findFile('kunde.json', st))) indOrdner.push(f); }
+    async function indImport(f, hauptId, svg = svgIds.has(f.id)) {
       if (gelSync.has('ind-ordner:' + f.id)) return null;
-      let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name && (x.hauptId || null) === (hauptId || null));
+      let k = lokal.find(x => x.driveFolderId === f.id) || lokal.find(x => !x.driveFolderId && sauber(x.name) === f.name && !!x.svg === svg && (x.hauptId || null) === (hauptId || null));
       if (!k) { k = { id: 'ind-' + f.id, typ: 'ind', name: f.name, anschrift: '', ort: '', ansprech: '', ausDrive: true }; lokal.push(k); }
       k.driveFolderId = f.id;
       if (hauptId) k.hauptId = hauptId;
+      if (svg) k.svg = true;
       if (!k.stammGeaendert) {   // lokale Änderungen haben Vorrang, sonst Stand aus Drive übernehmen
         const st = await Drive.findFolder('000_Stammdaten', f.id);
         const kj = st && await Drive.findFile('kunde.json', st);
@@ -1263,7 +1274,7 @@
       const so = await Drive.findFolder('Standorte', f.id);
       if (so) for (const sf of await Drive.list(`'${so}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`)) {
         aktiveIds.add(sf.id);
-        if (h) await indImport(sf, h.id);
+        if (h) await indImport(sf, h.id, !!h.svg);
       }
     }
     // Individual-Kunden, deren Drive-Ordner nicht mehr da ist (Papierkorb/gelöscht): sichtbare Kunden neu anlegen,
@@ -1281,7 +1292,7 @@
       const kid = await kundenOrdner(k, ids);
       const st = await Drive.ensureFolder('000_Stammdaten', kid);
       const hk = k.hauptId && await DB.get('kunden', k.hauptId);
-      const daten = { format: 'mg-asi-kunde/1', typ: 'ind', name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, k[f.k] || ''])), geaendert: new Date().toISOString() };
+      const daten = { format: 'mg-asi-kunde/1', typ: 'ind', ...(k.svg ? { svg: true } : {}), name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, k[f.k] || ''])), geaendert: new Date().toISOString() };
       const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
       k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
       k.stammGeaendert = false; k.driveFolderId = kid; delete k.wiederAnlegen;

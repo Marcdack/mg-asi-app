@@ -335,7 +335,7 @@ const Desktop = (() => {
       kunde: j.kunde, begehung: { fileId: begId, datum: j.datum },
       hinweis: hinweis.trim(),
       regeln: j.kunde.typ === 'ind'
-        ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.'
+        ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.'
         : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.',
       ergebnis: null,
       ...(await Fst.fuerAuftrag(typ, begId, j))

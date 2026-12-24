@@ -328,7 +328,7 @@ const Kd = (() => {
     for (const x of v ? v.felder : []) (spez(x.name).aus ? stamm : weitere).push(await feld(x));
     const ordner = ziel(n.gruppe);
     return `<h2>${e(n.name)}</h2>
-      <p class="mut">${e(k.name || '')} · ${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</p>
+      <p class="mut">${e(k.name || '')} · ${e(kundeArt(k))}</p>
       <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></div>
       ${!v ? '<div class="hint">Die Vorlage zu diesem Dokument ist nicht im Gerät oder wurde in Drive umbenannt oder entfernt.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>' : ''}
       ${warnung ? `<div class="hint" id="kdDoppelt"><span class="badge warn">Achtung</span> ${e(warnung)}</div>` : ''}

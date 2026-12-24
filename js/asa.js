@@ -354,7 +354,7 @@ const Asa = (() => {
     const feld = (f, t, w, typ = 'text', x = '') => `<label class="f grow"><span>${t}</span><input type="${typ}" data-asa="${f}" value="${e(w || '')}" ${x} ${dis}></label>`;
     const uhr = (f, t, w) => `<div class="asauhr">${feld(f, t, w, 'time')}${zu ? '' : `<button type="button" class="btn" data-act="asaJetzt" data-id="${e(id)}" data-f="${f}">Jetzt</button>`}</div>`;
     return `<h2>ASA-Sitzung: ${STUFE[n.stufe]}</h2>
-      <p class="mut">${e(k.name || 'Kunde nicht im Gerät')} · ${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</p>
+      <p class="mut">${e(k.name || 'Kunde nicht im Gerät')} · ${e(kundeArt(k))}</p>
       <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${statusText(n)}</span></div>
       ${n.konflikt ? `<div class="hint"><span class="badge warn">Zwei Stände</span> Diese Sitzung wurde auf einem anderen Gerät geändert. Welcher Stand gilt?<br>
         <button type="button" class="btn" data-act="asaKonflikt" data-wahl="drive" data-id="${e(id)}" style="margin-top:6px">Stand aus Drive holen</button> <button type="button" class="btn" data-act="asaKonflikt" data-wahl="hier" data-id="${e(id)}">Diesen Stand behalten</button></div>` : ''}
