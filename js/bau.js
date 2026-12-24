@@ -127,6 +127,21 @@ const Bau = (() => {
   }
   const baustelle = (id, fn) => aendern('baustellen', id, x => { fn(x); x.offen = true; });
   const begehung = (id, fn) => aendern('baubegehungen', id, fn);
+  // Neuer Individual-Kunde nur mit Firmennamen. Gibt es den Namen schon, wird der vorhandene Datensatz angeboten: gleicher Name hieße gleicher Ordner in Drive.
+  let neuName = '';
+  async function neuerKunde(name) {
+    const ans = ((await DB.setting('ansicht')) || {}).ausgeblendet || {}, gleich = x => api.sauber(x.name).replace(/\s+/g, ' ').toLowerCase() === name.toLowerCase();
+    const weg = new Set((ans.geloescht || []).map(x => x.key)), vor = (await DB.all('kunden')).find(k => k.typ === 'ind' && !k.hauptId && gleich(k) && !weg.has(api.kSchl(k)));
+    if (vor) {
+      const aus = (ans.kunden || []).includes(api.kSchl(vor));
+      if (!confirm(`Den Individual-Kunden „${vor.name}“ gibt es schon${aus ? ', er ist in der App entfernt' : ''}. Vorhandenen Kunden ${aus ? 'wieder anzeigen und ' : ''}verwenden?`)) return null;
+      if (aus && !navigator.onLine) { api.toast('Wieder anzeigen gilt für alle Geräte und braucht deshalb Netz.', 5000); return null; }
+      if (aus) await Desktop.ausblenden(api.kSchl(vor), false, 'kunden');
+      return vor.id;
+    }
+    if ((ans.geloescht || []).some(x => /^ind/.test(x.key) && gleich(x))) { api.toast('Ein Kunde mit diesem Namen wurde endgültig gelöscht. Bitte einen abweichenden Namen verwenden, z. B. mit Ort.', 7000); return null; }
+    const k = api.indNeu(name, {}); await DB.put('kunden', k); return k.id;
+  }
   async function neueBaustelle(kundeId) {
     const k = await DB.get('kunden', kundeId); if (!k) throw new Error('Kunde nicht gefunden.');
     if (k.typ !== 'ind') throw new Error('SiGeKo gibt es nur für Individual-Kunden.');   // Marco 23.12.2026
@@ -191,7 +206,8 @@ const Bau = (() => {
     const aus = await Desktop.entfernt('baustellen'), zeige = await Desktop.zeigeWeg('baustellen'), alle = sortiert(await DB.all('baustellen'));
     const entwuerfe = (await DB.all('baubegehungen')).filter(g => g.status !== 'synchronisiert'), nach = Object.fromEntries(alle.map(b => [b.id, b]));
     return `<h2>Baustellenbetreuung</h2>
-      <div class="card"><label class="f"><span>Neue Baustelle für Kunde</span><select id="bauKunde"><option value="">bitte wählen</option>${opt('ind')}</select></label><p class="mut">SiGeKo gibt es nur für Individual-Kunden, ohne Bezug zu myASI.</p>
+      <div class="card"><label class="f"><span>Neue Baustelle für Kunde</span><select id="bauKunde"><option value="">bitte wählen</option>${opt('ind')}</select></label>
+        <label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als Individual-Kunde angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p><p class="mut">SiGeKo gibt es nur für Individual-Kunden, ohne Bezug zu myASI.</p>
         <p><button type="button" class="btn ye" data-act="bauNeu">Baustelle anlegen</button></p></div>
       ${entwuerfe.length ? `<h3>Offene Begehungen in diesem Gerät</h3><div class="list card">${entwuerfe.map(g => `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${e(nach[g.baustelleId] ? nach[g.baustelleId].stamm.name : '?')}<br><span class="mut">${api.datumDE(g.datum)}</span></span><span class="badge">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>`).join('')}</div>` : ''}
       <h3>Baustellen</h3>
@@ -228,6 +244,7 @@ const Bau = (() => {
     const ziel = adresse(b);
     return `<h2>${e(s.name || 'Neue Baustelle')}</h2>${kopfZeile(b, k)}
       ${k ? '' : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
+      ${k && k.typ === 'ind' && !(k.anschrift && k.ort) ? `<div class="hint">Beim Kunden fehlt noch die Anschrift. <a href="#ind-bearbeiten/${e(k.id)}">Kundendaten nachtragen</a></div>` : ''}
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${b.status === 'beendet' ? '<span class="badge">beendet</span>' : ''}
         <p><a class="btn ye" href="#baub/neu~${e(b.id)}">Neue Begehung starten</a> ${ziel ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Navigation starten</a>` : ''} <a class="btn" href="#sige/${e(b.id)}">SiGe-Plan${Sige.staende(b).length ? ` (Stand ${Sige.staende(b)[0].nr})` : ''}</a></p></div>
       <details class="card" id="bauOffen" ${maengel.length ? 'open' : ''}><summary><b>Offene Mängel (${maengel.length})</b></summary><div class="list">${maengel.map(mangel).join('') || '<span class="mut">keine</span>'}</div></details>
@@ -361,7 +378,13 @@ const Bau = (() => {
   async function aktion(t) {
     const id = api.aktuell().arg, x = t.dataset.id;
     switch (t.dataset.act) {
-      case 'bauNeu': { const k = document.getElementById('bauKunde').value; if (!k) { api.toast('Bitte zuerst einen Kunden wählen.'); return true; } location.hash = 'bau/neu~' + k; return true; }
+      case 'bauNeu': {
+        const name = api.sauber(neuName).replace(/\s+/g, ' '); let k = document.getElementById('bauKunde').value;
+        if (k && name) { api.toast('Bitte entweder einen Kunden wählen oder einen neuen Firmennamen eintragen.', 5000); return true; }
+        if (!k && !name) { api.toast('Bitte einen Kunden wählen oder den Firmennamen eines neuen Kunden eintragen.', 5000); return true; }
+        if (name) { k = await neuerKunde(name); if (!k) return true; neuName = ''; }
+        location.hash = 'bau/neu~' + k; return true;
+      }
       case 'bauFirmaNeu': await baustelle(id, b => b.firmen.push({ id: DB.id('f'), name: '', gewerk: '', ansprech: '', telefon: '', g: jetzt() })); await api.render(); { const l = document.querySelectorAll('#bauFirmen input'); if (l.length) l[l.length - 4].focus(); } return true;
       case 'bauFirmaWeg':
         if (!confirm('Firma aus der Baustelle entfernen? Bereits erfasste Mängel behalten den Firmennamen.')) return true;
@@ -548,7 +571,12 @@ const Bau = (() => {
     const ziel = nur && (nur.art === 'baustelle' ? nur.id : ((await DB.get('baubegehungen', nur.id)) || {}).baustelleId);
     for (const b of await DB.all('baustellen')) {
       if (!b.offen || !(b.stamm.name || '').trim() || (nur && b.id !== ziel)) continue;
-      try { n += await Sige.hochladen(b, kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++; } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
+      try {
+        // Kunde erst nach der Baustelle angelegt: Ordner anlegen und Schlüssel nachziehen, sonst findet ihn kein anderes Gerät
+        const k = await kundeVon(b); if (k && !k.driveFolderId) await kundenOrdner(k);
+        const key = k && api.kSchl(await DB.get('kunden', k.id)); if (key && key !== b.kunde.key) await baustelle(b.id, x => { x.kunde = { ...x.kunde, key }; x.stammG = jetzt(); });
+        n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
+      } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
     if (!nur && (await DB.all('baustellen')).length) try { await Mpl.laden(); } catch (err) { console.error('Mutterplan', err); fehler.push(err.message || String(err)); }
     if (fehler.length) throw new Error('Baustellen: ' + fehler.join('; '));
@@ -610,6 +638,7 @@ const Bau = (() => {
       if (el.matches(FELDER)) { clearTimeout(warte.get(el)); eingabe(el).catch(fehler); }
     });
     // Texte schon während der Eingabe sichern, damit nichts verloren geht
+    document.addEventListener('input', ev => { if (ev.target.id === 'bauKundeNeu') neuName = ev.target.value; });
     document.addEventListener('input', ev => {
       const el = ev.target; if (!el.matches || !el.matches(FELDER) || !el.matches('input:not([type=checkbox]):not([type=date]):not([type=time]),textarea')) return;
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
