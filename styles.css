@@ -235,7 +235,8 @@ html:not(.desk) .plate img{height:24px}
 /* Infocenter (v0.6.39) */
 .info h3{margin:0 0 6px}.info h3 a{color:inherit;text-decoration:none}
 .info .kpis,.desk .info .kpis{margin:0 0 8px;grid-template-columns:repeat(3,1fr)}
-.desk .info .kpis{grid-template-columns:repeat(6,1fr)}
+.desk .info .kpis{grid-template-columns:repeat(7,1fr)}
+html:not(.desk) .info .frkpi{grid-column:1/-1}
 .info{margin:18px 0 16px}   /* unter den Modulkacheln (Marco 22.12.) */
 html:not(.desk) .info .kpi{padding:8px 10px}html:not(.desk) .info .kpi b{font-size:24px;line-height:1.2}
 .kpi span{display:block;overflow-wrap:break-word}
@@ -297,3 +298,16 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 .bfotos .prfotoliste{margin-top:8px}
 .bfotos .prfz label.f{margin:0;min-width:0}
 @media(max-width:480px){.bfotos .prfz{flex-wrap:wrap}.bfotos .prfz label.f{flex:1 1 55%}}
+
+/* Fristen und offene Mängel (js/fri.js) */
+.badge.fr-d{background:#b3261e;color:#fff}.badge.fr-b{background:#ffd40033;color:var(--amb)}.badge.fr-f{background:transparent;border:1px dashed var(--mut);color:var(--mut)}
+.badge.fr-o{color:var(--grn)}.badge.fr-n{background:transparent;color:var(--mut)}
+.frsum{margin:12px 0}
+.frfilter label.f{min-width:140px}
+.list a.frk{align-items:flex-start}
+.frp{display:flex;gap:4px 8px;align-items:baseline;margin-top:5px;font-size:14px}
+.frp .badge{flex:0 0 auto}.frt{flex:0 0 118px;color:var(--mut)}
+.frm{flex-wrap:wrap;gap:8px}.frm>.grow{flex:1 1 280px;overflow-wrap:anywhere}
+.frkn{display:flex;gap:8px;flex:0 0 auto}.frkn a.btn{flex:0 0 auto;width:auto;padding:0 14px}
+.frf{display:flex;gap:10px;flex:1 1 100%;flex-wrap:wrap}.frf label.f{margin:0 0 4px;flex:0 1 170px}.frf label.f.grow{flex:1 1 200px}
+@media(max-width:700px){.frp{flex-wrap:wrap}.frp .grow{flex:1 1 100%}.frt{flex:0 0 auto}}

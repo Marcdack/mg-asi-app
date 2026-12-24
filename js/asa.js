@@ -52,6 +52,16 @@ const Asa = (() => {
   const gemeldet = async () => ({ ...((await liste()).erledigt || {}), ...((await DB.setting('asaErl')) || {}) });
   async function offene(k) { const p = (await protokolle(k))[0], erl = await gemeldet(); return p ? p.offen.filter(m => !(erl[m.id] && erl[m.id].ja)) : []; }
 
+  // Für die Fristenübersicht (js/fri.js): alles einmal laden, dann je Kunde Protokolle, offene Maßnahmen und die späteste Einladung
+  async function stand() {
+    const lokal = await DB.all('sitzungen'), fern = await eintraege(), erl = await gemeldet(), ids = new Set(lokal.map(n => n.id));
+    return k => {
+      const key = api.kSchl(k), alle = [...lokal.filter(n => n.kundeId === k.id).map(n => ({ ...eintragVon(n, k), status: n.status })), ...fern.filter(x => x.kunde === key && !ids.has(x.id))].filter(x => x.datum);
+      const neueste = (a, b) => (b.datum + b.beginn).localeCompare(a.datum + a.beginn), protokolle = alle.filter(x => x.stufe === 'protokoll' && x.status !== 'entwurf').sort(neueste);
+      return { protokolle, einladung: alle.filter(x => x.stufe === 'einladung' && x.status !== 'entwurf').sort(neueste)[0] || null, offen: protokolle[0] ? protokolle[0].offen.filter(m => !(erl[m.id] && erl[m.id].ja)) : [] };
+    };
+  }
+
   // ---------- Vorgang ----------
   const person = (rolle, x = {}) => ({ id: DB.id('tn'), rolle, funktion: '', name: '', firma: '', email: '', anwesend: '', sig: null, ...x });
   async function sifa(k) {
@@ -553,5 +563,5 @@ const Asa = (() => {
       }
     });
   }
-  return { views, aktion, init, kundenBlock, abgleich, uebersicht, vorlagenLaden };
+  return { views, aktion, init, kundenBlock, abgleich, uebersicht, vorlagenLaden, stand };
 })();

@@ -19,7 +19,8 @@ const Desktop = (() => {
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', href: '#asa' },
     { id: 'gef', name: 'Gefahrstoffe', kurz: 'Gefahrstoffverzeichnis aus Sicherheitsdatenblättern, lang oder kurz.', c: '#a8480f', href: '#gef' },
     { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },
-    { id: 'lei', name: 'Leistung', kurz: 'Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben.', c: '#1d7f45', href: '#lei' }
+    { id: 'lei', name: 'Leistung', kurz: 'Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben.', c: '#1d7f45', href: '#lei' },
+    { id: 'fri', name: 'Fristen und Mängel', kurz: 'Je Kunde: was fällig ist und welche Mängel offen sind.', c: '#b3261e', href: '#fri' }
   ];
   const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' }, 'unterlagen-auswertung': { name: 'Kundenunterlagen auswerten' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig', zurueckgezogen: 'zurückgezogen' };
@@ -44,12 +45,13 @@ const Desktop = (() => {
     const vorher = new Map(((c && c.liste) || []).map(x => [x.id, x]));
     for (const f of files) {
       const v = vorher.get(f.id);
-      if (v && v.geaendert === f.modifiedTime) { liste.push(v); continue; }   // unverändert, nicht neu lesen
+      if (v && v.geaendert === f.modifiedTime && v.maengel) { liste.push(v); continue; }   // unverändert, nicht neu lesen
       try {
         const j = await Drive.readJson(f.id);
         if (j.format !== 'mg-asi-begehung/1') continue;
         liste.push({ id: f.id, name: f.name, geaendert: f.modifiedTime, kunde: j.kunde, datum: j.datum, beginn: j.beginn, ende: j.ende,
-          anlass: j.anlass, fotos: (j.fotos || []).length, sdb: (j.sdb || []).length });
+          anlass: j.anlass, fotos: (j.fotos || []).length, sdb: (j.sdb || []).length,
+          maengel: Fst.mangelListe(j), ordner: (j.ablage && j.ablage.kundenordnerId) || null });   // für Fristen und offene Mängel (js/fri.js)
       } catch (err) { console.warn('Begehung nicht lesbar', f.name, err); if (v) liste.push(v); }   // letzter bekannter Stand
     }
     liste.sort((a, b) => (b.datum + b.beginn).localeCompare(a.datum + a.beginn));
@@ -124,7 +126,7 @@ const Desktop = (() => {
     j.ausgeblendet[art] = [...set];
   }
   // Einträge aus einer Liste entfernen oder zurückholen, auch offline: sofort im Gerät, in Drive gleich oder beim nächsten Abgleich.
-  // Arten: begehungen (Datei-ID), ba (BA-ID), auftraege (Auftrags-ID), nachweise (Nachweis-ID), leistungen (Leistungs-ID), baustellen (Baustellen-ID), leistungszeiten (Schlüssel aus Lei.quellen)
+  // Arten: begehungen (Datei-ID), ba (BA-ID), auftraege (Auftrags-ID), nachweise (Nachweis-ID), leistungen (Leistungs-ID), baustellen (Baustellen-ID), pruefungen (Datei-ID, nur Fristenübersicht), leistungszeiten (Schlüssel aus Lei.quellen)
   async function entfernen(art, id, an = true) {
     const x = { nr: DB.id('x'), art, id, an };
     const j = (await DB.setting('ansicht')) || { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } };

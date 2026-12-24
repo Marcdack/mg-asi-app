@@ -32,6 +32,9 @@ const GfBM = (() => {
     return false;
   }
 
+  // Nur der Stand im Gerät, ohne Netz
+  async function gespeichert() { if (!stand) stand = (await DB.setting('gfbMyasi')) || null; return stand && stand.daten; }
+
   function kundeVon(d, k) {
     if (!d || !k) return null;
     return d.kunden.find(x => (k.myasiId && x.myasiId === k.myasiId) || (k.nr && x.nr === k.nr)) || null;
@@ -193,5 +196,5 @@ const GfBM = (() => {
     api = a;
     document.addEventListener('change', ev => { if (ev.target.dataset.act === 'gfbmDatei' && ev.target.files[0]) Busy.lauf('Datei wird eingelesen und in Drive gespeichert …', () => datei(ev.target.files[0])).catch(err => api.toast(err.message, 7000)); });
   }
-  return { views, aktion, init, laden, anzahl, kundenBlock, _test: { setStand: s => { stand = s; }, zusammenfuehren } };
+  return { views, aktion, init, laden, stand: gespeichert, kundeVon, anzahl, kundenBlock, _test: { setStand: s => { stand = s; }, zusammenfuehren } };
 })();

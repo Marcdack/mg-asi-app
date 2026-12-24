@@ -111,8 +111,8 @@ const Fst = (() => {
 
   // Gespeicherte bzw. bearbeitete Liste mit den aktuellen Mängeln zusammenführen:
   // neue Mängel kommen dazu, nicht mehr markierte fallen weg (außer selbst angelegte Feststellungen).
-  function zusammen(gesp, j) {
-    const neu = mangelListe(j), alt = new Map((gesp || []).map(x => [x.key, x]));
+  function zusammen(gesp, j) {   // j: Begehungsdatei oder fertige Mängelliste (js/fri.js)
+    const neu = Array.isArray(j) ? j : mangelListe(j), alt = new Map((gesp || []).map(x => [x.key, x]));
     const liste = neu.map(n => {
       const a = alt.get(n.key);
       return a ? { ...a, frage: n.frage, antwort: n.antwort, bemerkung: n.bemerkung, fotos: n.fotos, massnahmeVorlage: n.massnahmeVorlage, liste: n.liste } : n;
@@ -315,5 +315,5 @@ const Fst = (() => {
   // Beim Öffnen einer anderen Begehung neu laden
   const zuruecksetzen = begId => { if (cur && cur.begId !== begId) { cur = null; offen.clear(); } };
 
-  return { init, block, aktion, fuerAuftrag, anzahl, zuruecksetzen, faktorVorschlag, mangelListe, bericht, gfb, FAKTOREN };
+  return { init, block, aktion, fuerAuftrag, anzahl, zuruecksetzen, faktorVorschlag, mangelListe, zusammen, bericht, gfb, FAKTOREN };
 })();

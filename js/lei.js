@@ -57,6 +57,13 @@ const Lei = (() => {
       : s === 'in-arbeit' ? { k: s, t: 'Claude arbeitet daran', c: '', a } : { k: 'offen', t: 'freigegeben, noch nicht in myASI', c: '', a };
   }
 
+  // Freigegebene Stunden, die im Stundenkonto aus myASI (Datenstand der Kundenliste) noch nicht abgezogen sind
+  async function vorgemerkt(liste) {
+    const l = [];
+    for (const y of (liste || await alle()).filter(y => y.status !== 'entwurf')) l.push({ y, s: await stand(y) });
+    return k => l.filter(({ y, s }) => y.kundeId === k.id && (s.k !== 'erledigt' || String(s.a.bearbeitet || '').slice(0, 10) > String(k.stand || '').slice(0, 10))).reduce((n, { y }) => n + stunden(y), 0);
+  }
+
   // ---------- Zeiten aus anderen Modulen ----------
   // Schlüssel aus Kundennummer und Beginn, damit dieselbe Begehung im Gerät und aus Drive nur einmal zählt
   async function quellen() {
@@ -164,8 +171,7 @@ const Lei = (() => {
       if (k.nichtInListe) a('Der Kunde steht nicht mehr in der myASI-Kundenliste.');
       if (k.kontingent && k.kontingent.stdAS != null && std) {
         // Offene Freigaben und alles, was nach dem Datenstand eingetragen wurde, sind im Saldo noch nicht enthalten
-        let offen = 0;
-        for (const y of andere.filter(y => y.kundeId === L.kundeId && y.status !== 'entwurf')) { const s = await stand(y); if (s.k !== 'erledigt' || String(s.a.bearbeitet || '').slice(0, 10) > String(k.stand || '').slice(0, 10)) offen += stunden(y); }
+        const offen = (await vorgemerkt(andere))(k);
         const rest = Math.round((+k.kontingent.stdAS - offen - std) * 100) / 100;
         if (rest < 0) a(`Stundenkonto danach ${zahl(rest)} Std. (Datenstand ${k.stand ? api.datumDE(String(k.stand).slice(0, 10)) : 'unbekannt'}). ${k.kontingent.ueberziehungsantrag ? 'Ein Überziehungsantrag ist in myASI vermerkt, Umfang prüfen.' : 'Überziehungsantrag 9200 prüfen.'}`);
       }
@@ -504,5 +510,5 @@ const Lei = (() => {
       katalog().then(kat => { const v = document.getElementById('leiVor'); if (v) v.innerHTML = vorschlagHtml(kat, { bem: text, nr }); });
     });
   }
-  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, stammLaden, _test: { pruefen, vorschlaege, stunden } };
+  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, stammLaden, vorgemerkt, _test: { pruefen, vorschlaege, stunden } };
 })();

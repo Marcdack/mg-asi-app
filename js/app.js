@@ -157,6 +157,7 @@
           <a class="btn tile" href="#asa">ASA-Sitzung<small>Einladung, Protokoll</small></a>
           <a class="btn tile" href="#sig">SiGeKo<small>Baustellen</small></a>
           <a class="btn tile" href="#lei">Leistung<small>Zeiten prüfen und freigeben</small></a>
+          <a class="btn tile" href="#fri">Fristen und Mängel<small>was ist wo fällig</small></a>
           ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
           <a class="btn tile" href="#info/wartet">Wartet: ${warten.length}<small>Begehungen noch nicht in Drive</small></a>` : ''}
         </div>
@@ -293,6 +294,7 @@
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
         </div>
         ${await Logo.kundenBlock(k)}
+        ${await Fri.kundenBlock(k)}
         ${await gfbAbschnitt(k)}
         ${await Bn.kundenBlock(k)}
         ${await Pr.kundenBlock(k)}
@@ -451,7 +453,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Asa.views, Lei.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -475,6 +477,7 @@
   Asa.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Bau.init({ e, toast, datumDE, kSchl, sauber, indNeu, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
+  Fri.init({ e, toast, datumDE, kSchl, render: () => render() });
   Info.init({ e, toast, datumDE, render: () => render() });
 
   // ---------- Router ----------
@@ -515,7 +518,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -707,6 +710,7 @@
           if (await Gef.aktion(t)) return;
           if (await Asa.aktion(t)) return;
           if (await Lei.aktion(t)) return;
+          if (await Fri.aktion(t)) return;
           if (await Info.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
             if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
@@ -901,6 +905,7 @@
     { name: 'Leistungen', re: /^leistungen\.json$/, laden: () => inApp(d => Lei.uebersicht(d)) },
     { name: 'Leistungskatalog', re: /^(leistungskatalog|leistungen_myasi)\.json$/, laden: () => inApp(Lei.stammLaden) },
     { name: 'GfB aus myASI', re: /^gfb_myasi\.json$/, laden: () => GfBM.laden(true), nurGeaendert: true },
+    { name: 'Fristen und Mängel', re: /^(fristen|Feststellungen_.*|(Regal|Leiter)pruefung_.*)\.json$/, eigene: true, laden: () => inApp(Fri.laden), fehlt: () => Fri.fehlt() },
     { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
   ];
   // Aufträge und Ergebnisse von Claude: Auftrag_*.json bzw. <auftrag-id>.json, also jede JSON-Datei ohne bekannten anderen Namen
@@ -945,6 +950,7 @@
       const alt = await DB.setting('drivePunkt'), g = alt ? await Drive.aenderungen(alt) : null;
       const punkt = g ? g.punkt : await Drive.aenderungsPunkt();
       const teile = g ? TEILE.filter(t => g.dateien.some(f => trifft(t, f))) : TEILE.filter(t => !t.nurGeaendert);   // ohne gültigen Punkt einmal alle Listen
+      for (const t of TEILE) if (t.fehlt && !teile.includes(t) && await t.fehlt()) teile.push(t);   // nach einem Update noch nie geladen
       for (const t of teile) {
         try { await t.laden(); geladen++; } catch (err) { console.warn(t.name, err); fehler.push(`${t.name}: ${err.message || err}`); }
       }
@@ -997,6 +1003,7 @@
     ['GfB aus myASI', null, () => GfBM.laden(true)],
     ['Betriebsanweisungen', null, () => BA.listeLaden(true)],
     ['Begehungen aus Drive', null, () => Desktop.begehungenLaden(true)],
+    ['Fristen und Mängel', 'fristen', () => Fri.laden(c.appDir)],
     ['Aufträge', null, () => Desktop.auftraegeLaden(true)],
     ['Entfernte Einträge', null, () => Desktop.ansichtLaden()]
   ];
