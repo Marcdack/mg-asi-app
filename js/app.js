@@ -92,6 +92,8 @@
   function urlsFreigeben() { while (urls.length) URL.revokeObjectURL(urls.pop()); }
 
   // Schlüssel eines Kunden, der auf allen Geräten gleich ist (Individual-Kunden über ihren Drive-Ordner)
+  // Neuer Individual-Kunde (Formular und Baustellenbetreuung). Pflicht ist nur der Firmenname, der Rest lässt sich nachtragen.
+  const indNeu = (name, stamm) => ({ id: DB.id('ind'), typ: 'ind', name, ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, ''])), ...stamm, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true });
   const kSchl = k => k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id;
 
   // Kundenliste: Standorte unter dem Hauptstandort ein- und ausklappen (Marco 22.12.2026). Grundstellung zu,
@@ -468,7 +470,7 @@
   Sige.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Fach.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Asa.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
-  Bau.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
+  Bau.init({ e, toast, datumDE, kSchl, sauber, indNeu, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Info.init({ e, toast, datumDE, render: () => render() });
 
@@ -639,6 +641,7 @@
           const bs = await DB.byIndex('besuche', 'kunde', k.id);
           if (k.typ === 'ind' && !k.driveFolderId) {   // nur in diesem Gerät angelegt, noch nicht in Drive
             if (bs.length) { toast('Zu diesem Kunden gibt es noch Besuche im Gerät. Erst diese löschen.', 5000); return; }
+            if ((await DB.all('baustellen')).some(b => b.kundeId === k.id)) { toast('Zu diesem Kunden gibt es noch Baustellen im Gerät. Erst diese entfernen oder abgleichen.', 5000); return; }
             if (!confirm(`Individual-Kunde „${k.name}“ entfernen?\n\nEr ist noch nicht in Drive angelegt und nur in diesem Gerät vorhanden.`)) return;
             await Logo.lokalWeg(k.id); await DB.del('kunden', k.id); toast('Kunde entfernt.');
           } else {
@@ -787,7 +790,7 @@
       } else {
         const name = sauber(fd.name);
         if (!name) return;
-        k = { id: DB.id('ind'), typ: 'ind', name, ...stamm, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true, ...(fd.hauptId ? { hauptId: fd.hauptId } : {}) };
+        k = indNeu(name, { ...stamm, ...(fd.hauptId ? { hauptId: fd.hauptId } : {}) });
       }
       await DB.put('kunden', k);
       if (fd.kid) toast('Gespeichert. Wird beim nächsten Abgleich nach Drive übertragen.');
