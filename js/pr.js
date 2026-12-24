@@ -358,7 +358,7 @@ const Pr = (() => {
           ${!zu ? '<p><button type="button" class="btn" data-act="prLeiterNeu">+ Weitere Leiter</button></p>' : ''}`;
       }
       return `<h2>${TEIL[p.teil]}</h2>
-        <p class="mut">${e(k.name || '')} · ${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</p>
+        <p class="mut">${e(k.name || '')} · ${e(kundeArt(k))}</p>
         <div class="card">
           <div class="row"><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></div>
           <div class="row" style="margin-top:8px">
@@ -858,7 +858,7 @@ const Pr = (() => {
         const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
           pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId },
           hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.${p.logo ? ' Mit Kundenlogo oben rechts (Datei „Logo“ im Kundenordner, bei Standorten ohne eigenes Logo das des Hauptstandorts).' : ''}`,
-          regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
+          regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };
         const auf = await Drive.ensureFolder('auftraege', appDir);
         await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_pruefbericht_${san(k.nr || k.name)}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);

@@ -2,7 +2,7 @@
 // Die OAuth-Client-ID ist kein Geheimnis (sie steht in jeder Web-App öffentlich). Ein Client-Secret wird nicht verwendet.
 // Eine abweichende ID kann in der App unter „Einstellungen“ eingetragen werden.
 const CONFIG = {
-  appVersion: '0.6.65',
+  appVersion: '0.6.66',
   lesezeichenStand: '0.6.11',
   gfbLesezeichenStand: '0.6.11',
   clientId: '120776164540-l46im83416396sk99e5bo814livlcokt.apps.googleusercontent.com',
@@ -12,6 +12,7 @@ const CONFIG = {
   rootFolder: 'myASI',
   asdFolder: 'ASD_Kunden',
   indFolder: 'Individual_Kunden',
+  svgFolder: 'SVG_SiGeKo',           // SiGeKo-Aufträge der SVG, getrennt von ASD_Kunden und Individual_Kunden (Marco 24.12.2026)
   appDataFolder: '_app',            // myASI/_app: Kundenliste aus myASI (von Claude bereitgestellt)
   asdKundenDatei: 'kunden_asd.json',
   // Unterordner je Kunde (festgelegtes Schema)
@@ -24,3 +25,5 @@ const CONFIG = {
   ],
   foto: { maxKante: 2000, qualitaet: 0.85 }
 };
+// SVG-Kunden ohne ASD-Vertrag sind wie Individual-Kunden angelegt (typ 'ind'), aber mit svg: true und eigenem Ordner
+const kundeArt = k => k.typ !== 'ind' ? `ASD-Kunde ${k.nr || ''}`.trim() : k.svg ? 'SVG-Kunde' : 'Individual-Kunde';

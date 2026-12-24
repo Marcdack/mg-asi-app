@@ -93,11 +93,12 @@ const Dateien = (() => {
     return false;
   }
   // Kundenordner als lesbarer Pfad; Standorte liegen unter <Hauptkunde>/Standorte
-  async function kundenPfad(k) {
+  async function kundenPfad(k, sigeko) {
     const san = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
+    if (k.typ !== 'ind' && sigeko) return `myASI/${CONFIG.svgFolder}/${san(k.nr)}_${san(k.name)}`;
     if (k.typ !== 'ind') return `myASI/${CONFIG.asdFolder}/${k.driveFolderName || `${k.nr}_${san(k.name)}`}`;
     const h = k.hauptId && await DB.get('kunden', k.hauptId);
-    return `myASI/${CONFIG.indFolder}/${h ? `${h.driveFolderName || san(h.name)}/Standorte/` : ''}${k.driveFolderName || san(k.name)}`;
+    return `myASI/${k.svg ? CONFIG.svgFolder : CONFIG.indFolder}/${h ? `${h.driveFolderName || san(h.name)}/Standorte/` : ''}${k.driveFolderName || san(k.name)}`;
   }
 
   return { views, aktion, bereitHtml, kundenPfad, init: a => { api = a; } };

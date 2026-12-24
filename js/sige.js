@@ -120,8 +120,8 @@ const Sige = (() => {
   async function liste() {
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
     return `<h2>SiGe-Plan</h2><p class="mut">Der SiGe-Plan gehört zu einer Baustelle. Baustelle wählen oder unter „Baustellenbetreuung“ neu anlegen.</p>
-      <div class="list card">${l.map(b => { const s = staende(b)[0], n = da(b.vorgaenge).length, p = B().pflichten(b.stamm).sigeplan;
-        return `<div class="lrow"><a href="#sige/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${e(b.kunde.name)} · ${n} Arbeitsabläufe${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>
+      ${B().filterHtml()}<div class="list card">${B().gefiltert(l).map(b => { const s = staende(b)[0], n = da(b.vorgaenge).length, p = B().pflichten(b.stamm).sigeplan;
+        return `<div class="lrow"><a href="#sige/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${B().fuerBadge(b)} ${e(b.kunde.name)} · ${n} Arbeitsabläufe${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>
           <span class="badge ${p === true && !s ? 'warn' : ''}">${p === true ? 'erforderlich' : p === false ? 'nicht erforderlich' : 'Pflicht offen'}</span></a></div>`; }).join('') || '<span class="mut">keine Baustelle angelegt</span>'}</div>
       <p><a class="btn ye" href="#bau">Baustelle anlegen</a></p>`;
   }
@@ -142,7 +142,7 @@ const Sige = (() => {
   function vorgangHtml(b, v) {
     const { wahlHtml, ANHANG2 } = B(), fi = da(b.firmen);
     return `<details class="card" id="sv_${e(v.id)}"><summary><b>${e(v.titel || 'ohne Bezeichnung')}</b> <span class="mut">${e([B().firmaName(b, v.firmaId) || 'ohne Firma', v.bereich, zeitraum(v)].filter(Boolean).join(' · '))}</span></summary>
-      <label class="f"><span>Arbeitsablauf</span><input type="text" data-plv="${e(v.id)}.titel" value="${e(v.titel)}"></label>
+      <label class="f"><span>Arbeitsablauf</span><input type="text" data-plv="${e(v.id)}.titel" value="${e(v.titel)}"></label>${Unt.herkunft(b, 'v.' + v.id, v.titel)}
       <div class="row"><label class="f grow"><span>Firma</span>${wahlHtml(fi.map(f => [f.id, [f.name || 'Firma ohne Name', f.gewerk].filter(Boolean).join(', ')]), v.firmaId, `data-plv="${e(v.id)}.firmaId"`, '', fi.length ? 'bitte wählen' : 'noch keine Firma angelegt')}</label>
         <label class="f grow"><span>Bereich (leer = ganze Baustelle)</span><input type="text" list="plBereiche" data-plv="${e(v.id)}.bereich" value="${e(v.bereich)}"></label></div>
       <div class="row"><label class="f grow"><span>Beginn</span><input type="date" data-plv="${e(v.id)}.von" value="${e(v.von)}"></label><label class="f grow"><span>Ende</span><input type="date" data-plv="${e(v.id)}.bis" value="${e(v.bis)}"></label></div>
@@ -163,7 +163,7 @@ const Sige = (() => {
   async function planHtml(b) {
     const { wahlHtml, kundeVon, pflichtHtml } = B(), p = b.plan || {}, vs = vorgaenge(b), ein = da(b.einrichtungen), ueb = ueberschneidungen(b), offenU = ueb.filter(u => !u.ohne && !u.text.trim()).length, st = staende(b), fi = da(b.firmen), k = await kundeVon(b);
     const hin = pruefen(b), bereiche = [...new Set(vs.map(v => v.bereich).filter(Boolean))];
-    return `<h2>SiGe-Plan</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${b.kunde.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(b.kunde.nr || '')}</p>
+    return `<h2>SiGe-Plan</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${e(kundeArt(b.kunde))} ${B().fuerBadge(b)}</p>
       <datalist id="plBereiche">${bereiche.map(x => `<option value="${e(x)}">`).join('')}</datalist>
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${st.length ? `<span class="badge">Stand ${st[0].nr} vom ${api.datumDE(st[0].datum)}</span>` : '<span class="badge">noch kein Stand ausgegeben</span>'} ${geaendertSeit(b) ? '<span class="badge warn">seitdem geändert</span>' : ''}
         <details id="plPflicht"><summary>Pflicht zum SiGe-Plan prüfen</summary>${pflichtHtml(b.stamm)}<p><a class="btn" href="#bau/${e(b.id)}">Angaben auf der Baustelle ändern</a></p></details></div>
@@ -179,12 +179,12 @@ const Sige = (() => {
           <label class="f"><span>Abstimmung und Maßnahme</span>${txt(`data-plu="${e(u.id)}.text"`, u.text, 'z. B. zeitlich trennen, Bereich sperren, Schutzdach')}</label>
           <label class="chk"><input type="checkbox" data-plu="${e(u.id)}.ohne" ${u.ohne ? 'checked' : ''}> <span>geprüft, keine gegenseitige Gefährdung</span></label></div>`).join('') || '<p class="mut">keine</p>'}</details>
       <details class="card" id="plEin"><summary><b>Gemeinsam genutzte Einrichtungen (${ein.length})</b></summary>
-        ${ein.map(x => `<div class="ck"><label class="f"><span>Einrichtung</span><input type="text" data-ple="${e(x.id)}.t" value="${e(x.t)}"></label>
+        ${ein.map(x => `<div class="ck"><label class="f"><span>Einrichtung</span><input type="text" data-ple="${e(x.id)}.t" value="${e(x.t)}"></label>${Unt.herkunft(b, 'e.' + x.id, x.t)}
           <div class="row"><label class="f grow"><span>Verantwortlich (stellt, prüft, hält instand)</span>${wahlHtml(fi.map(f => [f.id, f.name || 'Firma ohne Name']), x.firmaId, `data-ple="${e(x.id)}.firmaId"`, '', 'bitte wählen')}</label>
           <label class="f grow"><span>Nutzer</span><input type="text" data-ple="${e(x.id)}.nutzer" value="${e(x.nutzer)}" placeholder="alle Firmen"></label></div>
           <label class="f"><span>Dauer, Anforderungen, Hinweise</span>${txt(`data-ple="${e(x.id)}.hinweis"`, x.hinweis)}</label><p><button type="button" class="btn del" data-act="plEinWeg" data-id="${e(x.id)}">Einrichtung entfernen</button></p></div>`).join('')}
         <label class="f"><span>Einrichtung hinzufügen</span>${wahlHtml([...EINRICHTUNGEN.filter(t => !ein.some(x => x.t === t)), 'eigene Einrichtung'].map(t => [t, t]), '', 'id="plEinrichtung"', '', 'bitte wählen')}</label><p><button type="button" class="btn" data-act="plEinNeu">+ Einrichtung</button></p></details>
-      <details class="card" id="plAngaben"><summary><b>Allgemeine Angaben zum Plan</b></summary><label class="f"><span>Plan-Nr. oder Projekt-Nr.</span><input type="text" data-plk="nummer" value="${e(p.nummer || '')}"></label>${ANGABEN.map(([kk, t, ph]) => `<label class="f"><span>${t}</span>${txt(`data-plk="${kk}"`, p[kk], ph, 3)}</label>`).join('')}</details>
+      <details class="card" id="plAngaben"><summary><b>Allgemeine Angaben zum Plan</b></summary><label class="f"><span>Plan-Nr. oder Projekt-Nr.</span><input type="text" data-plk="nummer" value="${e(p.nummer || '')}"></label>${ANGABEN.map(([kk, t, ph]) => `<label class="f"><span>${t}</span>${txt(`data-plk="${kk}"`, p[kk], ph, 3)}</label>${Unt.herkunft(b, 'p.' + kk, p[kk])}`).join('')}</details>
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, p.logo, 'data-plk="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="plHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-plk="anlass" value="${e(p.anlass || '')}" placeholder="${st.length ? 'z. B. geänderter Bauablauf' : 'Erstfassung'}"></label>
@@ -204,6 +204,7 @@ const Sige = (() => {
     if (d.ple !== undefined) { const [eid, f] = d.ple.split('.'); return B().baustelle(id, b => { const x = b.einrichtungen.find(q => q.id === eid); if (x) { x[f] = w; x.g = g; } }); }
     if (d.plu !== undefined) { const [uid, f] = d.plu.split('.'); await B().baustelle(id, b => { b.ueber = b.ueber || []; let x = b.ueber.find(q => q.id === uid); if (!x) b.ueber.push(x = { id: uid, text: '', ohne: false }); x[f] = w; x.g = g; }); }
   }
+  const vorgangNeu = (gw, d = {}) => { const [key, name, gef] = GEWERKE.find(q => q[0] === gw); return { id: DB.id('v'), gewerk: key, titel: key ? name : '', firmaId: '', bereich: '', von: '', bis: '', anhang2: '', gef: gef.map(neueGef), ...d, erstellt: jetzt(), g: jetzt() }; };
   const neueGef = ([t, m, gr, ueber] = ['', '', '', 0]) => ({ id: DB.id('g'), t, m, gr, ueber: !!ueber });
   const oeffnen = async (dom, feld) => { await api.render(); const el = document.getElementById(dom); if (!el) return; el.open = true; const f = feld && [...el.querySelectorAll(feld)].pop(); if (f) f.focus(); };
 
@@ -212,7 +213,7 @@ const Sige = (() => {
     switch (t.dataset.act) {
       case 'plVorgangNeu': {
         const gw = document.getElementById('plGewerk').value; if (!gw) { api.toast('Bitte zuerst ein Gewerk wählen.'); return true; }
-        const [key, name, gef] = GEWERKE.find(q => (q[0] || 'eigen') === gw), v = { id: DB.id('v'), gewerk: key, titel: key ? name : '', firmaId: '', bereich: '', von: '', bis: '', anhang2: '', gef: gef.map(neueGef), erstellt: jetzt(), g: jetzt() };
+        const v = vorgangNeu(gw === 'eigen' ? '' : gw), key = v.gewerk;
         await B().baustelle(id, b => { (b.vorgaenge = b.vorgaenge || []).push(v); }); await oeffnen('sv_' + v.id, key ? '' : 'input'); const el = document.getElementById('sv_' + v.id); if (el) el.scrollIntoView({ block: 'start' }); return true;
       }
       case 'plMpLaden': { const d = await Mpl.laden(); api.toast(d ? `${d.l.length} Bausteine geladen.` : `Kein Mutterplan gefunden in ${Mpl.ordner}.`, 6000); await api.render(); return true; }
@@ -310,7 +311,7 @@ const Sige = (() => {
     let n = 0;
     for (const { id: sid } of da(b.staende).filter(s => !s.docxId)) {
       const k = await B().kundeVon(b); if (!k) throw new Error('Kunde nicht im Gerät');
-      const kid = await kundenOrdner(k), k2 = await DB.get('kunden', k.id);
+      const kid = await kundenOrdner(k, B().istSvg(b)), k2 = await DB.get('kunden', k.id);
       // Nummer inzwischen auf einem anderen Gerät vergeben: neu vergeben
       b = await B().baustelle(b.id, q => { const s = q.staende.find(y => y.id === sid); if (da(q.staende).some(y => y.id !== sid && y.nr === s.nr)) s.nr = naechsterStand(q, sid); });
       const s = b.staende.find(y => y.id === sid), { ORDNER, san } = B(), bsOrdner = san(`Baustelle_${b.stamm.name}`);
@@ -344,5 +345,5 @@ const Sige = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, hochladen, dokument, staende, _test: { ueberschneidungen, pruefen, achse, GEWERKE } };
+  return { views, init, aktion, hochladen, dokument, staende, vorgangNeu, gewerke: GEWERKE.map(([k, n]) => [k, n]), angaben: ANGABEN, einrichtungen: EINRICHTUNGEN, _test: { ueberschneidungen, pruefen, achse, GEWERKE } };
 })();

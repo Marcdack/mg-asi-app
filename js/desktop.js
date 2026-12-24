@@ -21,7 +21,7 @@ const Desktop = (() => {
     { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },
     { id: 'lei', name: 'Leistung', kurz: 'Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben.', c: '#1d7f45', href: '#lei' }
   ];
-  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' } };
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' }, 'unterlagen-auswertung': { name: 'Kundenunterlagen auswerten' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig', zurueckgezogen: 'zurückgezogen' };
 
   let api;                 // Hilfsfunktionen aus app.js
@@ -96,6 +96,7 @@ const Desktop = (() => {
     const out = { geladen: new Date().toISOString(), liste, fehler };
     await DB.setting('auftragCache', cache);
     await DB.setting('driveAuftraege', out);
+    await Unt.alleSelbst();   // Ergebnisse der Unterlagenauswertung in die Baustellen übernehmen
     return out;
   }
 
@@ -334,7 +335,7 @@ const Desktop = (() => {
       kunde: j.kunde, begehung: { fileId: begId, datum: j.datum },
       hinweis: hinweis.trim(),
       regeln: j.kunde.typ === 'ind'
-        ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.'
+        ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.'
         : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.',
       ergebnis: null,
       ...(await Fst.fuerAuftrag(typ, begId, j))

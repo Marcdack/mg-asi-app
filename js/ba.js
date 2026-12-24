@@ -164,7 +164,7 @@ const BA = (() => {
     if (k.typ === 'ind' && k.driveFolderId) kid = k.driveFolderId;   // gilt auch für Standorte (Ordner unter <Hauptkunde>/Standorte)
     else if (k.typ === 'ind') {
       if (k.hauptId) return { text: 'Kundenordner noch nicht angelegt.' };
-      kid = await Drive.findFolder(k.name, await Drive.findFolder(CONFIG.indFolder, root));
+      kid = await Drive.findFolder(k.name, await Drive.findFolder(k.svg ? CONFIG.svgFolder : CONFIG.indFolder, root));
     } else {
       const asd = await Drive.findFolder(CONFIG.asdFolder, root);
       const t = await Drive.list(`name contains '${Drive.esc(k.nr)}' and '${asd}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);

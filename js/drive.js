@@ -150,6 +150,17 @@ const Drive = (() => {
     return j.id;
   }
 
+  // Große Dateien (Pläne, Gutachten): fortsetzbarer Upload. Die einfache Übertragung ist laut Google nur bis 5 MB vorgesehen.
+  async function uploadGross(name, mime, blob, parentId) {
+    if (blob.size <= 5e6) return upload(name, mime, blob, parentId);
+    const r = await call(`${UP}/files?uploadType=resumable&supportsAllDrives=true&fields=id,modifiedTime`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime }, body: JSON.stringify({ name, parents: [parentId] }) });
+    const ziel = r.headers.get('Location'); if (!ziel) throw new Error('Drive: Upload für große Datei nicht möglich');
+    const j = await (await call(ziel, { method: 'PUT', headers: { 'Content-Type': mime }, body: blob })).json();
+    selbst.set(j.id, j.modifiedTime);
+    return j.id;
+  }
+
   // ---------- Änderungsprüfung ----------
   // Eine einzige kleine Anfrage meldet, welche Dateien sich seit dem gemerkten Punkt geändert haben (Drive Changes API).
   // Von diesem Gerät selbst hochgeladene Stände sind mit „selbst“ gekennzeichnet.
@@ -203,6 +214,6 @@ const Drive = (() => {
     }
   }
   function cacheLeeren() { cache.clear(); }
-  return { aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, readJson, blob, esc,
+  return { aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, uploadGross, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();

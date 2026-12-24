@@ -395,7 +395,7 @@ const Gef = (() => {
   async function vorgang(id) {
     const n = await DB.get('gefahrstoffe', id); if (!n) return '<p>Verzeichnis nicht gefunden.</p>';
     const k = await DB.get('kunden', n.kundeId) || {};
-    const kopf = `<h2>Gefahrstoffverzeichnis</h2><p class="mut">${e(k.name || '')} · ${k.typ === 'ind' ? 'Individual-Kunde' : 'ASD-Kunde ' + e(k.nr || '')}</p>
+    const kopf = `<h2>Gefahrstoffverzeichnis</h2><p class="mut">${e(k.name || '')} · ${e(kundeArt(k))}</p>
       <div class="card"><span class="badge">${FORM[n.form]}</span> <span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></div>`;
     if (n.status === 'synchronisiert') return kopf + ergebnis(n, k);
     const inhalt = await inhaltVon(n), p = plan(inhalt, n, await wissen()), z = p.zahlen, fest = n.status === 'bereit', dis = fest ? 'disabled' : '';
