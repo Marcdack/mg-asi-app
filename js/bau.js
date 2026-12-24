@@ -166,7 +166,7 @@ const Bau = (() => {
   async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'baufoto').sort((a, b) => a.nr - b.nr); }
 
   // Zwei Stände derselben Baustelle zusammenführen: je Eintrag gilt der neuere Zeitstempel
-  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende', 'unterlagen', 'auswertungen', 'aufwand', 'herkunft'];
+  const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende', 'unterlagen', 'auswertungen', 'aufwand', 'herkunft', 'angebote'];
   function mischen(a, b) {
     const liste = (x, y) => { const m = new Map((x || []).map(q => [q.id, q])); for (const q of y || []) { const v = m.get(q.id); if (!v || String(v.g) < String(q.g)) m.set(q.id, q); } return [...m.values()]; };
     const planN = String(a.planG || '') >= String(b.planG || '') ? a : b;   // Angaben zum SiGe-Plan (js/sige.js)
@@ -581,7 +581,7 @@ const Bau = (() => {
         // Kunde erst nach der Baustelle angelegt: Ordner anlegen und Schlüssel nachziehen, sonst findet ihn kein anderes Gerät
         const k = await kundeVon(b); if (k && k.typ === 'ind' && !k.driveFolderId) await kundenOrdner(k);
         const key = k && api.kSchl(await DB.get('kunden', k.id)); if (key && key !== b.kunde.key) await baustelle(b.id, x => { x.kunde = { ...x.kunde, key }; x.stammG = jetzt(); });
-        n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Unt.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
+        n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Unt.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Ang.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
       } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
     if (!nur && (await DB.all('baustellen')).length) try { await Mpl.laden(); } catch (err) { console.error('Mutterplan', err); fehler.push(err.message || String(err)); }
@@ -610,7 +610,7 @@ const Bau = (() => {
     catch (err) { console.warn('PDF', err); g.pdfFehler = err.message || String(err); }
     g.ablage = g.ablage || { pfad: `${await Dateien.kundenPfad(k2, istSvg(b))}/${ORDNER}/${bsOrdner}/${g.datum}_Nr${g.nr}`, ordnerId: dir };
     const kunde = { typ: k2.typ, ...(istSvg(b) ? { sigekoFuer: 'svg' } : { myasiId: k2.myasiId || null }), nr: k2.nr || null, name: k2.name };
-    const daten = { format: 'mg-asi-baustellenbegehung/1', app: CONFIG.appVersion, kunde, baustelle: { id: b.id, ...b.stamm, pflichten: pflichten(b.stamm) }, firmen: da(b.firmen), nr: g.nr, datum: g.datum, beginn: g.beginn, ende: g.ende, wetter: g.wetter, teilnehmer: g.teilnehmer, arbeiten: g.arbeiten,
+    const daten = { format: 'mg-asi-baustellenbegehung/1', app: CONFIG.appVersion, kunde, baustelle: { id: b.id, ...Object.fromEntries(Object.entries(b.stamm).filter(([k]) => !/^(kalk|ang_)/.test(k))), pflichten: pflichten(b.stamm) }, firmen: da(b.firmen), nr: g.nr, datum: g.datum, beginn: g.beginn, ende: g.ende, wetter: g.wetter, teilnehmer: g.teilnehmer, arbeiten: g.arbeiten,
       angetroffen: g.anwesend, bemerkung: g.bemerkung, kundenlogo: !!g.logo, punkte: PUNKTE.map(p => ({ id: p.id, frage: p.q, grundlage: p.gr, ...(g.punkte[p.id] || {}) })), maengel: g.maengel.map((m, i) => ({ ...m, nr: `${g.nr}.${i + 1}`, firma: firmaName(b, m.firmaId) })),
       kontrolle: altOffen(g, b).map(m => ({ nr: m.nr, text: m.text, ...(g.kontrolle[m.id] || {}) })), fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: refTxt(f), aufgenommen: f.aufgenommen })), protokoll: { docxId: g.docxId, pdfId: g.pdfId || null }, ablage: g.ablage, uebertragen: jetzt() };
     g.jsonId = await Drive.upload(dateiname(g, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, g.jsonId || undefined);
