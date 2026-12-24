@@ -32,7 +32,7 @@ const Sige = (() => {
   const VERKEHR = ['Anfahren oder Überfahren durch Baumaschinen und Fahrzeuge', 'Fahr- und Gehwege trennen, Einweiser beim Rückwärtsfahren, Warnkleidung', `${V38} § 7`, 1];
   const LAST = ['Heben und Tragen schwerer Lasten', 'Hebe- und Transporthilfen einsetzen, Lagerung nah am Einbauort', 'LasthandhabV', 0];
   const GEWERKE = [
-    ['einr', 'Baustelleneinrichtung', [['Zutritt Unbefugter', 'Baustelle umzäunen und kennzeichnen, Zugänge verschließen', 'ArbStättV Anhang Nr. 5.2', 1], VERKEHR,
+    ['einr', 'Baustelleneinrichtung', [['Zutritt Unbefugter', 'Baustelle umzäunen und kennzeichnen, Zugänge verschließen', 'DGUV Vorschrift 1 § 9; Landesbauordnung', 1], VERKEHR,
       ['Elektrische Gefährdung durch Baustrom', 'Baustromverteiler mit Fehlerstrom-Schutzeinrichtung, regelmäßige Prüfung, Leitungen geschützt verlegen', 'DGUV Vorschrift 3; DGUV Information 203-006', 1]]],
     ['erd', 'Erdarbeiten, Tiefbau', [['Verschütten in Baugruben und Gräben', 'Böschen oder verbauen, Lasten und Fahrzeuge von der Kante fernhalten, sicherer Zugang', `${V38} § 5; DIN 4124`, 1],
       ['Beschädigung von Leitungen', 'Leitungspläne einholen, Lage vor Ort feststellen, in Leitungsnähe von Hand arbeiten', `${V38} § 6`, 1], VERKEHR, ['Absturz in die Baugrube', 'Kanten absperren oder umwehren, Übergänge mit Geländer', `${V38} § 9`, 1]]],
@@ -67,7 +67,9 @@ const Sige = (() => {
   const vorgaenge = b => da(b.vorgaenge).sort((x, y) => (x.von || '9999').localeCompare(y.von || '9999') || String(x.erstellt).localeCompare(String(y.erstellt)));
   const staende = b => da(b.staende).sort((x, y) => y.nr - x.nr);
   const vName = (b, v) => [v.titel || 'ohne Bezeichnung', B().firmaName(b, v.firmaId)].filter(Boolean).join(', ');
-  const geaendertSeit = b => { const s = staende(b)[0]; if (!s) return false; return [b.planG, b.stammG, ...['vorgaenge', 'einrichtungen', 'ueber', 'firmen'].flatMap(k => (b[k] || []).map(x => x.g))].some(g => g && g > s.g0); };
+  // Fotos bei den allgemeinen Angaben (js/bfoto.js)
+  const FOTOS = [['einr', 'Baustelleneinrichtung'], ['zufahrt', 'Zufahrten'], ['nachbar', 'Nachbarbereiche'], ['leitung', 'Vorhandene Leitungen']];
+  const geaendertSeit = b => { const s = staende(b)[0]; if (!s) return false; return [b.planG, b.stammG, ...BFoto.geaendert(b, 'plan'), ...['vorgaenge', 'einrichtungen', 'ueber', 'firmen'].flatMap(k => (b[k] || []).map(x => x.g))].some(g => g && g > s.g0); };
 
   // Arbeitsabläufe verschiedener Firmen, die sich zeitlich und örtlich überschneiden. Leerer Bereich oder „gesamt“ = ganze Baustelle.
   // Ohne Beginn und Ende ist keine Aussage möglich, solche Abläufe meldet pruefen().
@@ -184,7 +186,7 @@ const Sige = (() => {
           <label class="f grow"><span>Nutzer</span><input type="text" data-ple="${e(x.id)}.nutzer" value="${e(x.nutzer)}" placeholder="alle Firmen"></label></div>
           <label class="f"><span>Dauer, Anforderungen, Hinweise</span>${txt(`data-ple="${e(x.id)}.hinweis"`, x.hinweis)}</label><p><button type="button" class="btn del" data-act="plEinWeg" data-id="${e(x.id)}">Einrichtung entfernen</button></p></div>`).join('')}
         <label class="f"><span>Einrichtung hinzufügen</span>${wahlHtml([...EINRICHTUNGEN.filter(t => !ein.some(x => x.t === t)), 'eigene Einrichtung'].map(t => [t, t]), '', 'id="plEinrichtung"', '', 'bitte wählen')}</label><p><button type="button" class="btn" data-act="plEinNeu">+ Einrichtung</button></p></details>
-      <details class="card" id="plAngaben"><summary><b>Allgemeine Angaben zum Plan</b></summary><label class="f"><span>Plan-Nr. oder Projekt-Nr.</span><input type="text" data-plk="nummer" value="${e(p.nummer || '')}"></label>${ANGABEN.map(([kk, t, ph]) => `<label class="f"><span>${t}</span>${txt(`data-plk="${kk}"`, p[kk], ph, 3)}</label>${Unt.herkunft(b, 'p.' + kk, p[kk])}`).join('')}</details>
+      <details class="card" id="plAngaben"><summary><b>Allgemeine Angaben zum Plan</b></summary><label class="f"><span>Plan-Nr. oder Projekt-Nr.</span><input type="text" data-plk="nummer" value="${e(p.nummer || '')}"></label>${ANGABEN.map(([kk, t, ph]) => `<label class="f"><span>${t}</span>${txt(`data-plk="${kk}"`, p[kk], ph, 3)}</label>${Unt.herkunft(b, 'p.' + kk, p[kk])}`).join('')}${(await BFoto.ansicht(b))('plan', FOTOS)}</details>
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, p.logo, 'data-plk="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="plHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-plk="anlass" value="${e(p.anlass || '')}" placeholder="${st.length ? 'z. B. geänderter Bauablauf' : 'Erstfassung'}"></label>
@@ -274,7 +276,8 @@ const Sige = (() => {
       ['Besonders gefährliche Arbeiten (Anhang II)', (s.anhang2 || []).length ? ANHANG2.filter(a => s.anhang2.includes(a[0])).map(a => `${a[0]}. ${a[1]}`).join('\n') : s.keinAnhang2 ? 'keine' : 'noch nicht beurteilt']]));
     if (firmen.length) O.push(titel('Firmen und Gewerke'), tabelle([4600, 3600, 4000, 2370], ['Firma', 'Gewerk', 'Aufsichtführender / Ansprechpartner', 'Telefon'], firmen.map(f => [f.name, f.gewerk, f.ansprech, f.telefon])));
     const rahmen = ANGABEN.filter(([kk]) => ['umfeld', 'betrieb', 'einrichtung', 'dritte'].includes(kk) && (p[kk] || '').trim());
-    if (rahmen.length) O.push(titel('Randbedingungen'), kv(rahmen.map(([kk, t]) => [t, p[kk]])));
+    const fotos = await BFoto.dokument(b, 'plan', FOTOS, BR, { bild, masse, pflicht: !!stand });
+    if (rahmen.length || fotos.length) O.push(titel('Randbedingungen'), ...(rahmen.length ? [kv(rahmen.map(([kk, t]) => [t, p[kk]]))] : []), ...fotos);
     const a = achse(vs);
     O.push(titel('2 Bauablauf', { brk: !!a }));
     if (a) {

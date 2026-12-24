@@ -468,6 +468,7 @@
 
   Gef.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Sige.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
+  BFoto.init({ e, toast, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Fach.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Ang.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Unt.init({ sigekoOrdner: async k => k.typ === 'asd' ? sigekoOrdner(k, await kundenIds()) : k.driveFolderId, kSchl, e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
@@ -697,6 +698,7 @@
           if (await Pr.aktion(t)) return;
           if (await Bau.aktion(t)) return;
           if (await Sige.aktion(t)) return;
+          if (await BFoto.aktion(t)) return;
           if (await Fach.aktion(t)) return;
           if (await Unt.aktion(t)) return;
           if (await Ang.aktion(t)) return;

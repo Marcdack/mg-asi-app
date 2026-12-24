@@ -15,7 +15,8 @@ const Fach = (() => {
   const teileVon = (b, f, art) => da(b.fachteile).filter(t => t.fid === f.id && t.art === art).sort((x, y) => String(x.erstellt).localeCompare(String(y.erstellt)));
   const staende = (b, f) => da(b.fachstaende).filter(s => s.fid === f.id).sort((x, y) => y.nr - x.nr);
   const naechsterStand = (b, fid, id) => 1 + Math.max(0, ...da(b.fachstaende).filter(s => s.fid === fid && s.id !== id).map(s => s.nr));
-  const geaendertSeit = (b, f) => { const s = staende(b, f)[0]; return !!s && [f.g, b.stammG, ...(b.fachteile || []).filter(t => t.fid === f.id).map(t => t.g), ...(b.firmen || []).map(x => x.g)].some(g => g && g > s.g0); };
+  // Abschnitte können Fotostellen haben: fotos: [[Kennung, Bezeichnung]] (js/bfoto.js)
+  const geaendertSeit = (b, f) => { const s = staende(b, f)[0]; return !!s && [f.g, b.stammG, ...BFoto.geaendert(b, f.id), ...(b.fachteile || []).filter(t => t.fid === f.id).map(t => t.g), ...(b.firmen || []).map(x => x.g)].some(g => g && g > s.g0); };
 
   // Felder: { k, t, art, opt, ph, pflicht }. art: '' = mehrzeilig, z = Zeile, d = Datum, n = Zahl, w = Auswahl, m = Mehrfachauswahl, f = Firma, s = Nachweis (vorhanden, fehlt, entfällt, sonst opt) mit Notiz
   const NACHWEIS = [['ja', 'liegt vor'], ['fehlt', 'fehlt'], ['nv', 'nicht erforderlich']];
@@ -73,14 +74,14 @@ const Fach = (() => {
     return `<details class="card" id="bauFach"><summary><b>Unterlagen zur Baustelle (${l.length})</b></summary><div class="list">${l.join('') || '<span class="mut">noch nichts</span>'}</div>
       <p>${Object.values(TYPEN).map(T => `<button type="button" class="btn" data-act="fachNeu" data-id="${T.typ}~${e(b.id)}">${T.neu}</button>`).join(' ')}</p></details>`; };
   async function blatt(T, b, f) {
-    const k = await B().kundeVon(b), st = staende(b, f), hin = pruefen(b, f), fa = k2 => `data-fa="${e(k2)}"`;
+    const k = await B().kundeVon(b), fotos = await BFoto.ansicht(b), st = staende(b, f), hin = pruefen(b, f), fa = k2 => `data-fa="${e(k2)}"`;
     const teil = (t, art, i) => `<details class="card" id="ft_${e(t.id)}"><summary><b>${i + 1}. ${e(art.kopf(t.d) || 'ohne Bezeichnung')}</b></summary>${Unt.herkunft(b, 't.' + t.id)}${art.felder.filter(q => zeigt(q, t.d)).map(q => feldHtml(b, t.d, q, k2 => `data-fat="${e(t.id)}.${e(k2)}"`)).join('')}
       <p><button type="button" class="btn" data-act="fachTeilKopie" data-id="${e(t.id)}">Kopieren</button> ${Vorgang.wegKnopf('fachTeilWeg', t.id)}</p></details>`;
     return `<h2>${T.name}</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${e(kundeArt(b.kunde))} ${B().fuerBadge(b)}</p>
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${st.length ? `<span class="badge">Stand ${st[0].nr} vom ${api.datumDE(st[0].datum)}</span>` : '<span class="badge">noch kein Stand ausgegeben</span>'} ${geaendertSeit(b, f) ? '<span class="badge warn">seitdem geändert</span>' : ''}
         <p class="mut">${T.rolle}</p></div>
       ${T.oben ? T.oben(b, f) : ''}
-      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}</details>`;
+      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}${fotos(f.id, a.fotos)}</details>`;
         const l = teileVon(b, f, a.teile), art = T.teile[a.teile]; return `<h3>${e(a.t)} (${l.length})</h3>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${l.map((t, j) => teil(t, art, j)).join('')}<p><button type="button" class="btn" data-act="fachTeilNeu" data-id="${a.teile}">${art.neu}</button></p>`; }).join('')}
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, f.d.logo, 'data-fa="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="fachHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
@@ -117,8 +118,8 @@ const Fach = (() => {
       case 'fachTeilKopie': { const q = b.fachteile.find(y => y.id === x); await teilDazu(q.art, JSON.parse(JSON.stringify(q.d))); return true; }
       case 'fachTeilWeg': if (!confirm('Eintrag entfernen?')) return true;
         await B().baustelle(bid, q => { const y = q.fachteile.find(z => z.id === x); y.weg = true; y.g = jetzt(); }); await api.render(); return true;
-      case 'fachWeg': if (!Vorgang.entfernenOk({ was: `${T.name} „${f.d.titel || 'ohne Bezeichnung'}“`, imDrive: staende(b, f).length > 0, ueberall: true })) return true;
-        await B().baustelle(bid, q => { const y = q.fach.find(z => z.id === fid); y.weg = true; y.g = jetzt(); }); location.hash = '#bau/' + bid; return true;
+      case 'fachWeg': if (!Vorgang.entfernenOk({ was: `${T.name} „${f.d.titel || 'ohne Bezeichnung'}“`, imDrive: staende(b, f).length > 0, ueberall: true, zusatz: BFoto.von(b, fid).length ? `Auch ${BFoto.von(b, fid).length} Foto(s) dieser Unterlage werden entfernt.` : '' })) return true;
+        await BFoto.unterlageWeg(bid, fid); await B().baustelle(bid, q => { const y = q.fach.find(z => z.id === fid); y.weg = true; y.g = jetzt(); }); location.hash = '#bau/' + bid; return true;
       case 'fachWord': api.speichern(await dokument(b, f, await B().kundeVon(b) || b.kunde, null), 'VORSCHAU_' + dateiname(T, f, { datum: heute(), nr: naechsterStand(b, fid) }, 'docx')); return true;
       case 'fachSige': {   // ein Arbeitsablauf je Unterlage, erneutes Übernehmen aktualisiert nur Zeitraum, Firma und Bereich
         if (!(f.d.titel || '').trim()) { api.toast('Bitte zuerst eine Bezeichnung eintragen.'); return true; }
@@ -162,7 +163,8 @@ const Fach = (() => {
       if (a.teile) { const l = teileVon(b, f, a.teile); O.push(titel(a.t), l.length ? T.teile[a.teile].doc(l, ctx) : txt('Noch nicht ermittelt.')); continue; }
       if (a.zaehlen) { O.push(titel(a.t), tabelle([BR - 5000, 1800, 3200], ['Prüfpunkt', 'Beurteilung', 'Fundstelle, Notiz'], a.felder.map(q => { const w = (q.opt.find(x => x[0] === f.d[q.k]) || [])[1]; return [q.t, { t: w || 'nicht beurteilt', b: !w || f.d[q.k] === 'offen' }, f.d[q.k + '_n'] || '']; }))); continue; }
       const z = a.felder.filter(q => zeigt(q, f.d) && (q.pflicht || !leer(f.d, q, b) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q)]);
-      if (z.length || a.doc) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z));
+      const fotos = await BFoto.dokument(b, f.id, a.fotos, BR, { bild, masse, pflicht: !!stand });
+      if (z.length || a.doc || fotos.length) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z)); O.push(...fotos);
     }
     O.push(titel('Rechtsgrundlagen'), txt(T.quellen));
     const alle = [...staende(b, f).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
@@ -216,5 +218,5 @@ const Fach = (() => {
   // Unterlage mit fester Kennung anlegen, innerhalb von Bau.baustelle(id, fn)
   const anlegen = (b, typ, id) => { const f = { id, typ, d: { titel: '', ...(TYPEN[typ].vorgabe ? TYPEN[typ].vorgabe(b) : {}) }, erstellt: jetzt(), g: jetzt() }; f.d.titel = f.d.titel || b.stamm.name || ''; b.fach = (b.fach || []).filter(q => q.id !== id); b.fach.push(f); return f; };
   const typ = T => { TYPEN[T.typ] = T; return { views: { [T.typ]: arg => ansicht(T.typ, arg) } }; };
-  return { typ, init, aktion, hochladen, block, unterlagen, staende, anlegen, get schema() { return schema(); }, name: f => TYPEN[f.typ].name, gefahrstoff: b => unterlagen(b).filter(f => TYPEN[f.typ].sigeGef), _test: { pruefen, dokument, teileVon } };
+  return { typ, init, aktion, hochladen, block, unterlagen, staende, anlegen, get schema() { return schema(); }, name: f => TYPEN[f.typ].name, typVon: (b, id) => { const f = da(b.fach).find(x => x.id === id); return f && TYPEN[f.typ]; }, gefahrstoff: b => unterlagen(b).filter(f => TYPEN[f.typ].sigeGef), _test: { pruefen, dokument, teileVon } };
 })();
