@@ -61,6 +61,7 @@ const BA = (() => {
   }
 
   function farbe(b) {
+    if (b.stoff) return { vorlage: 'Rot', eindeutig: true, alt: '', grund: `Hauptgegenstand: Gefahrstoff aus dem Gefahrstoffverzeichnis „${b.stoff.quelle.datei}“.`, mehr: '' };
     const k = b.kopf || {};
     const g = treffer(k.gegenstand);
     const r = treffer([k.taetigkeit, k.arbeitsplatz, k.notiz, k.unterlagen].join(' '));
@@ -105,7 +106,16 @@ const BA = (() => {
     [['automatisch', 'anlauf', 'waschanlage', 'waschstraße', 'roboter'], ['W018']], [['wartung', 'instandhaltung', 'reparatur', 'störung'], ['M021']],
     [['haut', 'hautschutz', 'feucht'], ['M022']], [['gefahrstoff', 'chemikal'], ['P022']], [['brand', 'feuer', 'löscher', 'entzünd'], ['F001']]
   ];
+  // Stoff aus dem Gefahrstoffverzeichnis: GHS nur wie im Verzeichnis bzw. SDB, Gebote und Verbote als Vorschlag aus den H-Sätzen
+  const HREGEL = [['P003', /^H(22[0-8]|24[0-2]|25[0-2]|26[01]|27[0-2])/], ['M009', /^H(31[012457])/], ['M004', /^H31[489]/], ['P022', /^H3/], ['F001', /^H(22[2-8]|24[12])/]];
+  function piktoStoff(s) {
+    const set = new Map(), h = GefBa.hListe(s.h);
+    for (const c of String(s.ghs || '').match(/GHS0[1-9]/g) || []) set.set(c, 'Sicherheitsdatenblatt');
+    for (const [c, re] of HREGEL) { const x = h.find(y => re.test(y)); if (x) set.set(c, x); }
+    return set.set('E003', 'immer');
+  }
   function piktoVorschlag(b) {
+    if (b.stoff) return piktoStoff(b.stoff);
     const k = b.kopf || {};
     const woerter = [k.gegenstand, k.taetigkeit, k.arbeitsplatz, k.notiz].join(' ').toLowerCase().split(/[^a-zäöüß0-9-]+/).filter(Boolean);
     const passt = x => woerter.some(w => x.length <= 3 ? w === x : w.includes(x));
@@ -147,8 +157,8 @@ const BA = (() => {
     await DB.setting('driveBA', out);
     return out;
   }
-  async function speichern() {
-    const b = cur; b.geaendert = new Date().toISOString();
+  async function speichern(b = cur) {
+    b.geaendert = new Date().toISOString();
     const { _vorhanden, _open, _mod, ...daten } = b;
     const dir = await baOrdner();
     b.fileId = await Drive.upload(`BA_${b.id}.json`, 'application/json', new Blob([JSON.stringify({ ...daten, fileId: undefined }, null, 2)], { type: 'application/json' }), dir, b.fileId || undefined);
@@ -178,11 +188,10 @@ const BA = (() => {
   }
 
   // ---------- Ansichten ----------
-  function neu(kundeId) {
-    cur = { format: 'mg-asi-ba/1', id: DB.id('ba'), kundeId: kundeId || '', kunde: null, kopf: {}, s: [], pk: [], vorlage: '', vw: null,
-      status: 'Entwurf', offen: '', erstellt: new Date().toISOString(), fileId: null };
-  }
-  function neuBerechnen() {
+  const kundeKurz = k => k ? { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name } : null;
+  const leer = k => ({ format: 'mg-asi-ba/1', id: DB.id('ba'), kundeId: k ? k.id : '', kunde: kundeKurz(k), kopf: {}, s: [], pk: [], vorlage: '', vw: null,
+    status: 'Entwurf', offen: '', erstellt: new Date().toISOString(), fileId: null });
+  function neuBerechnen(cur) {
     if (!cur.vw || !cur.vw.man) {
       const v = farbe(cur); cur.vorlage = v.vorlage; cur.vw = { ...v, man: false };
     }
@@ -191,7 +200,7 @@ const BA = (() => {
       cur.pk = t.s.map(() => []);
       for (const [c, w] of piktoVorschlag(cur)) {
         const i = abschnittFuer(t, PKM[c][2]);
-        if (cur.pk[i].length < 4) cur.pk[i].push(c);
+        if (cur.pk[i].length < 4 || (cur.stoff && c.startsWith('GHS'))) cur.pk[i].push(c);
         cur.pkGrund = { ...(cur.pkGrund || {}), [c]: w };
       }
     }
@@ -216,7 +225,7 @@ const BA = (() => {
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       const st = new Map(); for (const x of liste) st.set(x.id, await stand(x));
       return `
-        <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button></div>
+        <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button> <a class="btn" href="#gef">Aus Gefahrstoffverzeichnis</a></div>
         <div class="hint">Farbvorlage wird automatisch aus Gegenstand und Beschreibung nach der Farblogik des Masterregelwerks V3 bestimmt. Die Word-Datei erstellt Claude aus der Originalvorlage, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>
         ${c ? `<table class="tab"><thead><tr><th>Gegenstand</th><th>Kunde</th><th>Vorlage</th><th>Status</th><th>Geändert</th><th></th></tr></thead><tbody>
           ${liste.map(x => { const t = BAVM[x.vorlage], s = st.get(x.id); return `<tr data-href="#ba/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
@@ -231,13 +240,20 @@ const BA = (() => {
     }
   };
 
+  function stoffKarte(s) {
+    const { e } = api, z = s.zusatz || {}, l = [['Einstufung', s.clp], ['H-/EUH-Sätze', s.h], ['Signalwort', s.signal], ['GHS', s.ghs], ['CMR 1A/1B', s.cmr], ['Verwendung', z.verwendung], ['Lagerklasse', z.lgk], ['WGK', z.wgk], ['Sicherheitsdatenblatt', [s.sdb ? s.sdb.datei : s.datei, GefXlsx.stand(s)].filter(Boolean).join(', ')]].filter(x => x[1]);
+    return `<div class="card"><h3>Aus dem Gefahrstoffverzeichnis</h3><table class="kv"><tbody>${l.map(([a, w]) => `<tr><td>${a}</td><td>${e(w)}</td></tr>`).join('')}</tbody></table>
+      ${(s.klaeren || []).length ? `<div class="hint"><b>Zu klären</b><ul>${s.klaeren.map(x => `<li>${e(x)}</li>`).join('')}</ul></div>` : ''}
+      <p class="mut">Diese Angaben und der Text des Sicherheitsdatenblatts gehen mit in den Auftrag. Geändert werden sie nur im Verzeichnis. <a href="#gef/ba~${e(s.quelle.driveId)}">Zur Stoffliste</a></p></div>`;
+  }
+
   async function editor(id) {
     const { e } = api;
     if (!cur || cur.id !== id) {
       const c = await DB.setting('driveBA');
       const x = c && c.liste.find(y => y.id === id);
       if (x) cur = JSON.parse(JSON.stringify(x));
-      else if (id === 'neu') neu(); else return '<p>Betriebsanweisung nicht gefunden. <a href="#ba">Zur Liste</a></p>';
+      else if (id === 'neu') cur = leer(); else return '<p>Betriebsanweisung nicht gefunden. <a href="#ba">Zur Liste</a></p>';
     }
     const b = cur;
     const ans = await DB.setting('ansicht'); const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
@@ -251,7 +267,7 @@ const BA = (() => {
       <h2>${e(b.kopf.gegenstand || 'Neue Betriebsanweisung')}</h2>
       <div class="dgrid">
         <div class="card" style="border-left:8px solid ${farbe}">
-          <label class="f"><span>Kunde</span><select data-baf="kundeId">
+          <label class="f"><span>Kunde</span><select data-baf="kundeId" ${b.stoff ? 'disabled' : ''}>
             <option value="">wählen</option>
             <optgroup label="ASD-Kunden (myASI)">${kunden.filter(k => k.typ === 'asd').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})${k.gesperrt ? ' gesperrt' : ''}</option>`).join('')}</optgroup>
             <optgroup label="Individual-Kunden">${kunden.filter(k => k.typ === 'ind').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)}</option>`).join('')}</optgroup>
@@ -279,6 +295,7 @@ const BA = (() => {
           </div>
         </div>
       </div>
+      ${b.stoff ? stoffKarte(b.stoff) : ''}
       ${t ? `<details class="card" data-baopen="abschn" ${b._open && b._open.abschn ? 'open' : ''}><summary><b>Abschnitte: Stichpunkte und Piktogramme (optional)</b> <span class="mut">${b.s.filter(x => (x || '').trim()).length} mit Text, ${b.pk.flat().length} Piktogramme: ${e(b.pk.flat().join(', ') || 'keine')}</span></summary>
         <div class="hint">Leere Abschnitte entwirft Claude nach dem Masterregelwerk V3, nichts erfunden, Unklares als „KLÄRUNG ERFORDERLICH“.</div>
         ${t.s.map((h, i) => `<div class="card" style="border-left:6px solid ${farbe}">
@@ -303,28 +320,35 @@ const BA = (() => {
     if (f === 'kundeId') {
       cur.kundeId = v; cur._vorhanden = null;
       const k = v ? await DB.get('kunden', v) : null;
-      cur.kunde = k ? { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name } : null;
+      cur.kunde = kundeKurz(k);
       if (final) api.render();
       return;
     }
-    if (f.startsWith('kopf.')) { cur.kopf[f.slice(5)] = v; if (final && ['gegenstand', 'notiz', 'taetigkeit'].includes(f.slice(5))) { neuBerechnen(); api.render(); } return; }
+    if (f.startsWith('kopf.')) { cur.kopf[f.slice(5)] = v; if (final && ['gegenstand', 'notiz', 'taetigkeit'].includes(f.slice(5))) { neuBerechnen(cur); api.render(); } return; }
     if (f.startsWith('s.')) { cur.s[+f.slice(2)] = v; return; }
     if (f.startsWith('pkAdd.') && v) { const i = +f.slice(6); (cur.pk[i] = cur.pk[i] || []).push(v); cur.pkManuell = true; api.render(); return; }
     if (f === 'vorlageManuell') {
       if (v) { cur.vorlage = v; cur.vw = { man: true, eindeutig: true }; } else { cur.vw = null; }
-      cur.pkManuell = false; neuBerechnen(); api.render(); return;
+      cur.pkManuell = false; neuBerechnen(cur); api.render(); return;
     }
     if (f === 'status' || f === 'offen') cur[f] = v;
   }
 
-  async function wordAnfordern() {
-    const b = cur, t = BAVM[b.vorlage];
+  async function wordAnfordern(b = cur) {
     if (!b.kunde) throw new Error('Kunde fehlt.');
     if (!(b.kopf.gegenstand || '').trim()) throw new Error('Gegenstand fehlt.');
+    // Stoff aus dem Gefahrstoffverzeichnis: SDB lesen, offene Punkte neu bestimmen
+    const sdbText = b.stoff ? await GefBa.vorbereiten(b) : null, vorher = { status: b.status, auftragId: b.auftragId };
+    if (b.stoff) neuBerechnen(b);
+    const t = BAVM[b.vorlage];
     // Früher automatisch gesetzter Hinweis zur alten Gefahrstoffvorlage, erledigt mit der Fassung vom 23.12.2026.
     b.offen = (b.offen || '').split('\n').filter(z => !z.startsWith('Gefahrstoffvorlage liegt nur als Archivfassung')).join('\n').trim();
     b.status = 'Word angefordert'; b.auftragId = DB.id('a');
-    await speichern();
+    await speichern(b);
+    try { await auftragAnlegen(b, t, sdbText); }
+    catch (err) { Object.assign(b, vorher); try { await speichern(b); } catch (_) { /* ohne Netz bleibt der Stand in Drive */ } throw err; }
+  }
+  async function auftragAnlegen(b, t, sdbText) {
     const jetzt = new Date().toISOString();
     const kd = await DB.get('kunden', b.kundeId);
     const auftrag = {
@@ -333,7 +357,8 @@ const BA = (() => {
       vorlage: { key: b.vorlage, farbe: t.f, name: t.n, driveId: t.id, abschnitte: t.s },
       piktogramme: { ordner: PIKTO_ORDNER, jeAbschnitt: b.pk },
       masterregelwerk: MASTER_ID,
-      hinweis: `Betriebsanweisung „${b.kopf.gegenstand}“ aus der Originalvorlage erstellen, Texte aus der BA-Datei übernehmen, leere Abschnitte nach Masterregelwerk V3 entwerfen. Einseitig, 9 pt, Status FACHLICH PRÜFBAR oder KLÄRUNG ERFORDERLICH.`,
+      hinweis: `Betriebsanweisung „${b.kopf.gegenstand}“ aus der Originalvorlage erstellen, Texte aus der BA-Datei übernehmen, leere Abschnitte nach Masterregelwerk V3 entwerfen. Einseitig, 9 pt, Status FACHLICH PRÜFBAR oder KLÄRUNG ERFORDERLICH.${b.stoff ? ' Stoffangaben aus dem Gefahrstoffverzeichnis und Text des Sicherheitsdatenblatts liegen bei, Punkte unter „klaeren“ beachten.' : ''}`,
+      ...(b.stoff ? { stoff: { ...b.stoff, h: GefBa.hListe(b.stoff.h), arbeitsbereich: b.kopf.arbeitsplatz || '', taetigkeit: b.kopf.taetigkeit || '' }, sdbAbschnitte: sdbText, klaeren: b.stoff.klaeren } : {}),
       regeln: (b.kunde.typ === 'ind'
         ? 'Individual-Kunde: keine Übertragung nach myASI. Ablage nur unter ' + (kd ? await Dateien.kundenPfad(kd) : 'myASI/Individual_Kunden/<Firmenname>') + '/060_Betriebsanweisungen.'
         : 'ASD-Kunde: Ablage unter ASD_Kunden/<Nr>_<Name>/060_Betriebsanweisungen. Nach myASI nur nach ausdrücklichem Ja im Chat.') + ' Nichts erfinden, Unklares als NICHT VERIFIZIERT oder KLÄRUNG ERFORDERLICH.',
@@ -343,18 +368,17 @@ const BA = (() => {
     const auf = await Drive.ensureFolder('auftraege', app);
     const name = `Auftrag_${jetzt.slice(0, 10)}_ba-erstellen_${(b.kunde.nr || b.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}_${b.id}.json`;
     await Drive.upload(name, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
-    await Desktop.auftraegeLaden(true);
   }
 
   async function aktion(t) {
     const run = async (fn, ok) => { try { await fn(); if (ok) api.toast(ok); } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); } api.render(); return true; };
     switch (t.dataset.act) {
-      case 'baNeu': neu(); location.hash = 'ba/' + cur.id; cur._neu = true; return true;
-      case 'baFarbe': if (cur.vw) cur.vw.man = false; cur.pkManuell = false; neuBerechnen(); api.render(); return true;
+      case 'baNeu': cur = leer(); location.hash = 'ba/' + cur.id; cur._neu = true; return true;
+      case 'baFarbe': if (cur.vw) cur.vw.man = false; cur.pkManuell = false; neuBerechnen(cur); api.render(); return true;
       case 'baPkWeg': { const i = +t.dataset.i; cur.pk[i] = (cur.pk[i] || []).filter(c => c !== t.dataset.c); cur.pkManuell = true; api.render(); return true; }
       case 'baVorhanden': return run(async () => { const k = await DB.get('kunden', cur.kundeId); cur._vorhanden = await vorhandeneBA(k); });
       case 'baSpeichern': if (!Vorgang.bestaetigen('Betriebsanweisung (Entwurf)')) return true; return run(speichern, 'In Drive gespeichert (myASI/_app/ba).');
-      case 'baWord': return run(wordAnfordern, 'An Claude übergeben. Im Chat „Aufträge abarbeiten“ schreiben.');
+      case 'baWord': return run(async () => { await wordAnfordern(); await Desktop.auftraegeLaden(true); }, 'An Claude übergeben. Im Chat „Aufträge abarbeiten“ schreiben.');
     }
     return false;
   }
@@ -366,5 +390,5 @@ const BA = (() => {
     document.addEventListener('toggle', ev => { const d = ev.target; if (cur && d.dataset && d.dataset.baopen) cur._open = { ...(cur._open || {}), [d.dataset.baopen]: d.open }; }, true);
   }
 
-  return { views, aktion, init, listeLaden, farbe, piktoVorschlag, BAVM };
+  return { views, aktion, init, listeLaden, farbe, piktoVorschlag, BAVM, leer, stand, vorhandeneBA, anfordern: wordAnfordern, oeffnen: b => { neuBerechnen(b); cur = b; } };
 })();
