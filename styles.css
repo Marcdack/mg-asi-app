@@ -311,3 +311,10 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 .frkn{display:flex;gap:8px;flex:0 0 auto}.frkn a.btn{flex:0 0 auto;width:auto;padding:0 14px}
 .frf{display:flex;gap:10px;flex:1 1 100%;flex-wrap:wrap}.frf label.f{margin:0 0 4px;flex:0 1 170px}.frf label.f.grow{flex:1 1 200px}
 @media(max-width:700px){.frp{flex-wrap:wrap}.frp .grow{flex:1 1 100%}.frt{flex:0 0 auto}}
+/* Betriebsanweisungen aus dem Gefahrstoffverzeichnis */
+.gefba{display:flex;align-items:flex-start;gap:8px;border-bottom:1px solid var(--line)}
+.gefba>input[type=checkbox]{flex:0 0 auto;width:24px;height:24px;margin:14px 0 0 4px}
+.gefba>details.gefsdb{flex:1;min-width:0;border-bottom:0}
+.gefba table.kv{overflow-wrap:anywhere;margin:4px 0 10px}
+.gefbakn{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:700px){.lrow.gefdr{flex-wrap:wrap;padding-bottom:8px}.list .lrow.gefdr>a{flex:1 0 100%;border-bottom:0}.lrow.gefdr>.btn{flex:0 0 auto;width:auto;padding:8px 10px}}

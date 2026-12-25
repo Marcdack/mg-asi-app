@@ -350,10 +350,10 @@ const Gef = (() => {
   const VG = { neu: ['ok', 'neu'], aktualisiert: ['ok', 'aktualisiert'], aktuell: ['', 'unverändert aktuell'], aelter: ['', 'älter, nicht übernommen'], doppelt: ['', 'doppelt, nicht übernommen'], pruefen: ['warn', 'bitte prüfen'], abgelehnt: ['warn', 'abgelehnt'], aus: ['', 'nicht übernehmen'] };
   const badge = v => `<span class="badge ${VG[v][0]}">${VG[v][1]}</span>`;
   const auf = new Set();   // aufgeklappte SDB
-  const views = { async gef(arg) { return arg ? vorgang(arg) : uebersicht(); } };
+  const views = { async gef(arg) { return String(arg || '').startsWith('ba~') ? GefBa.ansicht(arg.slice(3)) : arg ? vorgang(arg) : uebersicht(); } };
   const zeile = (n, t) => `<div class="lrow"><a href="#gef/${e(n.id)}"><span class="grow">${t}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${Vorgang.wegKnopf('gefWeg', n.id)}</div>`;
-  const zeileDrive = (x, t) => `<div class="lrow"><a href="https://drive.google.com/file/d/${e(x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${t}</span><span class="badge ok">in Drive ↗</span></a>
-    <button type="button" class="btn" data-act="gefFort" data-id="${e(x.driveId)}" data-kunde="${e(x.kunde)}" data-busy="Verzeichnis wird geladen">Fortschreiben</button>${Vorgang.wegKnopf('gefWeg', x.id)}</div>`;
+  const zeileDrive = (x, t) => `<div class="lrow gefdr"><a href="https://drive.google.com/file/d/${e(x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${t}</span><span class="badge ok">in Drive ↗</span></a>
+    <button type="button" class="btn" data-act="gefFort" data-id="${e(x.driveId)}" data-kunde="${e(x.kunde)}" data-busy="Verzeichnis wird geladen">Fortschreiben</button>${GefBa.knopf(x.driveId, x.kunde)}${Vorgang.wegKnopf('gefWeg', x.id)}</div>`;
   async function start(kundeId) {
     const v = (await DB.setting('gefVorlagen')) || {};
     const k = f => kundeId ? `<button type="button" class="btn tile" data-act="gefNeu" data-form="${f}" data-id="${e(kundeId)}" ${v[f] ? '' : 'disabled'}>Neu: ${FORM[f]}<small>${f === 'lang' ? '18 Spalten, Zusatzdaten, Protokoll' : '9 Spalten, ein Blatt'}</small></button>` : `<button type="button" class="btn tile" data-act="gefErstKunde">Neu: ${FORM[f]}<small>zuerst Kunde wählen</small></button>`;
@@ -457,7 +457,7 @@ const Gef = (() => {
           <button type="button" class="btn" data-act="gefExcel" data-id="${e(n.id)}">Herunterladen</button>
           ${navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(n.excel.driveId)}" data-name="${e(n.excel.name)}" data-mime="${GefXlsx.MIME}">Teilen</button>` : ''}
           <a class="btn" href="#dateien/${e(k.id)}~${e(n.ablage.ordnerId)}">Ordner beim Kunden</a></p>
-        <p><button type="button" class="btn" data-act="gefFort" data-id="${e(n.excel.driveId)}" data-kunde="${e(k.id ? api.kSchl(k) : '')}" data-busy="Verzeichnis wird geladen">Fortschreiben (neue Sicherheitsdatenblätter)</button></p></div>
+        <p><button type="button" class="btn" data-act="gefFort" data-id="${e(n.excel.driveId)}" data-kunde="${e(k.id ? api.kSchl(k) : '')}" data-busy="Verzeichnis wird geladen">Fortschreiben (neue Sicherheitsdatenblätter)</button> ${k.id ? GefBa.knopf(n.excel.driveId, api.kSchl(k), 'Betriebsanweisungen anfordern') : ''}</p></div>
       ${r.zeilen.length ? `<h3>Sicherheitsdatenblätter</h3><div class="list card">${r.zeilen.map(x => `<div class="lrow fremd"><span class="grow">${e(x.name || x.datei)}<br><span class="mut">${e([x.text, x.geaendert.length ? 'Geändert: ' + x.geaendert.join(', ') : ''].filter(Boolean).join(' ') || x.datei)}</span></span>${badge(x.vorgang)}</div>`).join('')}</div>` : ''}
       ${r.offen.length ? `<h3>Offene betriebliche Angaben (${r.offen.length})</h3><div class="card"><p>${r.offen.map(e).join('; ')}</p><p class="mut">In der Excel eintragen oder über „Fortschreiben“ ergänzen.</p></div>` : ''}
       <p>${Vorgang.wegKnopf('gefWeg', n.id, 'Aus der App entfernen')}</p>`;
@@ -476,6 +476,7 @@ const Gef = (() => {
     location.hash = 'gef/' + n.id;
   }
   async function aktion(t) {
+    if (await GefBa.aktion(t)) return true;
     const id = t.dataset.id, sid = t.dataset.sdb;
     switch (t.dataset.act) {
       case 'gefErstKunde': { api.toast('Bitte zuerst oben den Kunden wählen.'); const s = document.getElementById('gefKunde'); if (s) s.focus(); return true; }
@@ -557,7 +558,7 @@ const Gef = (() => {
     return false;
   }
   function init(a) {
-    api = a;
+    api = a; GefBa.init(a);
     const sicher = f => f.catch(err => { console.error(err); api.toast(err.message || String(err), 7000); });
     document.addEventListener('toggle', ev => { const d = ev.target; if (d.matches && d.matches('details.gefsdb')) auf[d.open ? 'add' : 'delete'](d.dataset.sdb); }, true);
     document.addEventListener('change', ev => {
@@ -577,5 +578,5 @@ const Gef = (() => {
       }
     });
   }
-  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, _test: { plan, abgleichen, lagerklasse, vergleich, ergaenzen } };
+  return { schl, gleich, views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, _test: { plan, abgleichen, lagerklasse, vergleich, ergaenzen } };
 })();

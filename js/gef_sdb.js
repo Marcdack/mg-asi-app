@@ -307,6 +307,6 @@ const Sdb = (() => {
     catch (err) { if (/PDF-Leser/.test(err.message)) throw err; return { datei, gueltig: false, hinweise: [], offen: [], grund: /password/i.test(err.name + err.message) ? 'PDF ist mit einem Kennwort geschützt.' : 'PDF nicht lesbar.' }; }
     return auswerten(t, datei);
   }
-  return { lesen, auswerten, text, piktogramme, codes, basis, KLASSE, laden, datum };
+  return { lesen, auswerten, text, abschnitte, piktogramme, codes, basis, KLASSE, laden, datum };
 })();
 if (typeof module !== 'undefined') module.exports = Sdb;
