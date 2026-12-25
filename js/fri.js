@@ -156,7 +156,7 @@ const Fri = (() => {
       const id = zuordnen(b.kunde); if (!id) { ohneKunde++; continue; }
       if (begWeg.has(b.id)) { fuer(id).weg++; continue; }
       const f = fst.get(b.id);
-      fuer(id).begehungen.push({ ...b, maengel: f ? Fst.zusammen(f.liste, b.maengel || []).liste.filter(x => x.aktiv) : b.maengel || [] });
+      fuer(id).begehungen.push({ ...b, maengel: f ? Fst.zusammen(f.liste, b.maengel || []).liste.filter(Fst.istMangel) : b.maengel || [] });
     }
     for (const p of q.pruefungen) {
       const id = zuordnen(p.kunde); if (!id) { ohneKunde++; continue; }

@@ -33,6 +33,7 @@ const Fach = (() => {
     if (f.art === 'w') return (f.opt.find(x => x[0] === w) || [])[1] || w;
     return String(w);
   }
+  const jeDaten = (w, d) => typeof w === 'function' ? w(d) : w;   // Texte, die von den Angaben der Unterlage abhängen
   const zeigt = (f, d) => !f.wenn || f.wenn(d);
   function feldHtml(b, d, f, attr) {
     const w = d[f.k], a = `${attr(f.k)}`, t = `<span>${e(f.t)}</span>`, zusatz = ph => `<input type="text" ${attr(f.k + '_n')} value="${e(d[f.k + '_n'] || '')}" placeholder="${e(ph)}">`;
@@ -81,7 +82,7 @@ const Fach = (() => {
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${st.length ? `<span class="badge">Stand ${st[0].nr} vom ${api.datumDE(st[0].datum)}</span>` : '<span class="badge">noch kein Stand ausgegeben</span>'} ${geaendertSeit(b, f) ? '<span class="badge warn">seitdem geändert</span>' : ''}
         <p class="mut">${T.rolle}</p></div>
       ${T.oben ? T.oben(b, f) : ''}
-      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}${fotos(f.id, a.fotos)}</details>`;
+      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${jeDaten(a.hin, f.d)}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}${fotos(f.id, a.fotos)}</details>`;
         const l = teileVon(b, f, a.teile), art = T.teile[a.teile]; return `<h3>${e(a.t)} (${l.length})</h3>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${l.map((t, j) => teil(t, art, j)).join('')}<p><button type="button" class="btn" data-act="fachTeilNeu" data-id="${a.teile}">${art.neu}</button></p>`; }).join('')}
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, f.d.logo, 'data-fa="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="fachHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
@@ -124,7 +125,7 @@ const Fach = (() => {
       case 'fachSige': {   // ein Arbeitsablauf je Unterlage, erneutes Übernehmen aktualisiert nur Zeitraum, Firma und Bereich
         if (!(f.d.titel || '').trim()) { api.toast('Bitte zuerst eine Bezeichnung eintragen.'); return true; }
         const id = 'v_' + fid, alt = da(b.vorgaenge).find(v => v.id === id), kopf = { titel: f.d.titel, firmaId: f.d.firmaId || '', bereich: f.d.bereich || '', von: f.d.von || '', bis: f.d.bis || '', weg: false, g: jetzt() };
-        await B().baustelle(bid, q => { q.vorgaenge = q.vorgaenge || []; const v = q.vorgaenge.find(y => y.id === id), gef = [{ id: DB.id('g'), ueber: true, ...T.sigeGef }];
+        await B().baustelle(bid, q => { q.vorgaenge = q.vorgaenge || []; const v = q.vorgaenge.find(y => y.id === id), gef = [{ id: DB.id('g'), ueber: true, ...T.sigeGef, gr: jeDaten(T.sigeGef.gr, f.d) }];
           if (v) Object.assign(v, kopf, alt ? {} : { gef }); else q.vorgaenge.push({ id, gewerk: '', anhang2: T.anhang2(f), gef, erstellt: jetzt(), ...kopf }); });
         api.toast(alt ? 'Im SiGe-Plan aktualisiert.' : 'Als Arbeitsablauf in den SiGe-Plan übernommen.'); location.hash = '#sige/' + bid; return true;
       }
@@ -166,7 +167,7 @@ const Fach = (() => {
       const fotos = await BFoto.dokument(b, f.id, a.fotos, BR, { bild, masse, pflicht: !!stand });
       if (z.length || a.doc || fotos.length) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z)); O.push(...fotos);
     }
-    O.push(titel('Rechtsgrundlagen'), txt(T.quellen));
+    O.push(titel('Rechtsgrundlagen'), txt(jeDaten(T.quellen, f.d)));
     const alle = [...staende(b, f).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
     O.push(titel('Änderungsverzeichnis'), tabelle([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
     if (T.unterschrift) { O.push(titel(T.unterschrift[0]), par(run(' '), { after: 500, keep: 1 }), txt('_'.repeat(60), { after: 0 }), txt(T.unterschrift[1], { sz: 18 })); return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer }); }
