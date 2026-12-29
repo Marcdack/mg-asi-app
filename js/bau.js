@@ -304,7 +304,8 @@ const Bau = (() => {
       ${alt.length ? `<details class="card" id="bauAlt" ${zu ? '' : 'open'}><summary><b>Mängel aus früheren Begehungen (${alt.length})</b></summary>${alt.map(m => { const v = g.kontrolle[m.id] || {}, ref = 'k.' + m.id;
         return `<div class="ck"><div class="q"><b>${e(m.nr)}</b> ${e(m.text || 'ohne Beschreibung')}</div><div class="mut">${e([m.ort, firmaName(b, m.firmaId), m.massnahme].filter(Boolean).join(' · '))}</div>${fristHtml({ ...m, status: v.w === 'erledigt' ? 'erledigt' : 'offen' })}
           ${seg('bauKontrolle', m.id, [['erledigt', 'erledigt'], ['offen', 'weiter offen']], v.w)}
-          <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung" data-bauk="${e(m.id)}" value="${e(v.n || '')}" ${dis}>${kamera(ref, dis)}</div>${daumen(fotos, ref, dis)}</div>`; }).join('')}</details>` : ''}
+          <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung" data-bauk="${e(m.id)}" value="${e(v.n || '')}" ${dis}>${kamera(ref, dis)}</div>
+          ${v.w === 'offen' ? `<label class="f"><span>Neue Frist (leer = bisherige Frist bleibt)</span><input type="date" data-baukf="${e(m.id)}" value="${e(v.frist || '')}" ${dis}></label>` : ''}${daumen(fotos, ref, dis)}</div>`; }).join('')}</details>` : ''}
       <h3>Checkliste</h3>
       ${C.map((gr, i) => { const off = gr.p.filter(p => !(g.punkte[p.id] || {}).w).length, ma = g.maengel.filter(m => gr.p.some(p => p.id === m.punkt)).length;
         return `<details class="card" id="bauG${i}"><summary><b>${e(gr.g)}</b> <span class="mut">${off ? off + ' offen' : 'vollständig'}</span>${ma ? ` <span class="badge warn">${ma} Mängel</span>` : ''}</summary>
@@ -352,6 +353,7 @@ const Bau = (() => {
     if (d.bauda !== undefined) return begehung(id, g => { g.anwesend = g.anwesend.filter(x => x !== d.bauda).concat(w ? [d.bauda] : []); });
     if (d.baup !== undefined) return begehung(id, g => { g.punkte[d.baup] = { ...g.punkte[d.baup], n: w }; });
     if (d.bauk !== undefined) return begehung(id, g => { g.kontrolle[d.bauk] = { ...g.kontrolle[d.bauk], n: w }; });
+    if (d.baukf !== undefined) return begehung(id, g => { g.kontrolle[d.baukf] = { ...g.kontrolle[d.baukf], frist: w }; });
     if (d.baum !== undefined) {
       const [mid, f] = d.baum.split('.');
       await begehung(id, g => { const m = g.maengel.find(q => q.id === mid); if (!m) return;
@@ -485,16 +487,21 @@ const Bau = (() => {
     return true;
   }
   const naechsteNr = (b, id) => 1 + Math.max(0, ...da(b.begehungen).filter(x => x.id !== id).map(x => x.nr), ...da(b.maengel).filter(m => m.begehungId !== id).map(m => parseInt(m.nr, 10) || 0));
+  // Frist, die vor dieser Begehung galt
+  const fristVor = (m, g) => m.fristBei === g.id ? m.fristVor || '' : m.frist;
   // Mängel und Kontrollergebnisse der Begehung in die Baustelle übernehmen (auch nach erneutem Öffnen)
   function uebernehmen(b, g) {
     const g1 = jetzt();
     g.maengel.forEach((m, i) => {
       const alt = b.maengel.find(q => q.id === m.id), neu = { status: 'offen', ...alt, ...m, begehungId: g.id, datum: g.datum, nr: `${g.nr}.${i + 1}`, weg: false, g: g1 };
+      if (alt && alt.fristBei) Object.assign(neu, { frist: alt.frist, fristVor: m.frist });   // bei einer späteren Begehung verlängert
       if (alt) Object.assign(alt, neu); else b.maengel.push(neu);
     });
     for (const m of b.maengel) if (m.begehungId === g.id && !g.maengel.some(q => q.id === m.id)) { m.weg = true; m.g = g1; }
     for (const m of b.maengel) {
       const v = g.kontrolle[m.id]; if (m.begehungId === g.id) continue;
+      if (v && v.w === 'offen' && v.frist) Object.assign(m, { fristVor: fristVor(m, g), frist: v.frist, fristBei: g.id, g: g1 });
+      else if (m.fristBei === g.id) Object.assign(m, { frist: m.fristVor, fristVor: '', fristBei: null, g: g1 });
       if (v && v.w === 'erledigt') Object.assign(m, { status: 'erledigt', erledigtAm: g.datum, erledigtNotiz: v.n || `kontrolliert bei Begehung Nr. ${g.nr}`, erledigtBei: g.id, g: g1 });
       else if (m.erledigtBei === g.id) Object.assign(m, { status: 'offen', erledigtAm: null, erledigtNotiz: '', erledigtBei: null, g: g1 });
     }
@@ -516,7 +523,7 @@ const Bau = (() => {
     B.push(kv(zeilen.filter(z => z[1])));
     const alt = altOffen(g, b), n = st => g.maengel.filter(m => m.stufe === st).length, erl = alt.filter(m => (g.kontrolle[m.id] || {}).w === 'erledigt').length;
     B.push(titel('Ergebnis'));
-    B.push(txt(g.maengel.length ? `Neue Feststellungen: ${g.maengel.length}, davon ${n('gefahr')} mit sofortigem Handlungsbedarf, ${n('mangel')} Mängel mit Frist, ${n('hinweis')} Hinweise.` : 'Bei der Begehung wurden in den geprüften Punkten keine Mängel eingetragen.'));
+    B.push(txt(g.maengel.length ? `Neue Feststellungen: ${g.maengel.length}, davon ${n('gefahr')} mit sofortigem Handlungsbedarf, ${n('mangel') === 1 ? '1 Mangel' : `${n('mangel')} Mängel`} mit Frist, ${n('hinweis') === 1 ? '1 Hinweis' : `${n('hinweis')} Hinweise`}.` : 'Bei der Begehung wurden in den geprüften Punkten keine Mängel eingetragen.'));
     if (alt.length) B.push(txt(`Frühere Mängel: ${erl} erledigt, ${alt.length - erl} weiter offen.`));
     if (n('gefahr')) B.push(txt('Bei Feststellungen mit der Einstufung „Gefahr, sofort“ sind die betroffenen Arbeiten bis zur Beseitigung einzustellen.', { b: 1 }));
     if (g.maengel.length) {
@@ -527,7 +534,7 @@ const Bau = (() => {
     if (alt.length) {
       B.push(titel('Kontrolle früherer Mängel'));
       B.push(tabelle([650, 1750, 2750, 2288, 2200], ['Nr.', 'Ort, Firma', 'Feststellung', 'Stand', 'Foto'], alt.map(m => { const v = g.kontrolle[m.id] || {}, ok = v.w === 'erledigt';
-        return [m.nr, [m.ort, firmaName(b, m.firmaId)].filter(Boolean).join('\n'), `${m.text}\n(vom ${api.datumDE(m.datum)})`, { t: [ok ? 'erledigt' : v.w ? 'weiter offen' : 'nicht kontrolliert, weiter offen', !ok && m.frist ? 'Frist: ' + api.datumDE(m.frist) : '', v.n].filter(Boolean).join('\n'), fill: ok ? FARBE.erledigt : FARBE.offen }, fotoZelle('k.' + m.id)]; })));
+        return [m.nr, [m.ort, firmaName(b, m.firmaId)].filter(Boolean).join('\n'), `${m.text}\n(vom ${api.datumDE(m.datum)})`, { t: [ok ? 'erledigt' : v.w ? 'weiter offen' : 'nicht kontrolliert, weiter offen', !ok && fristVor(m, g) ? `Frist: ${api.datumDE(fristVor(m, g))}${fristVor(m, g) < g.datum ? ', überschritten' : ''}` : '', v.w === 'offen' && v.frist ? `Neue Frist: ${api.datumDE(v.frist)}` : '', v.n].filter(Boolean).join('\n'), fill: ok ? FARBE.erledigt : FARBE.offen }, fotoZelle('k.' + m.id)]; })));
     }
     B.push(titel('Prüfpunkte'));
     B.push(tabelle([650, 4700, 1100, 3188], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung'], C.flatMap(gr => [[{ t: gr.g, b: 1, fill: 'EEF3F3', span: 4, keep: 1 }], ...gr.p.map(p => { const v = g.punkte[p.id] || {}, l = g.maengel.map((m, i) => m.punkt === p.id ? `${nr}.${i + 1}` : '').filter(Boolean);
@@ -612,7 +619,7 @@ const Bau = (() => {
     const kunde = { typ: k2.typ, ...(istSvg(b) ? { sigekoFuer: 'svg' } : { myasiId: k2.myasiId || null }), nr: k2.nr || null, name: k2.name };
     const daten = { format: 'mg-asi-baustellenbegehung/1', app: CONFIG.appVersion, kunde, baustelle: { id: b.id, ...Object.fromEntries(Object.entries(b.stamm).filter(([k]) => !/^(kalk|ang_)/.test(k))), pflichten: pflichten(b.stamm) }, firmen: da(b.firmen), nr: g.nr, datum: g.datum, beginn: g.beginn, ende: g.ende, wetter: g.wetter, teilnehmer: g.teilnehmer, arbeiten: g.arbeiten,
       angetroffen: g.anwesend, bemerkung: g.bemerkung, kundenlogo: !!g.logo, punkte: PUNKTE.map(p => ({ id: p.id, frage: p.q, grundlage: p.gr, ...(g.punkte[p.id] || {}) })), maengel: g.maengel.map((m, i) => ({ ...m, nr: `${g.nr}.${i + 1}`, firma: firmaName(b, m.firmaId) })),
-      kontrolle: altOffen(g, b).map(m => ({ nr: m.nr, text: m.text, ...(g.kontrolle[m.id] || {}) })), fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: refTxt(f), aufgenommen: f.aufgenommen })), protokoll: { docxId: g.docxId, pdfId: g.pdfId || null }, ablage: g.ablage, uebertragen: jetzt() };
+      kontrolle: altOffen(g, b).map(m => ({ nr: m.nr, text: m.text, fristBisher: fristVor(m, g), ...(g.kontrolle[m.id] || {}) })), fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: refTxt(f), aufgenommen: f.aufgenommen })), protokoll: { docxId: g.docxId, pdfId: g.pdfId || null }, ablage: g.ablage, uebertragen: jetzt() };
     g.jsonId = await Drive.upload(dateiname(g, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, g.jsonId || undefined);
     if (!g.auftragAngelegt) {
       const am = jetzt(), auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'baustellenprotokoll', erstellt: am, status: 'offen', kunde, baubegehung: { fileId: g.jsonId, baustelle: b.stamm.name, nr: g.nr, datum: g.datum, ordnerId: dir, protokollDocx: g.docxId },
@@ -636,7 +643,7 @@ const Bau = (() => {
 
   function init(a) {
     api = a;
-    const FELDER = ['baus', 'bauanh', 'baufirma', 'bauda', 'baup', 'bauk', 'baum', 'baug'].map(x => `[data-${x}]`).join(',');
+    const FELDER = ['baus', 'bauanh', 'baufirma', 'bauda', 'baup', 'bauk', 'baukf', 'baum', 'baug'].map(x => `[data-${x}]`).join(',');
     const fehler = err => api.toast(err.message || String(err), 6000), warte = new WeakMap();
     document.addEventListener('change', ev => {
       const el = ev.target; if (!el.matches) return;

@@ -12,7 +12,7 @@ const Vor = (() => {
       { k: 'ort', t: '1. Ort der Baustelle', pflicht: 1, auto: b => [b.stamm.name, Bau.teile.adresse(b)].filter(Boolean).join('\n') },
       { k: 'bauherr', t: '2. Name und Anschrift des Bauherrn', pflicht: 1, auto: b => b.stamm.bauherr },
       { k: 'art', t: '3. Art des Bauvorhabens', pflicht: 1, auto: b => b.stamm.art },
-      { k: 'dritter', t: '4. Anstelle des Bauherrn verantwortlicher Dritter, Name und Anschrift', auto: b => b.stamm.dritter },
+      { k: 'dritter', t: '4. Anstelle des Bauherrn verantwortlicher Dritter, Name und Anschrift', auto: b => b.stamm.dritter, sonst: 'keiner eingetragen' },
       { k: 'koordP', t: '5. Koordinator für die Planung der Ausführung, Name und Anschrift', auto: sigeko }, { k: 'koordA', t: '5. Koordinator für die Ausführung, Name und Anschrift', auto: sigeko },
       { k: 'beginn', t: '6. Voraussichtlicher Beginn', art: 'z', pflicht: 1, auto: b => de(b.stamm.beginn) }, { k: 'dauer', t: '6. Voraussichtliche Dauer', art: 'z', pflicht: 1, auto: dauer },
       { k: 'hoechst', t: '7. Höchstzahl der gleichzeitig Beschäftigten', art: 'z', pflicht: 1, auto: b => b.stamm.gleichzeitig }, { k: 'arbeitgeber', t: '8. Voraussichtliche Zahl der Arbeitgeber', art: 'z', pflicht: 1 },
@@ -25,6 +25,8 @@ const Vor = (() => {
     if (p.vorankuendigung === false) w.push('Nach den eingetragenen Werten ist keine Vorankündigung erforderlich.');
     if (p.vorankuendigung === null) w.push('Pflicht zur Vorankündigung noch nicht beurteilt, Angaben auf der Baustelle fehlen.');
     if (p.koordinator && !(d.koordA || sigeko(b)).trim()) w.push('Mehrere Arbeitgeber, aber kein Koordinator eingetragen.');
+    const ohne = [['Bauherr', d.bauherr || b.stamm.bauherr], ['beauftragter Dritter', d.dritter || b.stamm.dritter], ['Koordinator für die Planung', d.koordP || sigeko(b)], ['Koordinator für die Ausführung', d.koordA || sigeko(b)]].filter(([, t]) => String(t || '').trim() && !/\b\d{5}\b/.test(t)).map(x => x[0]);
+    if (ohne.length) w.push(`Anschrift mit Postleitzahl fehlt: ${ohne.join(', ')}. Anhang I BaustellV verlangt Name und Anschrift.`);
     if (beginn) { const frist = new Date(Date.parse(beginn) - 14 * TAG).toISOString().slice(0, 10), heute = new Date().toLocaleDateString('sv-SE');
       if (d.gesendet > frist) w.push(`Übermittelt weniger als zwei Wochen vor dem eingetragenen Baubeginn (Frist war ${de(frist)}).`);
       else if (!d.gesendet && p.vorankuendigung) w.push(heute > frist ? `Frist für die Übermittlung (${de(frist)}, zwei Wochen vor Baubeginn) ist verstrichen.` : `Spätestens am ${de(frist)} übermitteln (zwei Wochen vor Einrichtung der Baustelle, gerechnet ab Baubeginn).`); }
