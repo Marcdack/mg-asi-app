@@ -318,3 +318,17 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 .gefba table.kv{overflow-wrap:anywhere;margin:4px 0 10px}
 .gefbakn{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:700px){.lrow.gefdr{flex-wrap:wrap;padding-bottom:8px}.list .lrow.gefdr>a{flex:1 0 100%;border-bottom:0}.lrow.gefdr>.btn{flex:0 0 auto;width:auto;padding:8px 10px}}
+
+/* Menüführung am Handy (js/menue.js) */
+.mg{margin:16px 0 6px;font-size:14px;color:var(--mut);font-weight:600}
+.mliste{padding:0 12px;margin-bottom:10px}
+.mz{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 0;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+.mliste>:last-child,.mliste>:last-child .mz{border-bottom:0}
+.mz .grow{overflow-wrap:anywhere;line-height:1.35}.mz b{font-weight:600}
+.mk{margin:-8px 0 10px}
+.mzwei{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.mzwei.eins{grid-template-columns:1fr}
+.mgross{width:100%;min-height:56px;font-size:17px;margin:0 0 10px}
+.mdrei{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mdrei .btn{min-height:62px;padding:6px 4px;font-size:14px;font-weight:600;line-height:1.25;text-align:center;display:flex;flex-direction:column;gap:0}
+#kVorgaenge>details.card{padding:8px;margin:10px 0}
+#kStamm,#kGef,#kKd,#kBau{scroll-margin-top:72px}

@@ -28,7 +28,7 @@ const Info = (() => {
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     const out = [];
     const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', asa: 'sitzungen', lei: 'leistungen', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen' };
-    const dazu = (stand, art, kundeId, datum, href, kunde, modul) => out.push({ stand, modul: modul || MODUL[href.slice(1).split('/')[0]], art, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
+    const dazu = (stand, art, kundeId, datum, href, kunde, modul) => out.push({ stand, modul: modul || MODUL[href.slice(1).split('/')[0]], art, kundeId, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
     for (const b of await DB.all('besuche')) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
       else if (b.status === 'abgeschlossen' || b.ckGeaendert) dazu('wartet', b.ckGeaendert ? 'Begehung (Checkliste geändert)' : 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
@@ -55,7 +55,7 @@ const Info = (() => {
   async function meldenJetzt(immer) {
     const g = await geraet();
     const inhalt = { format: 'mg-asi-geraet/1', id: g.id, name: g.name, art: g.art, app: CONFIG.appVersion,
-      eintraege: (await lokal()).map(({ href, modul, ...x }) => x),
+      eintraege: (await lokal()).map(({ href, modul, kundeId, ...x }) => x),
       gesehen: (await DB.setting('infoGesehen')) || [], weg: (await DB.setting('infoWeg')) || [] };
     const abdruck = JSON.stringify(inhalt);
     if (!immer && (await DB.setting('geraetAbdruck')) === abdruck) return;
@@ -131,7 +131,9 @@ const Info = (() => {
         : (s.fehler || []).length ? `Nicht vollständig aktualisiert (${s.fehler.join('; ')}).` : '';
     return `<p class="mut infostand">Stand ${zeit(s.zeit)}${grund ? `<br>${api.e(grund)}` : ''}</p>`;
   }
-  // Block für Desktop (PC) und Start (Handy)
+  // Zahlen für die Zeile „Infocenter“ auf der Startseite am Handy
+  async function kurz() { const d = await sammeln(); return { wartet: d.wartet.length, auftraege: d.auftraege.length, klaerung: d.klaerung.length, ergebnisse: d.ergebnisse.length }; }
+  // Block für die Zentrale am PC
   async function block() {
     const d = await sammeln(), dr = await Fri.dringend();
     const k = (key, kl = '') => { const n = key === 'entwuerfe' || key === 'wartet' || d.geladen ? d[key].length : '?'; return `<a class="kpi ${n ? kl : ''}" href="#info/${key}"><b>${n}</b><span>${STUFEN[key]}</span></a>`; };
@@ -213,5 +215,5 @@ const Info = (() => {
       if (navigator.onLine && await Drive.bereit()) melden().catch(err => console.warn('Gerätestand', err));
     });
   }
-  return { init, views, aktion, block, abschluss, melden, lokal, geraeteLaden, standSetzen };
+  return { init, views, aktion, block, kurz, standZeile, abschluss, melden, lokal, geraeteLaden, standSetzen };
 })();
