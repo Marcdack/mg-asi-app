@@ -186,7 +186,7 @@ const GfB = (() => {
         <p class="mut">Kunde wählen. Danach Vorlage(n) aus myASI wählen und die Basis-Checkliste ausfüllen.</p>
         <div class="row"><select id="gfbKunde" style="flex:1"><option value="">Kunde wählen …</option>
           ${kunden.map(k => `<option value="${e(k.id)}">${e(k.name)}${k.typ === 'asd' ? ' (' + e(k.nr || '') + ')' : ' (Individual)'}</option>`).join('')}</select>
-          <button class="btn pri" data-act="gfbNeu">Anlegen</button></div></div>
+          <button class="btn pri" data-act="gfbNeu">Anlegen</button></div>${Vorgang.kundenLeer(kunden, kunden)}</div>
       <p><a class="btn" href="#gfbm">GfB aus myASI ansehen</a></p>
       <h3>Checklisten im Gerät</h3>
       <div class="list card">${zeilen.join('') || '<span class="mut">keine</span>'}</div>

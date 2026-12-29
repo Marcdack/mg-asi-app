@@ -257,7 +257,7 @@ const BA = (() => {
     }
     const b = cur;
     const ans = await DB.setting('ansicht'); const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
-    const kunden = (await DB.all('kunden')).filter(k => k.id === b.kundeId || !aus.has(k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id)).sort((x, y) => x.name.localeCompare(y.name, 'de'));
+    const alleK = await DB.all('kunden'), kunden = alleK.filter(k => k.id === b.kundeId || !aus.has(k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id)).sort((x, y) => x.name.localeCompare(y.name, 'de'));
     const t = BAVM[b.vorlage];
     const vw = b.vw || {}, st = await stand(b);
     const KF = [['gegenstand', 'Gegenstand (Bezeichnung unter der Farbleiste)'], ['arbeitsplatz', 'Arbeitsplatz / Bereich'], ['taetigkeit', 'Tätigkeit'], ['hersteller', 'Hersteller / Typ'], ['unterlagen', 'Vorliegende Unterlagen (Betriebsanleitung, SDB)']];
@@ -269,9 +269,9 @@ const BA = (() => {
         <div class="card" style="border-left:8px solid ${farbe}">
           <label class="f"><span>Kunde</span><select data-baf="kundeId" ${b.stoff ? 'disabled' : ''}>
             <option value="">wählen</option>
-            <optgroup label="ASD-Kunden (myASI)">${kunden.filter(k => k.typ === 'asd').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})${k.gesperrt ? ' gesperrt' : ''}</option>`).join('')}</optgroup>
-            <optgroup label="Individual-Kunden">${kunden.filter(k => k.typ === 'ind').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)}</option>`).join('')}</optgroup>
-          </select></label>
+            ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', kunden.filter(k => k.typ === 'asd').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})${k.gesperrt ? ' gesperrt' : ''}</option>`).join(''))}
+            ${Vorgang.kundenGruppe('Individual-Kunden', kunden.filter(k => k.typ === 'ind').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)}</option>`).join(''))}
+          </select></label>${Vorgang.kundenLeer(kunden, alleK)}
           ${KF.slice(0, 1).map(([k, l]) => `<label class="f"><span>${e(l)}</span><input type="text" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
           <label class="f"><span>Aufgabe / Beschreibung (daraus werden Farbe und Piktogramme abgeleitet)</span><textarea rows="4" data-baf="kopf.notiz">${e(b.kopf.notiz || '')}</textarea></label>
           <details data-baopen="kopf" ${b._open && b._open.kopf ? 'open' : ''}><summary class="mut">Weitere Angaben (optional)${KF.slice(1).some(([k]) => b.kopf[k]) ? ', ausgefüllt' : ''}</summary>
