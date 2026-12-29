@@ -228,8 +228,8 @@ const Fri = (() => {
   // Gemeinsame Mängelliste eines Kunden (ohne Baustellen)
   const STUFE = { P1: 'Sofortmaßnahme', P2: 'hohe Priorität', P3: 'mittlere Priorität', P4: 'Verbesserung', NV: 'nicht verifiziert', rot: 'rot, sofort', orange: 'orange', mangel: 'Mangel' };
   function maengel(k, B) {
-    const out = [], dazu = (m, extra) => { const s = B.ein['m|' + m.key] || {}; out.push({ ...m, ...extra, erledigt: s.erledigt || '', notiz: s.notiz || '', frist: s.frist || '', wer: s.wer || '', eigen: true }); };
-    for (const b of B.fuer(k.id).begehungen) for (const x of b.maengel) dazu({ key: `b|${b.id}|${x.key}`, titel: x.titel || x.frage || 'ohne Titel', text: [x.titel !== x.feststellung ? x.feststellung : '', ...(x.massnahmen || []).map(m => m.text)].filter(Boolean).join('; '), stufe: x.code },
+    const out = [], dazu = (m, extra) => { const s = B.ein['m|' + m.key] || {}; out.push({ ...m, ...extra, erledigt: s.erledigt || '', notiz: s.notiz || '', frist: s.frist !== undefined ? s.frist : m.frist || '', wer: s.wer !== undefined ? s.wer : m.wer || '', eigen: true }); };
+    for (const b of B.fuer(k.id).begehungen) for (const x of b.maengel) dazu({ key: `b|${b.id}|${x.key}`, titel: x.titel || x.frage || 'ohne Titel', text: [x.titel !== x.feststellung ? x.feststellung : '', ...(x.massnahmen || []).map(m => m.text)].filter(Boolean).join('; '), stufe: x.code, frist: x.frist, wer: x.wer },
       { quelle: 'Begehung', datum: b.datum, href: '#dbeg/' + b.id, sofort: x.code === 'P1' });
     for (const p of B.fuer(k.id).pruefungen) if (!p.weg) for (const x of p.maengel) dazu(x, { quelle: p.teil === 'regal' ? 'Regalprüfung' : 'Leiterprüfung', datum: p.datum, sofort: x.stufe === 'rot' });
     for (const m of B.asa(k).offen) out.push({ key: m.id, titel: m.text, text: '', stufe: '', quelle: 'ASA-Sitzung', datum: m.seit, frist: m.bis || '', wer: m.wer || '', erledigt: '', asa: true });

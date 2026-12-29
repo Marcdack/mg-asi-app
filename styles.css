@@ -336,3 +336,9 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 html .btn[data-um][aria-expanded=true]{background:var(--pe2)}
 .mgross{gap:10px}
 .mteile>details{margin:10px 0;scroll-margin-top:72px}.mteile>details:not([open]){display:none}
+
+/* Feststellungen vor Ort, Markieren und Ausschnitt */
+.vof{padding:0}.vof>summary{padding:12px 14px;cursor:pointer;overflow-wrap:anywhere}.vof>summary>.mut{display:block}.vof>:not(summary){margin-left:14px;margin-right:14px}.vof>:last-child{margin-bottom:14px}
+.vof .f{display:block;margin-top:10px}.vof .seg button{min-height:44px;padding:6px 4px;font-size:15px}.vof-foto{margin-top:10px}
+.fv-werk{flex-wrap:wrap;padding-bottom:0}.fv-werk select{width:auto;max-width:100%;flex:0 1 220px}
+.fve .fv-bild{padding:4px}.fve canvas{max-width:100%;max-height:100%;touch-action:none;cursor:crosshair}.fve .fv-fuss{flex-wrap:wrap}.fve .seg{flex:1 1 220px}.fve .seg button{min-height:44px;color:var(--ink)}.fve .seg button[aria-pressed=true]{color:#fff}

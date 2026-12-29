@@ -334,6 +334,7 @@ ${stamm}        </div>
       const k = await DB.get('kunden', b.kundeId);
       const dateien = await DB.byIndex('dateien', 'besuch', id);
       const fotos = dateien.filter(d => d.art === 'foto').sort((a, c) => a.nr - c.nr);
+      const frei = fotos.filter(f => !f.fst || !(b.feststellungen || []).some(x => x.id === f.fst));   // ohne Feststellung
       const sdb = dateien.filter(d => d.art === 'sdb');
       const zu = b.status !== 'erfassung';
       const bereiche = b.bereiche || [];
@@ -366,7 +367,9 @@ ${stamm}        </div>
         ${await Ckl.besuchBlock(b, k, zu)}
         ${ablageHtml(b.ablage)}
 
-        <h3>Fotos (${fotos.length}, ausgewählt ${fotos.filter(f => f.auswahl).length})</h3>
+        ${Vof.block(b, k, fotos, zu)}
+
+        <h3>Weitere Fotos (${frei.length}, ausgewählt ${frei.filter(f => f.auswahl).length})</h3>
         <div class="card">
           ${zu ? '' : `
           <div class="row">
@@ -376,8 +379,8 @@ ${stamm}        </div>
             <label class="btn ye grow">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1"></label>
             <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto"></label>
           </div>`}
-          <p class="mut">Foto antippen: groß ansehen oder aus der App entfernen (Original in der Galerie bleibt). Kreis oben rechts: für Drive auswählen (gelb umrandet = wird übertragen).</p>
-          <div class="photos">${fotos.map(f => `<div class="ph ${f.auswahl ? 'sel' : ''}">
+          <p class="mut">Foto antippen: groß ansehen, markieren, Ausschnitt, einer Feststellung zuordnen oder aus der App entfernen (Original in der Galerie bleibt). Kreis oben rechts: für Drive auswählen (gelb umrandet = wird übertragen).</p>
+          <div class="photos">${frei.map(f => `<div class="ph ${f.auswahl ? 'sel' : ''}">
               <img alt="${e(f.bereich)} ${f.nr}" src="${objUrl(f.thumb || f.blob)}" data-foto="${e(f.id)}" ${b.status === 'erfassung' ? '' : 'data-fotoweg="0"'}><button type="button" class="chk" data-act="fotoWahl" data-id="${e(f.id)}" ${f.driveId ? 'disabled' : ''} aria-label="für Drive auswählen">${f.driveId ? '☁' : f.auswahl ? '✓' : ''}</button><span class="cap">${e(f.bereich)} ${f.nr}</span></div>`).join('')}</div>
         </div>
 
@@ -455,7 +458,8 @@ ${stamm}        </div>
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
-  Foto.init({ toast, render: () => render() });
+  Foto.init({ toast, render: () => render(), verkleinern });
+  Vof.init({ e, toast, datumDE, render: () => render(), aktuell: () => aktuell, aendern: (fn, id) => besuchAendern(fn, false, id), verkleinern });
   MyASI.init({ e, toast, render: () => render(), sync: () => abgleichen({ nur: ['kunden'] }) });
   Dateien.init({ e, toast, render: () => render() });
   GfB.init({ e, toast, datumDE, render: () => render() });
@@ -560,12 +564,18 @@ ${stamm}        </div>
   }
 
   // ---------- Aktionen ----------
-  async function besuchAendern(fn, checkliste) {
-    const b = await DB.get('besuche', aktuell.arg);
-    fn(b); b.geaendert = new Date().toISOString();
-    if (checkliste && b.status === 'synchronisiert') b.ckGeaendert = true;
-    await DB.put('besuche', b);
-    return b;
+  // Änderungen am Besuch nacheinander, damit gleichzeitiges Tippen und Fotografieren sich nicht überschreibt
+  let besuchKette = Promise.resolve();
+  function besuchAendern(fn, checkliste, id = aktuell.arg) {
+    const l = besuchKette.then(async () => {
+      const b = await DB.get('besuche', id); if (!b) throw new Error('Besuch nicht gefunden.');
+      fn(b); b.geaendert = new Date().toISOString();
+      if (checkliste && b.status === 'synchronisiert') b.ckGeaendert = true;
+      await DB.put('besuche', b);
+      return b;
+    });
+    besuchKette = l.catch(() => {});
+    return l;
   }
   function zeitAus(datum, hhmm) { return hhmm ? new Date(`${datum}T${hhmm}`).toISOString() : null; }
 
@@ -666,6 +676,8 @@ ${stamm}        </div>
           t.closest('.ph').classList.toggle('sel', f.auswahl); t.textContent = f.auswahl ? '✓' : ''; return;
         }
         case 'abschliessen': {
+          const offenF = await Vof.hinweis(aktuell.arg);
+          if (offenF && !confirm(offenF + '\n\nTrotzdem abschließen?')) return;
           const b = await DB.get('besuche', aktuell.arg);
           let ende = b.ende;
           if (!ende) {
@@ -690,6 +702,7 @@ ${stamm}        </div>
           toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
         }
         default:
+          if (await Vof.aktion(t)) return;
           if (await Desktop.aktion(t)) return;
           if (await BA.aktion(t)) return;
           if (await MyASI.aktion(t.dataset.act, t)) return;
@@ -737,6 +750,7 @@ ${stamm}        </div>
     const ausB = t.type === 'file' ? Busy.an('Datei wird verarbeitet …') : Busy.an('Speichert …');
     try {
       if (t.dataset.act === 'fotoKopie') { await DB.setting('fotoKopie', t.checked); toast(t.checked ? 'Kopie ins Gerät: an.' : 'Kopie ins Gerät: aus.'); return; }
+      if (t.dataset.vof) { await Vof.geaendert(t); return; }
       if (t.dataset.feld) {
         await besuchAendern(b => {
           if (t.dataset.feld === 'beginn' || t.dataset.feld === 'ende') b[t.dataset.feld] = zeitAus(b.datum, t.value);
@@ -756,14 +770,18 @@ ${stamm}        </div>
       } else if (t.dataset.act === 'foto' && t.files.length) {
         const files = [...t.files]; t.value = '';
         toast(`${files.length} Foto(s) werden gespeichert …`);
+        await Vof.sichern();
+        let vofRef = t.dataset.vofref || '';
         for (const file of files) {
           const zeit = await aufnahmezeit(file);
           const blob = await verkleinern(file, CONFIG.foto.maxKante, CONFIG.foto.qualitaet);
           const thumb = await verkleinern(blob, 320, 0.7);
-          const b = await besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; });
+          let ziel = null;
+          const b = await besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; ziel = vofRef ? Vof.fotoZiel(x, vofRef) : null; });
+          if (ziel) vofRef = ziel.id;
           const fotoId = DB.id('f');
           if (t.dataset.cklref) await Ckl.fotoVerknuepfen(b.id, t.dataset.cklref, fotoId);
-          await DB.put('dateien', { id: fotoId, besuchId: b.id, art: 'foto', nr: b.fotoNr, bereich: b.aktBereich || 'Allgemein',
+          await DB.put('dateien', { id: fotoId, besuchId: b.id, art: 'foto', nr: b.fotoNr, bereich: ziel ? ziel.bereich : b.aktBereich || 'Allgemein', ...(ziel ? { fst: ziel.id } : {}),
             aufgenommen: zeit, blob, thumb, mime: 'image/jpeg', auswahl: true, driveId: null });
           // Kopie des Originals ins Gerät (Download-Ordner), nur bei Aufnahme mit der App-Kamera; Galerie-Fotos sind schon im Gerät
           if (t.dataset.kamera && (await DB.setting('fotoKopie')) !== false) {
@@ -1150,7 +1168,7 @@ ${stamm}        </div>
         if (f.driveId) continue;
         Busy.text(`Abgleich: Besuch ${bNr} von ${bAnz}, Foto ${fNr} von ${fotos.length} …`);
         f.dateiname = `${b.datum}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
-        f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir); f.driveParent = bildDir;
+        f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir); f.driveParent = bildDir; delete f.original;   // übertragen, unmarkierte Fassung wird nicht mehr gebraucht
         await DB.put('dateien', f); n++;
       }
     }
@@ -1174,7 +1192,8 @@ ${stamm}        </div>
       kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
       datum: b.datum, beginn: b.beginn, ende: b.ende, anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
       bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
-      fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId })),
+      fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })),
+      feststellungen: Vof.daten(b, fotos),
       sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
       checklisten,
       status: 'erfasst', uebertragen: new Date().toISOString()
