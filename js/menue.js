@@ -21,6 +21,9 @@ const Menue = (() => {
 
   // Kacheln der Startseite (Marco 29.12.2026): Symbol, Titel, Anzahl
   const SYMBOL = {
+    schluessel: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.5 9.5l2 2"/>', laden: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/>',
+    foto: '<path d="M4 8h4l1.5-3h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>', speicher: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    abgleich: '<path d="M5 10a7 7 0 0 1 12-4l2 2M19 4v4h-4M19 14a7 7 0 0 1-12 4l-2-2M5 20v-4h4"/>', korb: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>', haken: '<path d="M4 6l1.5 1.5L8 5M4 12.5L5.5 14 8 11.5M4 19l1.5 1.5L8 18M11 6.5h9M11 13h9M11 19.5h9"/>',
     beg: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7"/>', stift: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
     uhr: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', fach: '<path d="M4 6h16v12H4zM4 13h5l1 2h4l1-2h5"/>',
     helm: '<path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/>', code: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3zM14 8h2M8 14v2"/>'
@@ -74,7 +77,7 @@ const Menue = (() => {
       const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => nach.get(id)).filter(Boolean);
       const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz(), bst = await baustellenAktiv();
       const neu = inf.klaerung ? zahl(inf.klaerung + ' klären', 'fr-d') : zahl(inf.ergebnisse || '');
-      return `${!((await DB.setting('clientId')) || CONFIG.clientId) ? '<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>' : ''}
+      return `${!((await DB.setting('clientId')) || CONFIG.clientId) ? '<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen/anmeldung">Einstellungen</a></div>' : ''}
         ${suchfeld()}
         ${trefferListe(kunden, kundeZeile, true)}
         <div id="sNormal">
@@ -182,5 +185,5 @@ const Menue = (() => {
     document.addEventListener('toggle', ev => { if (ev.target.parentElement && ev.target.parentElement.matches('.mteile')) knoepfeZeichnen(); }, true);
   }
   function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
-  return { init, views, aktion, leiste, gemerkt, kundeSeite, nachRender: filtern };
+  return { init, views, aktion, leiste, kachel, zahl, gemerkt, kundeSeite, nachRender: filtern };
 })();

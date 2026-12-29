@@ -170,7 +170,7 @@ const Ckl = (() => {
     const s = stand(b);
     if (!kat) return `<h3>Checklisten aus myASI</h3><div class="card"><p class="mut">Noch kein Checklisten-Katalog im Gerät.</p>
       <button type="button" class="btn" data-act="cklLaden">Katalog aus Drive laden</button>
-      <p class="mut">Gibt es den Katalog in Drive noch nicht, am PC unter Einstellungen „Checklisten-Vorlagen einlesen“.</p></div>`;
+      <p class="mut">Gibt es den Katalog in Drive noch nicht, am PC unter Einstellungen > „Checklisten-Vorlagen“ einlesen.</p></div>`;
     const listen = s.listen.map(id => listeVon(kat, id)).filter(Boolean);
     const vs = s.listen.length ? [] : vorschlag(k, kat);
     return `<h3>Checklisten aus myASI (${listen.length})</h3>
@@ -262,7 +262,7 @@ const Ckl = (() => {
   async function aktion(t) {
     switch (t.dataset.act) {
       case 'cklLaden': {
-        try { const k = await Busy.lauf('Checklisten-Katalog laden …', () => katalog(true)); api.toast(k ? `Katalog geladen: ${k.listen.length} Listen.` : 'Kein Katalog in Drive. Am PC unter Einstellungen „Checklisten-Vorlagen einlesen“.', 6000); }
+        try { const k = await Busy.lauf('Checklisten-Katalog laden …', () => katalog(true)); api.toast(k ? `Katalog geladen: ${k.listen.length} Listen.` : 'Kein Katalog in Drive. Am PC unter Einstellungen > „Checklisten-Vorlagen“ einlesen.', 6000); }
         catch (err) { api.toast(err.message || String(err), 7000); }
         api.render(); return true;
       }
@@ -270,7 +270,7 @@ const Ckl = (() => {
         if (!confirm('Alle Checklisten-Vorlagen aus myASI/_Vorlagen_myASI einlesen? Lädt ca. 90 Word-Dateien aus Drive (am besten am PC mit WLAN).')) return true;
         try {
           const k = await Busy.lauf('Vorlagen einlesen …', einlesen);
-          api.toast(`${k.listen.length} Listen eingelesen.${k.fehler.length ? ` ${k.fehler.length} Hinweise, siehe Einstellungen.` : ''}`, 7000);
+          api.toast(`${k.listen.length} Listen eingelesen.${k.fehler.length ? ` ${k.fehler.length} Hinweise, siehe unten.` : ''}`, 7000);
         } catch (err) { console.error(err); api.toast(err.message || String(err), 8000); }
         api.render(); return true;
       }
@@ -365,15 +365,15 @@ const Ckl = (() => {
     document.addEventListener('submit', ev => { if (ev.target.id === 'cklForm') { ev.preventDefault(); ev.stopImmediatePropagation(); auswahlSpeichern(ev.target).catch(err => api.toast(err.message || String(err), 6000)); } }, true);
   }
 
-  // Einstellungen: Katalog-Stand und Einlesen
+  // Einstellungen > „Checklisten-Vorlagen“ (nur am PC als Kachel): Stand und Einlesen
   async function einstellungenHtml() {
-    const kat = await DB.setting('cklKatalog');
-    return `<div class="card"><h3>Checklisten aus myASI</h3>
-      ${kat ? `<p>Katalog vom ${new Date(kat.erstellt).toLocaleString('de-DE')}: ${kat.listen.length} Listen (${kat.listen.filter(l => l.gruppe === 'pruef').length} Prüflisten, ${kat.listen.filter(l => l.gruppe === 'gfb').length} GfB-Checklisten).</p>
-        ${kat.fehler && kat.fehler.length ? `<details><summary>${kat.fehler.length} Hinweise beim Einlesen</summary><ul>${kat.fehler.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}` : '<p class="mut">Noch kein Katalog im Gerät.</p>'}
-      <div class="row"><button type="button" class="btn" data-act="cklLaden">Katalog aus Drive laden</button>
-      <button type="button" class="btn" data-act="cklEinlesen">Checklisten-Vorlagen einlesen</button></div>
-      <p class="mut">„Einlesen“ liest die Word-Vorlagen aus myASI/${ORDNER.wurzel} (${ORDNER.pruef}: ${PRUEF.length} Prüflisten, ${ORDNER.gfb}: alle) und speichert den Katalog in myASI/_app für alle Geräte. Am besten am PC. Die anderen Geräte holen ihn mit „Katalog aus Drive laden“ oder beim Abgleich.</p></div>`;
+    const kat = await DB.setting('cklKatalog'), zahl = g => kat.listen.filter(l => l.gruppe === g).length;
+    return `<div class="card">
+      <p>Aus diesen Vorlagen entstehen die Prüflisten in der Begehung und die GfB-Checklisten.</p>
+      ${kat ? `<p>Stand ${new Date(kat.erstellt).toLocaleString('de-DE')}: ${kat.listen.length} Listen (${zahl('pruef')} Prüflisten, ${zahl('gfb')} GfB-Checklisten).</p>
+        ${kat.fehler && kat.fehler.length ? `<details><summary>${kat.fehler.length} Hinweise beim Einlesen</summary><ul>${kat.fehler.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}` : '<p class="mut">Noch keine Vorlagen in diesem Gerät. „Alles abgleichen“ holt sie aus Drive.</p>'}
+      <button type="button" class="btn" data-act="cklEinlesen">Vorlagen neu einlesen</button>
+      <p class="mut">Nur nötig, wenn sich Word-Vorlagen in Drive unter myASI/${ORDNER.wurzel} geändert haben oder neue dazugekommen sind. Einmal am PC genügt, die anderen Geräte bekommen den neuen Stand über „Alles abgleichen“.</p></div>`;
   }
 
   // ---------- Abgleich: Word befüllen und ablegen ----------
