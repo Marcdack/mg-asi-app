@@ -10,8 +10,8 @@
 const Fri = (() => {
   let api;
   const LISTE = 'fristen.json', FORMAT = 'mg-asi-fristen/1';
-  const START = { gfbJahre: 3, begehungMonate: 12, vorlaufTage: 60 };
-  const WERTE = [['gfbJahre', 'GfB prüfen nach (Jahre)', 1, 10], ['begehungMonate', 'Nächste Begehung nach (Monate)', 1, 60], ['vorlaufTage', 'Als „bald fällig“ anzeigen (Tage vorher)', 7, 180]];
+  const START = { gfbJahre: 3, begehungAsd: 24, begehungInd: 12, vorlaufTage: 60 };
+  const WERTE = [['gfbJahre', 'GfB prüfen nach (Jahre)', 1, 10], ['begehungAsd', 'Nächste Begehung bei ASD-Kunden nach (Monate)', 1, 60], ['begehungInd', 'Nächste Begehung bei Individual-Kunden nach (Monate)', 1, 60], ['vorlaufTage', 'Als „bald fällig“ anzeigen (Tage vorher)', 7, 180]];
   // Dringlichkeit: d dringend, b bald fällig oder zu klären, f Angabe fehlt, o in Ordnung, n nichts erfasst
   const RANG = { d: 0, b: 1, f: 2, o: 3, n: 4 };
   const THEMEN = [['gfb', 'GfB'], ['beg', 'Begehung'], ['asa', 'ASA-Sitzung'], ['regal', 'Regalprüfung'], ['leiter', 'Leiterprüfung'], ['mangel', 'Mängel'], ['wv', 'Wiedervorlagen'], ['std', 'Stundenkonto']];
@@ -190,7 +190,7 @@ const Fri = (() => {
       mehr: [uf, !einzeln && n > 1 && !alt ? `Bekannt ist nur die jüngste Bewertung von ${n} GfB, einzelne können älter sein. Genauer mit dem Lesezeichen „myASI-GfB“.` : ''].filter(Boolean).join(' ') };
   }
   function fBegehung(k, B) {
-    const M = B.w.begehungMonate, h = k.typ === 'asd' && B.historie && B.historie.kunden && B.historie.kunden[k.nr], l = ((h && h.leistungen) || []).filter(x => istDatum(x.datum)).sort((a, b) => b.datum.localeCompare(a.datum));
+    const M = k.typ === 'asd' ? B.w.begehungAsd : B.w.begehungInd, h = k.typ === 'asd' && B.historie && B.historie.kunden && B.historie.kunden[k.nr], l = ((h && h.leistungen) || []).filter(x => istDatum(x.datum)).sort((a, b) => b.datum.localeCompare(a.datum));
     const app = B.fuer(k.id).begehungen.map(b => b.datum).sort().pop() || '', my = (l.find(x => BEGEHUNG_NR.has(+x.nr)) || {}).datum || '', letzte = app > my ? app : my, vo = l.find(x => VOR_ORT.has(+x.nr));
     const t = { art: 'beg', href: `#kunde/${k.id}`, fakt: letzte };
     if (!letzte) return { ...t, r: 'f', text: 'keine Begehung bekannt', mehr: vo ? `Letzte bekannte Leistung vor Ort laut myASI: ${vo.nr} am ${de(vo.datum)} (Auszug, nicht vollständig).` : '' };
