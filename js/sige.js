@@ -303,7 +303,7 @@ const Sige = (() => {
     O.push(titel('Hinweise'), T('Der Plan ist bei erheblichen Änderungen in der Ausführung anzupassen (§ 3 Abs. 3 BaustellV). Er ersetzt nicht die Gefährdungsbeurteilungen der Firmen. Die Verantwortung der Arbeitgeber für ihre Arbeitsschutzpflichten bleibt unberührt (§ 5 Abs. 3 BaustellV).'),
       ...(vs.some(v => v.gef.some(g => /(^|\n|; ?)[STOP]: /.test(g.m || ''))) ? [T('Maßnahmen: S = Substitution, T = technisch, O = organisatorisch, P = persönlich.')] : []), T('Rechtsstand: BaustellV zuletzt geändert am 17.12.2025, RAB 31 vom 12.11.2003 (geprüft am 23.12.2026).'));
     const alle = [...staende(b).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
-    O.push(titel('Änderungsverzeichnis'), tabelle([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
+    O.push(titel('Änderungsverzeichnis'), Word.verzeichnis([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
     O.push(titel('Unterschrift'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), T(`${api.datumDE(datum)}, ${PERSON}, ${s.rolle}`));
     return fertig(O, `SiGe-Plan ${s.name}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: true });

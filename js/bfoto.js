@@ -47,13 +47,13 @@ const BFoto = (() => {
   // ---------- Dokument: Fotos nebeneinander, beim zugehörigen Abschnitt ----------
   async function dokument(b, ref, stellen, breite, { bild, masse, pflicht }) {
     const l = stellen ? stellen.flatMap(([k, t]) => von(b, ref).filter(x => x.kat === k).map(x => [x, t])) : []; if (!l.length) return [];
-    const { par, run, tabelle } = Word, CM = 360000, n = breite > 10000 ? 3 : 2, w = Math.floor(breite / n), zellen = [], reihen = [];
+    const { par, run, tabelle } = Word, CM = 360000, m3 = breite > 10000 ? 3 : 2, w = Math.floor(breite / m3), n = Math.min(m3, l.length), zellen = [], reihen = [];
     for (const [x, t] of l) {
       const d = await DB.get('dateien', x.id); let blob = d && d.blob;
       // Auf einem anderen Gerät aufgenommen: aus Drive holen. Ein Stand darf nicht ohne das Foto entstehen (pflicht), eine Vorschau schon.
       if (!blob && x.driveId && (pflicht || (navigator.onLine && await Drive.bereit()))) try { blob = await Drive.blob(x.driveId); } catch (err) { if (pflicht) throw err; console.warn('Foto', err); }
       const kl = blob && await api.verkleinern(blob, 1200, 0.8), m = kl && await masse(kl);
-      zellen.push({ xml: par(kl ? bild(kl, m.w, m.h, (n === 3 ? 7.8 : 7.6) * CM, 5.6 * CM, `Foto ${x.nr}`) : run(x.driveId ? 'Foto liegt in Drive, in dieser Vorschau nicht enthalten' : 'Foto nicht verfügbar', { sz: 18 }), { after: 20, jc: 'center' }) + par(run(`Foto ${x.nr}, ${t}`, { b: 1, sz: 18 }) + (x.text ? run(`: ${x.text}`, { sz: 18 }) : ''), { after: 40, jc: 'center' }) });
+      zellen.push({ xml: par(kl ? bild(kl, m.w, m.h, (m3 === 3 ? 7.8 : 7.6) * CM, 5.6 * CM, `Foto ${x.nr}`) : run(x.driveId ? 'Foto liegt in Drive, in dieser Vorschau nicht enthalten' : 'Foto nicht verfügbar', { sz: 18 }), { after: 20, jc: 'center' }) + par(run(`Foto ${x.nr}, ${t}`, { b: 1, sz: 18 }) + (x.text ? run(`: ${x.text}`, { sz: 18 }) : ''), { after: 40, jc: 'center' }) });
     }
     for (let i = 0; i < zellen.length; i += n) reihen.push(Array.from({ length: n }, (_, j) => zellen[i + j] || ''));
     return [par('', { after: 0, keep: 1 }), tabelle(Array(n).fill(w), null, reihen)];

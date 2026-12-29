@@ -18,7 +18,7 @@ const Fach = (() => {
   // Abschnitte können Fotostellen haben: fotos: [[Kennung, Bezeichnung]] (js/bfoto.js)
   const geaendertSeit = (b, f) => { const s = staende(b, f)[0]; return !!s && [f.g, b.stammG, ...BFoto.geaendert(b, f.id), ...(b.fachteile || []).filter(t => t.fid === f.id).map(t => t.g), ...(b.firmen || []).map(x => x.g)].some(g => g && g > s.g0); };
 
-  // Felder: { k, t, art, opt, ph, pflicht }. art: '' = mehrzeilig, z = Zeile, d = Datum, n = Zahl, w = Auswahl, m = Mehrfachauswahl, f = Firma, s = Nachweis (vorhanden, fehlt, entfällt, sonst opt) mit Notiz
+  // Felder: { k, t, art, opt, ph, pflicht, sonst = Text im Dokument, wenn leer }. art: '' = mehrzeilig, z = Zeile, d = Datum, n = Zahl, w = Auswahl, m = Mehrfachauswahl, f = Firma, s = Nachweis (vorhanden, fehlt, entfällt, sonst opt) mit Notiz
   const NACHWEIS = [['ja', 'liegt vor'], ['fehlt', 'fehlt'], ['nv', 'nicht erforderlich']];
   // auto: Wert aus der Baustelle, solange das Feld leer ist
   const autoWert = (b, f) => f.auto && b ? String(f.auto(b) || '') : '';
@@ -122,8 +122,16 @@ const Fach = (() => {
       case 'fachWeg': if (!Vorgang.entfernenOk({ was: `${T.name} „${f.d.titel || 'ohne Bezeichnung'}“`, imDrive: staende(b, f).length > 0, ueberall: true, zusatz: BFoto.von(b, fid).length ? `Auch ${BFoto.von(b, fid).length} Foto(s) dieser Unterlage werden entfernt.` : '' })) return true;
         await BFoto.unterlageWeg(bid, fid); await B().baustelle(bid, q => { const y = q.fach.find(z => z.id === fid); y.weg = true; y.g = jetzt(); }); location.hash = '#bau/' + bid; return true;
       case 'fachWord': api.speichern(await dokument(b, f, await B().kundeVon(b) || b.kunde, null), 'VORSCHAU_' + dateiname(T, f, { datum: heute(), nr: naechsterStand(b, fid) }, 'docx')); return true;
-      case 'fachSige': {   // ein Arbeitsablauf je Unterlage, erneutes Übernehmen aktualisiert nur Zeitraum, Firma und Bereich
+      case 'fachSige': {   // ein Arbeitsablauf je Unterlage, erneutes Übernehmen aktualisiert nur Zeitraum, Firma und Bereich.
+        // Steht dieselbe Arbeit schon im Plan (gleiche Firma, gleicher Zeitraum), kommt die Gefährdung auf Wunsch dort dazu, sonst stünde sie doppelt im Plan
         if (!(f.d.titel || '').trim()) { api.toast('Bitte zuerst eine Bezeichnung eintragen.'); return true; }
+        const gid = 'gf_' + fid, drin = da(b.vorgaenge).find(v => v.gef.some(y => y.id === gid));
+        if (drin) { api.toast(`Steht schon im SiGe-Plan bei „${drin.titel}“.`, 5000); location.hash = '#sige/' + bid; return true; }
+        const passt = !da(b.vorgaenge).some(v => v.id === 'v_' + fid) && f.d.firmaId && f.d.von && f.d.bis && da(b.vorgaenge).find(v => !da(b.fach).some(y => 'v_' + y.id === v.id) && v.firmaId === f.d.firmaId && v.von && v.bis && v.von <= f.d.bis && f.d.von <= v.bis);
+        if (passt && confirm(`Im SiGe-Plan steht schon „${passt.titel}“ derselben Firma im gleichen Zeitraum. Die Gefährdung dort ergänzen?\n\nAbbrechen: eigenen Arbeitsablauf anlegen.`)) {
+          await B().baustelle(bid, q => { const v = q.vorgaenge.find(y => y.id === passt.id); v.gef.unshift({ id: gid, ueber: true, ...T.sigeGef, gr: jeDaten(T.sigeGef.gr, f.d) }); if (!v.anhang2) v.anhang2 = T.anhang2(f); v.g = jetzt(); });
+          api.toast(`Im SiGe-Plan bei „${passt.titel}“ ergänzt.`); location.hash = '#sige/' + bid; return true;
+        }
         const id = 'v_' + fid, alt = da(b.vorgaenge).find(v => v.id === id), kopf = { titel: f.d.titel, firmaId: f.d.firmaId || '', bereich: f.d.bereich || '', von: f.d.von || '', bis: f.d.bis || '', weg: false, g: jetzt() };
         await B().baustelle(bid, q => { q.vorgaenge = q.vorgaenge || []; const v = q.vorgaenge.find(y => y.id === id), gef = [{ id: DB.id('g'), ueber: true, ...T.sigeGef, gr: jeDaten(T.sigeGef.gr, f.d) }];
           if (v) Object.assign(v, kopf, alt ? {} : { gef }); else q.vorgaenge.push({ id, gewerk: '', anhang2: T.anhang2(f), gef, erstellt: jetzt(), ...kopf }); });
@@ -163,14 +171,16 @@ const Fach = (() => {
     for (const a of T.abschnitte) {
       if (a.teile) { const l = teileVon(b, f, a.teile); O.push(titel(a.t), l.length ? T.teile[a.teile].doc(l, ctx) : txt('Noch nicht ermittelt.')); continue; }
       if (a.zaehlen) { O.push(titel(a.t), tabelle([BR - 5000, 1800, 3200], ['Prüfpunkt', 'Beurteilung', 'Fundstelle, Notiz'], a.felder.map(q => { const w = (q.opt.find(x => x[0] === f.d[q.k]) || [])[1]; return [q.t, { t: w || 'nicht beurteilt', b: !w || f.d[q.k] === 'offen' }, f.d[q.k + '_n'] || '']; }))); continue; }
-      const z = a.felder.filter(q => zeigt(q, f.d) && (q.pflicht || !leer(f.d, q, b) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q)]);
+      const z = a.felder.filter(q => zeigt(q, f.d) && (q.pflicht || q.sonst || !leer(f.d, q, b) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q) || q.sonst]);
       const fotos = await BFoto.dokument(b, f.id, a.fotos, BR, { bild, masse, pflicht: !!stand });
       if (z.length || a.doc || fotos.length) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z)); O.push(...fotos);
     }
+    // Unterschrift eines Dritten steht direkt unter den Angaben, die er unterschreibt
+    if (T.unterschrift) O.push(titel(T.unterschrift[0]), par(run(' '), { after: 360, keep: 1 }), par(run('_'.repeat(60)), { after: 0, keep: 1 }), txt(T.unterschrift[1], { sz: 18 }));
     O.push(titel('Rechtsgrundlagen'), txt(jeDaten(T.quellen, f.d)));
     const alle = [...staende(b, f).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
-    O.push(titel('Änderungsverzeichnis'), tabelle([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
-    if (T.unterschrift) { O.push(titel(T.unterschrift[0]), par(run(' '), { after: 500, keep: 1 }), txt('_'.repeat(60), { after: 0 }), txt(T.unterschrift[1], { sz: 18 })); return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer }); }
+    O.push(titel('Änderungsverzeichnis'), Word.verzeichnis([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
+    if (T.unterschrift) return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer });
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
     O.push(titel('Unterschrift des Verfassers'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(datum)}, ${PERSON}, ${s.rolle}`));
     return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer });

@@ -20,6 +20,8 @@ const Word = (() => {
       ${kopf ? `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${kopf.map((z, i) => zelle(z, breiten[i], true)).join('')}</w:tr>` : ''}
       ${zeilen.map(r => { let c = 0; return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map(z => { const n = (z && z.span) || 1, w = breiten.slice(c, c + n).reduce((a, v) => a + v, 0); c += n; return zelle(z, w); }).join('')}</w:tr>`; }).join('')}</w:tbl>`;
   }
+  // Verzeichnis am Ende eines Dokuments: die letzten Zeilen bleiben bei der folgenden Unterschrift, damit sie nicht allein auf einer Seite steht
+  const verzeichnis = (breiten, kopf, zeilen) => tabelle(breiten, zeilen.length < 7 ? kopf.map(t => ({ t, keep: 1 })) : kopf, zeilen.map((r, i) => r.map(t => ({ t, keep: i >= zeilen.length - 6 }))));
   const kv = zeilen => tabelle([3200, 6438], null, zeilen.map(([a, b]) => [{ t: a, b: 1, fill: 'EEF3F3' }, b]));
 
   function dokument() {
@@ -46,5 +48,5 @@ const Word = (() => {
     }
     return { bild, masse, fertig };
   }
-  return { x, run, par, txt, titel, tabelle, kv, dokument };
+  return { x, run, par, txt, titel, tabelle, verzeichnis, kv, dokument };
 })();

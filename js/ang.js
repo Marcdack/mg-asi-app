@@ -21,6 +21,7 @@ const Ang = (() => {
     grund: 'Koordination der Arbeitsschutzmaßnahmen bei der Planung der Ausführung', sige: 'Erstellung für das Bauvorhaben auf Grundlage der gelieferten Unterlagen',
     ufs: 'Angaben zu Sicherheit und Gesundheitsschutz bei späteren Arbeiten am Bauwerk', ordnung: 'Regelungen für alle Firmen auf der Baustelle', anlauf: 'Abstimmung des Arbeitsschutzes vor Beginn der Arbeiten',
     beg: 'Begehung mit schriftlichem Protokoll und Fotos', bespr: 'Teilnahme an Besprechungen zum Bauablauf', fort: 'Anpassung bei erheblichen Änderungen in der Ausführung',
+    asp: 'Plan für Arbeiten in kontaminierten Bereichen nach TRGS 524', asb: 'Prüfung der Unterlagen der Fachfirma und Koordination mit den anderen Gewerken',
     unterw: 'Einweisung in die Regelungen der Baustelle, ersetzt nicht die Unterweisung durch die Arbeitgeber', ende: 'Zusammenstellung und Übergabe an den Auftraggeber'
   };
   const posText = (p, c) => str(p.text) || [BESCHREIBUNG[p.key], str(((c.leistungen || {})[p.key] || {}).hinweis)].filter(Boolean).map(t => t.replace(/\.$/, '')).join('. ');

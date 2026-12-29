@@ -180,7 +180,7 @@ const Unt = (() => {
       einr: arr(j.einrichtungen).filter(x => str(x.einrichtung)).map(x => ({ key: 'e.' + str(x.einrichtung).toLowerCase(), t: str(x.einrichtung), nutzer: str(x.nutzer), h: str(x.beschreibung), w: [str(x.einrichtung), str(x.nutzer), str(x.beschreibung)].filter(Boolean).join(', '), ok: true, ...f(x) })),
       listen: arr(j.listen).flatMap(l => { const T = Fach.schema.find(q => q.typ === l.typ); if (!T) return [];
         return [...arr(l.felder).map(x => { const q = T.felder.find(y => y.k === x.feld), w = q && fachWert(q, x.wert); return q && w !== null && { key: `l.${T.typ}.${q.k}`, typ: T.typ, name: T.name, feld: q.k, art: q.art, t: q.t, w: w.w, roh: w.roh, ok: w.ok, ...f(x) }; }),
-          ...arr(l.teile).map((x, i) => { const A = T.teile[x.art]; if (!A) return null; const roh = {}; for (const q of A.felder) { const w = fachWert(q, (x.werte || {})[q.k]); if (w && w.ok) roh[q.k] = w.roh; }
+          ...arr(l.teile).map((x, i) => { const A = T.teile[x.art]; if (!A) return null; const roh = {}, werte = Array.isArray(x.werte) ? Object.fromEntries(x.werte.filter(Boolean).map(y => [y.feld, y.wert])) : x.werte || {}; for (const q of A.felder) { const w = fachWert(q, werte[q.k]); if (w && w.ok) roh[q.k] = w.roh; }
             return Object.keys(roh).length ? { key: `t.${T.typ}.${str(x.id) || i}`, typ: T.typ, name: T.name, teil: x.art, tid: str(x.id) || String(i), roh, t: A.name, w: A.felder.filter(q => roh[q.k]).map(q => `${q.t}: ${fachWert(q, roh[q.k]).w}`).join('; '), ok: true, ...f(x) } : null; })].filter(Boolean); }),
       merk: arr(j.besonderheiten).filter(x => str(x.text)).map(x => ({ t: str(x.thema), w: str(x.text), ...f(x) })),
       wid: arr(j.widersprueche).filter(x => str(x.text)).map(x => ({ w: str(x.text), ...f(x) })),
@@ -200,7 +200,8 @@ const Unt = (() => {
   function vorhanden(b, x) {
     const s = b.stamm, w = (v, zeigen = v) => ({ v: zeigen, g: gleichT(v, x.w) });
     switch (x.key[0]) {
-      case 'a': return w(str(s[x.feld]), zeig(x.art, str(s[x.feld])));
+      // Beim Anlegen steht als Bauherr nur der Kundenname. Nennt die Unterlage dieselbe Firma mit Anschrift, gilt das Feld als leer
+      case 'a': if (x.feld === 'bauherr' && gleichT(s.bauherr, b.kunde.name) && !gleichT(x.w, s.bauherr) && str(x.w).toLowerCase().startsWith(str(s.bauherr).toLowerCase())) return { v: '', g: false }; return w(str(s[x.feld]), zeig(x.art, str(s[x.feld])));
       case 'h': return (s.anhang2 || []).includes(x.nr) ? { v: 'angekreuzt', g: true } : { v: s.keinAnhang2 ? 'keine davon' : '', g: false };
       case 'p': return w(str((b.plan || {})[x.feld]));
       case 'e': { const q = da(b.einrichtungen).find(y => gleichT(y.t, x.t)); return { v: q ? q.t : '', g: !!q }; }
@@ -221,7 +222,7 @@ const Unt = (() => {
     if (art === 'e') { neu('einrichtungen', { id: 'e_' + id, t: x.t, firmaId: '', nutzer: x.nutzer, hinweis: x.h, g }); her('e.e_' + id, x.t); }
     if (art === 'g') {
       let fid = ''; b.firmen = b.firmen || [];
-      if (x.firma) { const f = da(b.firmen).find(q => gleichT(q.name, x.firma)); fid = f ? f.id : 'f_' + id; if (!f) { neu('firmen', { id: fid, name: x.firma, gewerk: x.titel, ansprech: '', telefon: '', g }); her('f.' + fid, x.firma); } }
+      if (x.firma) { const f = da(b.firmen).find(q => gleichT(q.name, x.firma)); fid = f ? f.id : 'f_' + id; if (!f) { neu('firmen', { id: fid, name: x.firma, gewerk: x.titel, ansprech: '', telefon: '', g }); her('f.' + fid, x.firma); } else if (f.id.startsWith(`f_${uid}_`) && !str(f.gewerk).toLowerCase().includes(x.titel.toLowerCase())) Object.assign(f, { gewerk: [f.gewerk, x.titel].filter(Boolean).join('; '), g }); }
       const v = da(b.vorgaenge).find(q => gleichT(q.titel, x.titel)), d = { titel: x.titel, firmaId: fid, bereich: x.bereich, von: x.von, bis: x.bis, anhang2: x.a2 };
       if (v) { for (const k in d) if (d[k]) v[k] = d[k]; v.g = g; her('v.' + v.id, x.titel); } else { neu('vorgaenge', { ...Sige.vorgangNeu(x.art, d), id: 'v_' + id }); her('v.v_' + id, x.titel); }
     }
