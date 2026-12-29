@@ -4,6 +4,7 @@
 // Ablage: Feststellungen_<Datum>_<HHMM>.json neben der Begehungsdatei. Eigene Datei, damit ein erneuter Abgleich vom Handy
 // (überschreibt Begehung_*.json) die Bearbeitung am Desktop nicht löscht. Die Aufträge Bericht, GfB und Betriebsanweisungen
 // bekommen die Liste mit (Format mg-asi-feststellungen/1) und zusätzlich fertig umgesetzt in das jeweilige Zielformat.
+// Vor Ort erfasste Feststellungen (js/vof.js, quelle 'vorort') stehen am Anfang der Liste, mit Zuständigem und Frist.
 // Die App bewertet nichts selbst: Faktor, Code und Farbe sind Vorschläge per Stichwort, EW/ES legt Claude bzw. Marco fest.
 // Fotoauswertung: Claude legt beim Bearbeiten eines Auftrags Fotoauswertung_<Datum>_<HHMM>.json (mg-asi-fotoauswertung/1) neben die
 // Begehungsdatei. Jeder Punkt daraus steht hier als Vorschlag (quelle 'foto') und geht wie die Mängel in Bericht, GfB und BA, bis zur
@@ -106,8 +107,19 @@ const Fst = (() => {
     };
   }
 
+  // Vor Ort erfasste Feststellung (js/vof.js). „sofort“ hat Marco gewählt, daher P1. Ohne Notiz ist der Sachverhalt offen: NV.
+  function ausVorOrt(x) {
+    const notiz = String(x.notiz || ''), f = { frage: '', bemerkung: notiz, abschnitt: x.bereich || '' };
+    return {
+      key: 'vo|' + x.id, quelle: 'vorort', liste: '', listeId: '', art: '', nr: String(x.nr || ''), abschnitt: x.bereich || '', frage: '', antwort: '', bemerkung: notiz, fotos: x.fotos || [], massnahmeVorlage: '',
+      titel: kurz(notiz.split(/\n|[.!?](?=\s)/)[0], 80) || `${x.bereich || 'Begehung'}: Notiz fehlt`, feststellung: notiz, code: x.sofort ? 'P1' : notiz ? 'P3' : 'NV', massnahmen: [],
+      faktor: faktorVorschlag(f, ''), ba: { an: /betriebsanweisung/i.test(notiz), gegenstand: '' }, wer: x.wer || '', frist: x.frist || '', aktiv: true
+    };
+  }
+
   function mangelListe(j) {
     const out = [];
+    for (const x of j.feststellungen || []) out.push(ausVorOrt(x));
     for (const c of j.checklisten || []) for (const f of c.fragen || []) if (f.mangel) out.push(ausMangel(c, f));
     return out;
   }
@@ -226,7 +238,7 @@ const Fst = (() => {
       nr: fNr(x), fotos: alleFotos(x), ort: x.abschnitt || '', titel: kurz(x.titel, 80), feststellung: x.feststellung || x.frage || '', bewertung: '',
       katalog_id: '', rg_manuell: '', code: x.code, begruendung: '', sicherheit: x.code === 'NV' ? 'niedrig' : 'mittel',
       sofort: x.code === 'P1' ? massn(x).map(m => m.text).join('; ') : '', dauerhaft: x.code === 'P1' ? '' : massn(x).map(m => m.text).join('; '),
-      stop: [...new Set(massn(x).map(m => m.kat))].join(', '), verantwortlich: '', frist: '', verifikation: vorschlag(x) ? BESTAETIGEN : '', status: 'offen',
+      stop: [...new Set(massn(x).map(m => m.kat))].join(', '), verantwortlich: x.wer || '', frist: x.frist || '', verifikation: vorschlag(x) ? BESTAETIGEN : '', status: 'offen',
       quelle: grundlage(x), gfb_faktor: x.faktor || '', bestaetigt: !vorschlag(x)
     }));
     const ba_vorschlaege = akt.filter(x => x.ba.an).map((x, k) => {
@@ -271,7 +283,7 @@ const Fst = (() => {
   async function block(begId, j) {
     const { e } = api;
     const c = await laden(begId, j);
-    if (!c.liste.length && !(j.checklisten || []).length && !(j.fotos || []).length) return '';
+    if (!c.liste.length && !(j.checklisten || []).length && !(j.fotos || []).length && !(j.feststellungen || []).length) return '';
     const fotoId = Object.fromEntries((j.fotos || []).map(f => [f.datei, f.driveId]));
     const opt = (wert, liste) => liste.map(([v, t]) => `<option value="${e(v)}" ${v === wert ? 'selected' : ''}>${e(t)}</option>`).join('');
     const akt = c.liste.filter(x => x.aktiv), nBa = akt.filter(x => x.ba.an).length, nOhne = akt.filter(x => !x.faktor).length, nVor = akt.filter(vorschlag).length;
@@ -286,7 +298,7 @@ const Fst = (() => {
         <summary><span class="badge fst-${x.code}">${x.code}</span> <b>${e(x.titel || '(ohne Titel)')}</b>${vorschlag(x) ? ' <span class="badge warn">Fotovorschlag</span>' : ''}${x.art === 'gefaehrdung' ? ' <span class="badge">Gefährdung ohne Mangel</span>' : ''}
           <span class="mut">${x.faktor ? 'GfB ' + e(x.faktor) : 'GfB-Faktor fehlt'}${b ? ' · BA ' + e(b.farbe) : ''}${x.massnahmen.length ? ' · ' + x.massnahmen.length + ' Maßnahme(n)' : ' · keine Maßnahme'}${x.aktiv ? '' : ' · nicht übernehmen'}</span></summary>
         <div class="fst-body">
-          <p class="mut">${x.quelle === 'foto' ? `Aus der Fotoauswertung, ${x.bestaetigt ? 'bestätigt' : 'vor Ort nicht aufgenommen, bitte bestätigen'}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}${x.klaeren ? '<br>Vor Ort klären: ' + e(x.klaeren) : ''}` : x.quelle === 'checkliste' ? `${e(x.liste)}${x.nr ? ' · Nr. ' + e(x.nr) : ''}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}<br>Frage: ${e(x.frage)}${x.antwort ? ' · Antwort: ' + e(x.antwort) : ''}${x.bemerkung ? '<br>Bemerkung: ' + e(x.bemerkung) : ''}${x.massnahmeVorlage ? '<br>Maßnahme laut Vorlage: ' + e(x.massnahmeVorlage) : ''}` : 'Eigene Feststellung (nicht aus einer Checkliste)'}${x.ausFoto ? `<br>Ergänzt aus der Fotoauswertung: ${e(x.ausFoto.text)}${!x.massnahmen.length && x.ausFoto.massnahmen.length ? ' Vorgeschlagene Maßnahmen: ' + e(x.ausFoto.massnahmen.map(m => m.text).join('; ')) : ''}` : ''}</p>
+          <p class="mut">${x.quelle === 'foto' ? `Aus der Fotoauswertung, ${x.bestaetigt ? 'bestätigt' : 'vor Ort nicht aufgenommen, bitte bestätigen'}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}${x.klaeren ? '<br>Vor Ort klären: ' + e(x.klaeren) : ''}` : x.quelle === 'checkliste' ? `${e(x.liste)}${x.nr ? ' · Nr. ' + e(x.nr) : ''}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}<br>Frage: ${e(x.frage)}${x.antwort ? ' · Antwort: ' + e(x.antwort) : ''}${x.bemerkung ? '<br>Bemerkung: ' + e(x.bemerkung) : ''}${x.massnahmeVorlage ? '<br>Maßnahme laut Vorlage: ' + e(x.massnahmeVorlage) : ''}` : x.quelle === 'vorort' ? `Vor Ort erfasst, Nr. ${e(x.nr)}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}${x.bemerkung ? '<br>Notiz: ' + e(x.bemerkung) : ''}` : 'Eigene Feststellung (nicht aus einer Checkliste)'}${x.ausFoto ? `<br>Ergänzt aus der Fotoauswertung: ${e(x.ausFoto.text)}${!x.massnahmen.length && x.ausFoto.massnahmen.length ? ' Vorgeschlagene Maßnahmen: ' + e(x.ausFoto.massnahmen.map(m => m.text).join('; ')) : ''}` : ''}</p>
           ${alleFotos(x).length ? `<div class="prthumbs">${alleFotos(x).map(n => fotoId[n] ? `<button type="button" class="ph" data-act="fotoGross" data-id="${e(fotoId[n])}"><img alt="${e(n)}" data-drive="${e(fotoId[n])}"></button>` : `<span class="mut">${e(n)}</span>`).join('')}</div>` : ''}
           <label class="f"><span>Titel (höchstens 80 Zeichen)</span><input type="text" maxlength="80" data-fst="${i}.titel" value="${e(x.titel)}"></label>
           <label class="f"><span>Feststellung (Zustand bei der Begehung)</span><textarea rows="3" data-fst="${i}.feststellung">${e(x.feststellung)}</textarea></label>
@@ -305,6 +317,8 @@ const Fst = (() => {
             <button type="button" class="btn" data-act="fstMNeu" data-i="${i}">+ Maßnahme</button>
             ${x.massnahmeVorlage && !x.massnahmen.some(m => m.text === x.massnahmeVorlage) ? `<button type="button" class="btn" data-act="fstMVorlage" data-i="${i}">+ Maßnahme laut Vorlage</button>` : ''}
           </div>
+          ${x.art === 'gefaehrdung' ? '' : `<div class="row wrap"><label class="f grow"><span>Zuständig im Betrieb</span><input type="text" data-fst="${i}.wer" value="${e(x.wer || '')}"></label>
+            <label class="f"><span>Frist (leer = nach Bewertung)</span><input type="date" data-fst="${i}.frist" value="${e(x.frist || '')}"></label></div>`}
           <label class="fst-ck"><input type="checkbox" data-fst="${i}.ba.an" data-neu="1" ${x.ba.an ? 'checked' : ''}> Betriebsanweisung vorschlagen</label>
           ${b ? `<label class="f"><span>Gegenstand der BA (Stoff, Maschine, Tätigkeit)</span><input type="text" data-fst="${i}.ba.gegenstand" data-neu="1" value="${e(x.ba.gegenstand)}" placeholder="${e(x.titel)}"></label>
             <p class="mut">Farbe: <b>${e(b.farbe)}</b> (${e(b.typ)})${b.eindeutig ? '' : ' <span class="badge warn">mehrdeutig</span>'} · ${e(b.grund)}</p>` : ''}
@@ -317,12 +331,12 @@ const Fst = (() => {
         <button class="btn" data-act="fstNeu">+ Feststellung</button>
         <button class="btn" data-act="fstSpeichern" data-id="${e(begId)}">Speichern & abgleichen</button></div>
       <p class="mut">${c.liste.length ? `${akt.length} übernommen, davon ${nBa} mit BA-Vorschlag${nOhne ? `, <span class="badge warn">${nOhne} ohne GfB-Faktor</span>` : ''}.` : (j.checklisten || []).length ? 'In den Checklisten ist noch kein Mangel markiert.' : 'Noch keine Feststellungen.'}
-        ${c.geaendert ? ' <span class="badge warn">Änderungen noch nicht in Drive</span>' : c.gespeichert ? ` Stand in Drive: ${new Date(c.gespeichert).toLocaleString('de-DE')}.` : ' Noch nicht in Drive gespeichert, Vorschläge aus den Checklisten.'}
-        ${c.weg ? ` ${c.weg} früher übernommene Mängel sind in der Checkliste nicht mehr markiert und wurden herausgenommen.` : ''}
+        ${c.geaendert ? ' <span class="badge warn">Änderungen noch nicht in Drive</span>' : c.gespeichert ? ` Stand in Drive: ${new Date(c.gespeichert).toLocaleString('de-DE')}.` : ' Noch nicht in Drive gespeichert, übernommen aus der Begehung.'}
+        ${c.weg ? ` ${c.weg} früher übernommene Mängel sind in der Begehung nicht mehr enthalten und wurden herausgenommen.` : ''}
         Faktor, Bewertung und Farbe sind Vorschläge. Die Aufträge nehmen diese Liste mit.</p>
       ${fotoStand ? `<p class="mut">${fotoStand}</p>` : ''}
       ${c.liste.map(eintrag).join('')}
-      ${c.liste.length ? `<p><button class="btn" data-act="fstNeuAufbau" data-id="${e(begId)}">Aus den Checklisten neu aufbauen</button></p>` : ''}</div>`;
+      ${c.liste.length ? `<p><button class="btn" data-act="fstNeuAufbau" data-id="${e(begId)}">Aus der Begehung neu aufbauen</button></p>` : ''}</div>`;
   }
 
   function setzen(i, pfad, wert) {
@@ -360,9 +374,9 @@ const Fst = (() => {
         offen.add(key); break;
       }
       case 'fstNeuAufbau': {
-        if (!confirm('Alle Bearbeitungen verwerfen und die Feststellungen neu aus den markierten Mängeln aufbauen? Eigene Feststellungen und Punkte aus der Fotoauswertung bleiben erhalten. Drive ändert sich erst beim Speichern.')) return true;
+        if (!confirm('Alle Bearbeitungen verwerfen und die Feststellungen neu aus der Begehung (vor Ort erfasst und markierte Mängel) aufbauen? Eigene Feststellungen und Punkte aus der Fotoauswertung bleiben erhalten. Drive ändert sich erst beim Speichern.')) return true;
         const j = await Drive.readJson(t.dataset.id);
-        const eig = cur ? cur.liste.filter(x => x.quelle !== 'checkliste') : [];
+        const eig = cur ? cur.liste.filter(x => !['checkliste', 'vorort'].includes(x.quelle)) : [];
         cur = { ...(cur || { begId: t.dataset.id }), liste: zusammen(eig, j, cur && cur.foto ? cur.foto.punkte : null).liste, weg: 0, geaendert: true };
         break;
       }

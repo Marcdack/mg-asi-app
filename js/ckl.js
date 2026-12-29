@@ -333,6 +333,11 @@ const Ckl = (() => {
     await aendern(besuchId_, s => { const d = s.d[lid] = s.d[lid] || leer(); (d.fotos[qi] = d.fotos[qi] || []).push(fotoId); });
   }
 
+  // Ausschnitt eines Fotos hängt an denselben Fragen wie das Foto (js/vof.js)
+  const fotoMitnehmen = (besuchId_, vonId, neuId) => aendern(besuchId_, s => {
+    for (const d of Object.values(s.d || {})) for (const l of Object.values(d.fotos || {})) if (l.includes(vonId)) l.push(neuId);
+  });
+
   // Gelöschtes Foto aus allen Fragen der Begehung entfernen
   Foto.nachLoeschen.push(async f => {
     if (!f.besuchId) return;
@@ -511,5 +516,5 @@ const Ckl = (() => {
     return export_(b, kat, fotoNamen);
   }
 
-  return { views, aktion, init, katalog, einlesen, vorschlag, besuchBlock, einstellungenHtml, fotoVerknuepfen, abgleich, wordFuellen, export: export_, _test: { kundenText, fortschritt } };
+  return { views, aktion, init, katalog, einlesen, vorschlag, besuchBlock, einstellungenHtml, fotoVerknuepfen, fotoMitnehmen, abgleich, wordFuellen, export: export_, _test: { kundenText, fortschritt } };
 })();

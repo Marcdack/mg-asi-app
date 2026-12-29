@@ -25,9 +25,9 @@ const Docx = (() => {
   const absatz = (t, fett, gr, abstand = 80) => `<w:p><w:pPr><w:spacing w:after="${abstand}"/></w:pPr>${run(t, fett, gr)}</w:p>`;
   const zelle = (t, breite, fett, grau) => `<w:tc><w:tcPr><w:tcW w:w="${breite}" w:type="dxa"/>${grau ? '<w:shd w:val="clear" w:color="auto" w:fill="E6EEEF"/>' : ''}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${run(t, fett, 18)}</w:p></w:tc>`;
   const B = [4300, 2300, 3040];
-  const tabelle = zeilen => `<w:tbl><w:tblPr><w:tblW w:w="9640" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="999999"/>`).join('')}</w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>
+  const tabelle = (zeilen, kopf = ['Frage', 'Angabe', 'Notiz']) => `<w:tbl><w:tblPr><w:tblW w:w="9640" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(s => `<w:${s} w:val="single" w:sz="4" w:color="999999"/>`).join('')}</w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>
     <w:tblGrid>${B.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>
-    <w:tr><w:trPr><w:tblHeader/></w:trPr>${zelle('Frage', B[0], true, true)}${zelle('Angabe', B[1], true, true)}${zelle('Notiz', B[2], true, true)}</w:tr>
+    <w:tr><w:trPr><w:tblHeader/></w:trPr>${kopf.map((t, i) => zelle(t, B[i], true, true)).join('')}</w:tr>
     ${zeilen.map(z => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${zelle(z[0], B[0])}${zelle(z[1], B[1])}${zelle(z[2], B[2])}</w:tr>`).join('')}</w:tbl>`;
 
   const datumDE = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('.') : '';
@@ -47,6 +47,8 @@ const Docx = (() => {
       ...kopf.map(([a, b]) => `<w:p><w:pPr><w:spacing w:after="40"/></w:pPr>${run(a + ': ', true, 20)}${run(b, false, 20)}</w:p>`),
       ...(daten.checkliste || []).map(s => absatz(s.abschnitt, true, 24, 80).replace('<w:spacing w:after="80"/>', '<w:spacing w:before="240" w:after="80"/>') +
         tabelle(s.punkte.map(p => [p.frage, antwort(p), p.notiz || '']))),
+      ...((daten.feststellungen || []).length ? [absatz('Feststellungen vor Ort', true, 24, 80).replace('<w:spacing w:after="80"/>', '<w:spacing w:before="240" w:after="80"/>') +
+        tabelle(daten.feststellungen.map(f => [`${f.nr}. ${f.bereich}: ${f.notiz || 'ohne Notiz'}`, [f.wer, f.sofort ? 'sofort' : f.frist ? 'bis ' + datumDE(f.frist) : ''].filter(Boolean).join(', ') || 'k. A.', (f.fotos || []).join(', ')]), ['Feststellung', 'Zuständig, Frist', 'Fotos'])] : []),
       absatz(' ', false, 16),
       absatz(`Checkliste Version ${daten.checklisteVersion || ''}. Stand ${new Date().toLocaleString('de-DE')}. „k. A.“ = im Gespräch keine Angabe.`, false, 16)
     ].join('');
