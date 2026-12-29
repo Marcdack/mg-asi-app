@@ -280,16 +280,20 @@ const Fri = (() => {
       ${B.ohneKunde ? `<p class="mut">${mz(B.ohneKunde, 'Vorgang', 'Vorgänge')} in Drive ohne passenden Kunden in der App, nicht berücksichtigt.</p>` : ''}
       ${w ? `<p class="mut">${mz(w, 'Änderung wartet', 'Änderungen warten')} auf den Abgleich.</p>` : ''}`;
   }
-  const seg = (act, liste, akt, name) => `<div class="seg" role="group" aria-label="${name}">${liste.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${v === akt}">${t}</button>`).join('')}</div>`;
   const punkt = f => `<div class="frp"><span class="frt">${e(TNAME[f.art])}</span>${marke(f.r)}<span class="grow">${e(f.text)}</span></div>`;
 
-  const views = { async fri(arg) { return arg ? kundeSeite(arg) : uebersicht(); } };
+  const views = { async fri(arg) { return arg && !arg.startsWith('-') ? kundeSeite(arg) : uebersicht(arg); } };
 
-  async function uebersicht() {
-    const B = await basis(), w = await wahl();
-    const kopf = `<h2>Fristen und offene Mängel</h2>${await hinweis(B)}
-      ${seg('friTab', [['asd', 'ASD (myASI)'], ['ind', 'Individual'], ['sig', 'SiGeKo']], w.tab, 'Bereich')}`;
-    if (w.tab === 'sig') return kopf + sigeko(B);
+  async function uebersicht(arg) {
+    const B = await basis(), kopf = await hinweis(B), rot = n => n ? [n + ' dringend', 'fr-d'] : '', d = t => gruppe(B, t).filter(x => x.d).length;
+    return Menue.seite('fri', arg, 'Fristen und offene Mängel', [
+      { id: 'asd', symbol: 'firma', titel: 'ASD-Kunden', klein: 'aus myASI', marke: rot(d('asd')), html: () => liste(B, 'asd', kopf) },
+      { id: 'ind', symbol: 'person', titel: 'Individual-Kunden', klein: 'eigene und SVG-Kunden', marke: rot(d('ind')), html: () => liste(B, 'ind', kopf) },
+      { id: 'sig', symbol: 'helm', titel: 'SiGeKo', klein: 'Mängel auf Baustellen', marke: baustellen(B).length, html: () => kopf + sigeko(B) },
+      { id: 'werte', symbol: 'regler', titel: 'Startwerte', klein: 'Abstände ändern', html: () => startwerte(B) }], kopf);
+  }
+  async function liste(B, tab, kopf) {
+    const g = await wahl(), w = { ...g, tab, thema: tab === 'ind' && g.thema === 'std' ? '' : g.thema };   // Stundenkonto gibt es nur bei ASD
     const alle = gruppe(B, w.tab), std = w.thema === 'std', passt = f => !w.thema || f.art === w.thema;
     const zeilen = alle.map(x => ({ ...x, z: std ? (x.std ? [{ art: 'std', ...x.std }] : []) : x.fr.filter(passt) }))
       .map(x => ({ ...x, z: x.z.filter(f => w.zeige === 'alle' || (w.zeige === 'handeln' ? f.r === 'd' || f.r === 'b' : f.r === w.zeige)) })).filter(x => x.z.length);
@@ -301,13 +305,12 @@ const Fri = (() => {
         <label class="f grow"><span>Anzeigen</span><select id="friZeige">${[['handeln', 'dringend und bald fällig'], ['d', 'nur dringend'], ['f', 'Angabe fehlt'], ['alle', 'alles']].map(([v, t]) => `<option value="${v}" ${v === w.zeige ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
       <div class="list card" id="friListe">${zeilen.map(x => `<a href="#fri/${e(x.k.id)}" class="frk"><span class="grow"><span class="row"><b class="grow">${e(x.k.name)}</b>${x.k.nr ? `<span class="mut">${e(x.k.nr)}</span>` : ''}${!std && x.std && (x.std.wert < 0 || x.std.r === 'd') ? `<span class="badge">Konto ${x.std.wert != null ? zahl(x.std.wert) + ' Std.' : 'gesperrt'}</span>` : ''}</span>
         ${x.z.sort((a, b) => RANG[a.r] - RANG[b.r]).map(punkt).join('')}</span></a>`).join('') || `<span class="mut">${alle.length ? 'Kein Eintrag für diese Auswahl.' : 'Keine Kunden im Gerät.'}</span>`}</div>
-      <p class="mut">Reihenfolge: zuerst die Kunden mit den meisten dringenden Punkten, danach nach Fälligkeit. Das Stundenkonto zählt dabei nicht mit.${w.tab === 'asd' ? datenstand(B) : ''} Begehungen und Prüfungen zählen erst, wenn sie nach Drive abgeglichen sind.</p>
-      ${startwerte(B)}`;
+      <p class="mut">Reihenfolge: zuerst die Kunden mit den meisten dringenden Punkten, danach nach Fälligkeit. Das Stundenkonto zählt dabei nicht mit.${w.tab === 'asd' ? datenstand(B) : ''} Begehungen und Prüfungen zählen erst, wenn sie nach Drive abgeglichen sind.</p>`;
   }
   const datenstand = B => { const s = B.kunden.map(k => String(k.stand || '').slice(0, 10)).filter(istDatum).sort().pop(); return s ? ` GfB und Stunden: Kundenliste aus myASI vom ${de(s)}.` : ''; };
-  const startwerte = B => `<details class="card" id="friWerte"><summary class="btn"><b>Startwerte ändern</b></summary><div style="margin-top:10px">
+  const startwerte = B => `<div class="card" id="friWerte">
       ${WERTE.map(([k, t, min, max]) => `<label class="f"><span>${t}</span><input type="number" inputmode="numeric" min="${min}" max="${max}" data-friwert="${k}" value="${B.w[k]}"></label>`).join('')}
-      <p class="mut">Gilt für alle Kunden und Geräte. Das Arbeitsschutzgesetz nennt für die GfB keine feste Frist, es verlangt die Anpassung bei Änderungen (§ 3 ArbSchG). Auch der Abstand der Begehungen ist ein eigener Planungswert. Abweichungen je Kunde über „Wiedervorlage“.</p></div></details>`;
+      <p class="mut">Gilt für alle Kunden und Geräte. Das Arbeitsschutzgesetz nennt für die GfB keine feste Frist, es verlangt die Anpassung bei Änderungen (§ 3 ArbSchG). Auch der Abstand der Begehungen ist ein eigener Planungswert. Abweichungen je Kunde über „Wiedervorlage“.</p></div>`;
   function sigeko(B) {
     const l = baustellen(B), block = (f, t, leer) => { const x = l.filter(y => f(y.fuer)); return x.length || leer ? `<h3>${t} (${x.length})</h3><div class="list card">${x.map(y => `<a href="#bau/${e(y.b.id)}" class="frk"><span class="grow"><b>${e(y.b.stamm.name || 'ohne Bezeichnung')}</b><br><span class="mut">${e(y.b.kunde.name)}</span>
         <div class="frp">${marke(y.r)}<span class="grow">${mz(y.ml.length, 'offener Mangel', 'offene Mängel')}${y.ue ? `, ${y.ue} überfällig oder sofort` : ''}${y.ml[0].frist ? `, nächste Frist ${de(y.ml.map(m => m.frist).filter(Boolean).sort()[0])}` : ''}</span></div></span></a>`).join('') || '<span class="mut">keine offenen Mängel</span>'}</div>` : ''; };
@@ -355,7 +358,7 @@ const Fri = (() => {
   async function aktion(t) {
     const a = t.dataset.act, id = t.dataset.id;
     switch (a) {
-      case 'friTab': await DB.setting('friWahl', { ...(await wahl()), tab: t.dataset.v, ...(t.dataset.v === 'ind' && (await wahl()).thema === 'std' ? { thema: '' } : {}) }); await api.render(); return true;
+
       case 'friMangel': {
         const zu = t.dataset.an === '1'; let notiz = '';
         Busy.aus();

@@ -150,7 +150,7 @@ const GfB = (() => {
   // ---------- Ansichten ----------
   const views = {
     async gfb(arg) {
-      if (!arg) return uebersicht();
+      if (!arg || arg.startsWith('-')) return uebersicht(arg);
       if (arg.startsWith('neu~')) {
         const k = await DB.get('kunden', arg.slice(4));
         if (!k) return '<p>Kunde nicht gefunden.</p>';
@@ -176,23 +176,26 @@ const GfB = (() => {
         <span class="mut">${mitKunde ? datum + ' · ' : ''}${vorl}</span></span>
         <span class="badge ${kl}">${e(st)}</span></a>${Vorgang.wegKnopf('gfbLoeschen', p.id)}</div>`;
   }
-  async function uebersicht() {
+  async function uebersicht(arg) {
     const ps = Object.values(await alle()).sort((a, b) => b.geaendert.localeCompare(a.geaendert));
     const kunden = (await DB.all('kunden')).filter(k => !k.hauptId || true).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const zeilen = []; for (const p of ps) zeilen.push(await zeile(p, true));
     let s = null; try { s = await quellen(); } catch (err) { s = null; }
-    return `<h2>Gefährdungsbeurteilung</h2>
-      <div class="card"><h3>Neue Checkliste</h3>
+    const neu = () => `<div class="card">
         <p class="mut">Kunde wählen. Danach Vorlage(n) aus myASI wählen und die Basis-Checkliste ausfüllen.</p>
         <div class="row"><select id="gfbKunde" style="flex:1"><option value="">Kunde wählen …</option>
           ${kunden.map(k => `<option value="${e(k.id)}">${e(k.name)}${k.typ === 'asd' ? ' (' + e(k.nr || '') + ')' : ' (Individual)'}</option>`).join('')}</select>
-          <button class="btn pri" data-act="gfbNeu">Anlegen</button></div>${Vorgang.kundenLeer(kunden, kunden)}</div>
-      <p><a class="btn" href="#gfbm">GfB aus myASI ansehen</a></p>
-      <h3>Checklisten im Gerät</h3>
+          <button class="btn pri" data-act="gfbNeu">Anlegen</button></div>${Vorgang.kundenLeer(kunden, kunden)}</div>`;
+    const liste = () => `
       <div class="list card">${zeilen.join('') || '<span class="mut">keine</span>'}</div>
-      <p class="mut">Entfernen nimmt die Checkliste nur aus diesem Gerät. In Drive gespeicherte Dateien bleiben.</p>
-      <p class="mut">Vorlagen: ${s ? `${s.liste.length} GfB-Checklisten direkt wählbar${s.kat ? `, Katalog vom ${new Date(s.kat.erstellt).toLocaleDateString('de-DE')}` : ''}` : 'noch nicht geladen'}.
-        <button class="btn" data-act="gfbSchemaNeu">Vorlagen neu laden</button></p>`;
+      <p class="mut">Entfernen nimmt die Checkliste nur aus diesem Gerät. In Drive gespeicherte Dateien bleiben.</p>`;
+    const vorlagen = () => `<div class="card"><p>Vorlagen: ${s ? `${s.liste.length} GfB-Checklisten direkt wählbar${s.kat ? `, Katalog vom ${new Date(s.kat.erstellt).toLocaleDateString('de-DE')}` : ''}` : 'noch nicht geladen'}.
+        <button class="btn" data-act="gfbSchemaNeu">Vorlagen neu laden</button></p></div>`;
+    return Menue.seite('gfb', arg, 'Gefährdungsbeurteilung', [
+      { id: 'neu', symbol: 'plus', titel: 'Neue Checkliste', klein: 'Kunde und Vorlage wählen', haupt: 1, html: neu },
+      { id: 'liste', symbol: 'liste', titel: 'Checklisten im Gerät', klein: 'öffnen und fortsetzen', marke: ps.length, html: liste },
+      { href: '#gfbm', symbol: 'haken', titel: 'GfB aus myASI', klein: 'ansehen' },
+      { id: 'vorlagen', symbol: 'blatt', titel: 'Vorlagen', klein: s ? 'neu laden' : 'noch nicht geladen', html: vorlagen }]);
   }
 
   const kurz = n => String(n || '').replace(/^Ergänzung - /, 'Erg. ').replace(/ ASD$/, '');

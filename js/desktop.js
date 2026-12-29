@@ -217,16 +217,13 @@ const Desktop = (() => {
     },
 
     async dbeg(id) {
-      if (id) return detail(id);
+      if (id && !id.startsWith('-')) return detail(id);
       const { e, datumDE, uhr } = api;
       const c = await DB.setting('driveBegehungen');
       const aus = await entfernt('begehungen'), zeige = await zeigeWeg('begehungen');
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [];
       const nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
-      return `
-        <h2>Begehungen</h2>
-        ${api.startInhalt ? await api.startInhalt() : ''}
-        <div class="row" style="margin-top:18px"><h3 class="grow">Begehungen aus Drive</h3></div>
+      const tabelle = () => `
         ${c ? `<p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${entferntHtml('begehungen', nAus, zeige)}</p>` : '<div class="hint">Noch nicht geladen. „Alles abgleichen“ holt alle abgeglichenen Begehungen aus Drive.</div>'}
         ${c ? `<table class="tab"><thead><tr><th>Datum</th><th>Kunde</th><th>Anlass</th><th>Zeit</th><th>Fotos</th><th>SDB</th><th></th></tr></thead><tbody>
           ${liste.map(x => `<tr data-href="#dbeg/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
@@ -236,6 +233,12 @@ const Desktop = (() => {
             <td>${entfKnopf('begehungen', x.id, aus.has(x.id), `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">keine</td></tr>'}
         </tbody></table>
         <p class="mut">Entfernen ändert nur diese Liste, auf allen Geräten. Dateien in Drive und Stammdaten bleiben unverändert.</p>` : ''}`;
+      const besuche = await DB.all('besuche'), offen = besuche.filter(b => b.status === 'erfassung').length, warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert).length;
+      return Menue.seite('dbeg', id, 'Begehungen', [
+        { href: '#begneu', symbol: 'plus', titel: 'Neue Begehung', klein: 'Kunde wählen', haupt: 1 },
+        { id: 'drive', symbol: 'wolke', titel: 'Begehungen aus Drive', klein: 'ansehen und auswerten lassen', marke: c ? liste.length : '', html: tabelle },
+        { href: '#besuche/-geraet', symbol: 'stift', titel: 'In Erfassung', klein: 'in diesem Gerät', marke: offen },
+        { href: '#info/wartet', symbol: 'abgleich', titel: 'Wartet auf Abgleich', klein: 'noch nicht in Drive', marke: warten }]);
     },
     async auftraege() {
       const { e, datumDE } = api;

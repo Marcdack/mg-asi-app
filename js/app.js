@@ -128,38 +128,21 @@
   }
   window.ablageHtml = ablageHtml;
 
-  // Kacheln oben auf der PC-Seite „Begehungen“. Die Startseite am Handy steht in js/menue.js.
-  async function startInhalt() {
-    const besuche = await DB.all('besuche');
-    const offen = besuche.filter(b => b.status === 'erfassung');
-    const warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert);
-    const kunden = await DB.all('kunden');
-    return `
-        ${!((await DB.setting('clientId')) || CONFIG.clientId) ? `<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen/anmeldung">Einstellungen</a></div>` : ''}
-        <div class="tiles">
-          <a class="btn tile ye" href="#kunden">Neue Begehung<small>Kunde wählen</small></a>
-          <a class="btn tile" href="#neuer-individual">Individual-Kunde<small>neu anlegen</small></a>
-          <a class="btn tile" href="#gfb">GfB-Checkliste<small>Vorlage aus myASI ausfüllen</small></a>
-          <a class="btn tile" href="#pr">Regal / Leiter<small>Prüfung erfassen</small></a>
-          <a class="btn tile" href="#kd">Kundendokumente<small>Alarmplan u. a.</small></a>
-          <a class="btn tile" href="#gef">Gefahrstoffe<small>Verzeichnis aus SDB</small></a>
-          <a class="btn tile" href="#asa">ASA-Sitzung<small>Einladung, Protokoll</small></a>
-          <a class="btn tile" href="#sig">SiGeKo<small>Baustellen</small></a>
-          <a class="btn tile" href="#lei">Leistung<small>Zeiten prüfen und freigeben</small></a>
-          <a class="btn tile" href="#fri">Fristen und Mängel<small>was ist wo fällig</small></a>
-          <a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
-          <a class="btn tile" href="#info/wartet">Wartet: ${warten.length}<small>Begehungen noch nicht in Drive</small></a>
-        </div>
-        <div class="card" style="margin-top:12px">
-          <div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual-Kunden im Gerät</div>
-          <div class="mut" id="speicher"></div>
-        </div>`;
+  // Seite „Kunden“: Suche und drei Kacheln (Marco 29.12.2026). ASD- und Individual-Kunden bleiben getrennte Listen.
+  async function kundenStart() {
+    const ans = await DB.setting('ansicht'), aus = new Set(((ans || {}).ausgeblendet || {}).kunden || []), gel = geloeschtSet(ans);
+    const sicht = (await DB.all('kunden')).filter(k => !aus.has(kSchl(k)) && !gel.has(kSchl(k))), n = typ => sicht.filter(k => k.typ === typ).length;
+    return `<h2>Kunden</h2>${await Menue.kundenSuche('kunden', `<div class="mkacheln">
+      ${Menue.kachel('href="#kunden/asd"', 'firma', 'ASD-Kunden', 'aus myASI', Menue.zahl(n('asd')))}
+      ${Menue.kachel('href="#kunden/ind"', 'person', 'Individual-Kunden', 'eigene und SVG-Kunden', Menue.zahl(n('ind')))}
+      ${Menue.kachel('href="#neuer-individual"', 'plus', 'Neukunde', 'Individual-Kunden anlegen', '', 'haupt')}</div>`)}`;
   }
 
   // ---------- Ansichten ----------
   const views = {
     async kunden(arg) {
-      const typ = arg || (await DB.setting('kundenTyp')) || 'asd';
+      if (arg !== 'asd' && arg !== 'ind') return kundenStart();
+      const typ = arg;
       const ans = await DB.setting('ansicht');
       const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
       const zeige = !!(await DB.setting('zeigeAusKunden'));
@@ -176,13 +159,9 @@
       const sichtbar = new Set(alle.map(k => k.id)), nOrte = {};
       for (const k of alle) if (k.hauptId && sichtbar.has(k.hauptId)) nOrte[k.hauptId] = (nOrte[k.hauptId] || 0) + 1;
       return `
-        <h2>Kunden</h2>
-        <div class="seg" role="group" aria-label="Kundenart">
-          <button data-act="ktyp" data-v="asd" aria-pressed="${typ === 'asd'}">ASD (myASI)</button>
-          <button data-act="ktyp" data-v="ind" aria-pressed="${typ === 'ind'}">Individual</button>
-        </div>
+        <h2>${typ === 'asd' ? 'ASD-Kunden' : 'Individual-Kunden'}</h2>
         <p><input type="search" id="ksuche" placeholder="Suchen: Name, Nummer, Ort" autocomplete="off"></p>
-        ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a> <a class="btn" href="#ind-import" style="margin-left:8px">Aus Excel anlegen / aktualisieren</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
+        ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Neukunde anlegen</a> <a class="btn" href="#ind-import" style="margin-left:8px">Aus Excel anlegen / aktualisieren</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
         ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt aus Drive (myASI/_app/kunden_asd.json).<br><button type="button" class="btn ye" data-act="alles" data-busy="Alles abgleichen" style="margin-top:6px">Kunden aus Drive laden</button>' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
           ${alle.map(k => { const weg = aus.has(kSchl(k)); const ort = k.hauptId && sichtbar.has(k.hauptId), n = nOrte[k.id]; return `<div class="lrow ${k.typ === 'ind' ? 'kind' : ''} ${weg ? 'ausgebl' : ''} ${ort ? 'standort' : ''}" ${ort ? `data-haupt="${e(k.hauptId)}"` : ''} data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}">${n ? `<button type="button" class="item klapp" data-act="standorte" data-id="${e(k.id)}" aria-expanded="false"><span class="pfeil" aria-hidden="true"></span>` : `<a href="#kunde/${e(k.id)}">`}
@@ -295,7 +274,7 @@ ${stamm}        </div>
         ${beg}`}`;
     },
 
-    async besuche() {
+    async besuche(arg) {
       const bs = (await DB.all('besuche')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
       const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
       // Abgeglichene Begehungen aller Geräte aus Drive (ohne die, die hier im Gerät liegen, und ohne ausgeblendete)
@@ -304,18 +283,20 @@ ${stamm}        </div>
       const aus = new Set(ans ? ans.ausgeblendet.begehungen || [] : []);
       const hier = new Set(bs.map(b => b.jsonId).filter(Boolean));
       const fremd = dc ? dc.liste.filter(x => !hier.has(x.id) && !aus.has(x.id)) : [];
-      return `<h2>Besuche</h2>
-        <h3>In diesem Gerät</h3><div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}">
+      const geraet = () => `<div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}">
         <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)}</span></span>
         <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>
         <button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}" >Entfernen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
-        <p class="mut">Entfernen nimmt den Besuch mit Fotos und SDB nur aus diesem Gerät. Originale in Galerie/Download und bereits nach Drive übertragene Dateien bleiben erhalten.</p>
-        <h3>Von anderen Geräten (Drive)</h3>
-        <div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
+        <p class="mut">Entfernen nimmt den Besuch mit Fotos und SDB nur aus diesem Gerät. Originale in Galerie/Download und bereits nach Drive übertragene Dateien bleiben erhalten.</p>`;
+      const drive = () => `<div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
           <span class="grow">${e(x.kunde.name)}<br><span class="mut">${datumDE(x.datum)} · ${x.fotos} Fotos</span></span>
           <span class="badge ok">in Drive</span></a>
           ${Desktop.entfKnopf('begehungen', x.id, false, `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.'}</span>`}</div>
         ${dc ? `<p class="mut">Stand ${new Date(dc.geladen).toLocaleString('de-DE')}. Laufende Erfassungen bleiben auf dem Gerät, auf dem sie erfasst werden.</p>` : ''}`;
+      return Menue.seite('besuche', arg, 'Besuche', [
+        { href: '#begneu', symbol: 'plus', titel: 'Neue Begehung', klein: 'Kunde wählen', haupt: 1 },
+        { id: 'geraet', symbol: 'geraet', titel: 'In diesem Gerät', klein: 'erfasste Besuche', marke: bs.length, html: geraet },
+        { id: 'drive', symbol: 'wolke', titel: 'Von anderen Geräten', klein: 'aus Drive', marke: fremd.length, html: drive }]);
     },
 
     async besuch(id) {
@@ -409,7 +390,7 @@ ${stamm}        </div>
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
   Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views, Einst.views);
-  Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
+  Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Foto.init({ toast, render: () => render(), verkleinern });
@@ -547,7 +528,6 @@ ${stamm}        </div>
       }
       switch (t.dataset.act) {
         case 'abschnitt': Menue.aktion(t); return;
-        case 'ktyp': await DB.setting('kundenTyp', t.dataset.v); return render();
         case 'neuerBesuch': {
           const b = { id: DB.id('b'), kundeId: t.dataset.id, datum: heute(), beginn: new Date().toISOString(), ende: null,
             status: 'erfassung', checkliste: {}, bereiche: ['Allgemein'], aktBereich: 'Allgemein', fotoNr: 0, erstellt: new Date().toISOString() };
@@ -896,7 +876,7 @@ ${stamm}        </div>
   const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
 
   const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'bst', 'kd', 'gef', 'asa', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'ang'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
-  const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg) || !!document.querySelector('.vg,.bstscan');
+  const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg && !aktuell.arg.startsWith('-')) || !!document.querySelector('.vg,.bstscan');
   // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
   function leiseZeichnen() {
     if (inBearbeitung() || !(OBEN.includes(aktuell.name) || aktuell.name === 'kunde')) return;

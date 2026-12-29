@@ -192,7 +192,7 @@ const Bau = (() => {
 
   const views = {
     async bau(arg) {
-      if (!arg) return liste();
+      if (!arg || arg.startsWith('-')) return liste(arg);
       if (arg.startsWith('neu~')) { const b = await neueBaustelle(arg.slice(4)); location.replace('#bau/' + b.id); return '<p class="mut">Wird angelegt …</p>'; }
       const b = await DB.get('baustellen', arg);
       return b ? baustelleHtml(b) : '<p>Baustelle nicht im Gerät. „Alles abgleichen“ holt sie aus Drive.</p>';
@@ -204,22 +204,28 @@ const Bau = (() => {
     }
   };
 
-  async function liste() {
+  async function liste(arg) {
     const ans = await DB.setting('ansicht'), kWeg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alleK = await DB.all('kunden'), kunden = alleK.filter(k => !kWeg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const opt = f => kunden.filter(f).map(k => `<option value="${e(k.id)}">${e(k.name)}</option>`).join('');
     const aus = await Desktop.entfernt('baustellen'), zeige = await Desktop.zeigeWeg('baustellen'), alle = sortiert(await DB.all('baustellen'));
     const entwuerfe = (await DB.all('baubegehungen')).filter(g => g.status !== 'synchronisiert'), nach = Object.fromEntries(alle.map(b => [b.id, b]));
-    return `<h2>Baustellenbetreuung</h2>
-      <div class="card"><label class="f"><span>Auftrag für</span>${wahlHtml([['svg', 'SVG'], ['privat', 'privat (optional)']], neuFuer, 'id="bauFuer"', '', null)}</label>
+    const neu = () => `<div class="card"><label class="f"><span>Auftrag für</span>${wahlHtml([['svg', 'SVG'], ['privat', 'privat (optional)']], neuFuer, 'id="bauFuer"', '', null)}</label>
         <label class="f"><span>Neue Baustelle für Kunde</span><select id="bauKunde"><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
         <label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als ${neuFuer === 'svg' ? 'SVG-Kunde' : 'Individual-Kunde'} angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p>
         <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>
-        <p><button type="button" class="btn ye" data-act="bauNeu">Baustelle anlegen</button></p></div>
-      ${entwuerfe.length ? `<h3>Offene Begehungen in diesem Gerät</h3><div class="list card">${entwuerfe.map(g => `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${e(nach[g.baustelleId] ? nach[g.baustelleId].stamm.name : '?')}<br><span class="mut">${api.datumDE(g.datum)}</span></span><span class="badge">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>`).join('')}</div>` : ''}
-      <h3>Baustellen</h3>${filterHtml()}
-      <div class="list card">${gefiltert(alle).filter(b => zeige || !aus.has(b.id)).map(b => `<div class="lrow ${aus.has(b.id) ? 'ausgebl' : ''}">${baustelleZeile(b, true)}${wegKnopf(b, aus.has(b.id))}</div>`).join('') || '<span class="mut">keine</span>'}</div>
+        <p><button type="button" class="btn ye" data-act="bauNeu">Baustelle anlegen</button></p></div>`;
+    const offene = () => `<div class="list card">${entwuerfe.map(g => `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${e(nach[g.baustelleId] ? nach[g.baustelleId].stamm.name : '?')}<br><span class="mut">${api.datumDE(g.datum)}</span></span><span class="badge">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
+    const von = f => alle.filter(b => (f ? fuer(b) === f : !['svg', 'privat'].includes(fuer(b))) && (zeige || !aus.has(b.id))), n = f => von(f).filter(b => !aus.has(b.id)).length;
+    const baustellen = f => () => `
+      <div class="list card">${von(f).map(b => `<div class="lrow ${aus.has(b.id) ? 'ausgebl' : ''}">${baustelleZeile(b, true)}${wegKnopf(b, aus.has(b.id))}</div>`).join('') || '<span class="mut">keine</span>'}</div>
       <p class="mut">Entfernen nimmt die Baustelle nur aus der App, Dateien in Drive bleiben.${Desktop.entferntHtml('baustellen', alle.filter(b => aus.has(b.id)).length, zeige)}</p>`;
+    return Menue.seite('bau', arg, 'Baustellenbetreuung', [
+      { id: 'neu', symbol: 'plus', titel: 'Neue Baustelle', klein: 'Kunde wählen oder anlegen', haupt: 1, html: neu },
+      { id: 'svg', symbol: 'firma', titel: 'Baustellen für die SVG', klein: 'öffnen und begehen', marke: n('svg'), html: baustellen('svg') },
+      { id: 'privat', symbol: 'person', titel: 'Private Baustellen', klein: 'öffnen und begehen', marke: n('privat'), html: baustellen('privat') },
+      { id: 'ohne', symbol: 'frage', titel: 'Ohne Zuordnung', klein: 'SVG oder privat fehlt', marke: n(''), wenn: von('').length > 0, html: baustellen('') },
+      { id: 'begehungen', symbol: 'beg', titel: 'Offene Begehungen', klein: 'in diesem Gerät', marke: entwuerfe.length, html: offene }]);
   }
   async function kundenBlock(k) {
     if (!k) return '';

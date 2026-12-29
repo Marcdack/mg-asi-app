@@ -247,7 +247,7 @@ const Kd = (() => {
   // ---------- Ansichten ----------
   const views = {
     async kd(arg) {
-      if (!arg) return uebersicht();
+      if (!arg || arg.startsWith('-')) return uebersicht(arg);
       if (arg.startsWith('neu~')) {
         const [, kid, ...rest] = arg.split('~');
         const n = await neu(kid, rest.join('~'));
@@ -270,7 +270,7 @@ const Kd = (() => {
           : `<button type="button" class="btn tile" data-act="kdErstKunde">${e(v.name)}<small>zuerst Kunde wählen</small></button>`).join('')}</div>` : '<p class="mut">Noch keine Vorlage hinterlegt.</p>'}`;
     }).join('');
   }
-  async function uebersicht() {
+  async function uebersicht(arg) {
     const ans = await DB.setting('ansicht');
     const weg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alle = await DB.all('kunden');
@@ -283,20 +283,24 @@ const Kd = (() => {
     const eintr = [...lokal.map(n => ({ d: n.datum + n.zeit, h: zeile(n, `${e(kn[n.kundeId] || '?')}<br><span class="mut">${e(n.name)} · ${api.datumDE(n.datum)}</span>`) })),
       ...(await eintraegeSichtbar()).filter(x => !ids.has(x.id)).map(x => ({ d: x.datum, h: zeileDrive(x, `${e(x.kundeName)}<br><span class="mut">${e(x.name)} · ${api.datumDE(x.datum)}</span>`) }))]
       .sort((a, b) => b.d.localeCompare(a.d));
-    return `<h2>Kundendokumente</h2>
+    const neu = () => `
       <div class="card"><label class="f"><span>1. Kunde</span><select id="kdKunde"><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         <p class="mut">2. Dokument antippen, vorausgefüllte Angaben prüfen, speichern.</p></div>
-      ${auswahl(c, wahl)}
-      <h3>Erstellte Dokumente</h3>
+      ${auswahl(c, wahl)}`;
+    const liste = () => `
       <div class="list card">${eintr.slice(0, 50).map(x => x.h).join('') || '<span class="mut">keine</span>'}</div>
       ${eintr.length ? '<p class="mut">Entfernen nimmt das Dokument nur aus der App. Bereits übertragene Dateien bleiben in Drive.</p>' : ''}
-      ${eintr.length > 50 ? `<p class="mut">Die neuesten 50 von ${eintr.length}. Ältere stehen beim jeweiligen Kunden.</p>` : ''}
-      <details class="card sec"><summary><b>Eigene Vorlagen ergänzen</b></summary>
+      ${eintr.length > 50 ? `<p class="mut">Die neuesten 50 von ${eintr.length}. Ältere stehen beim jeweiligen Kunden.</p>` : ''}`;
+    const eigene = () => `<div class="card">
         <p><b>Word:</b> An die gewünschten Stellen Platzhalter in doppelten geschweiften Klammern schreiben, z. B. {{Firma}} oder {{Ersthelfer}}, und die Datei in Drive in den passenden Gruppenordner legen: myASI/${PFAD.join('/')}. Danach „Alles abgleichen“.</p>
         <p><b>PDF:</b> Ausfüllbare PDF gehen direkt, der Name des Textfelds wird zum Feldnamen. Ein PDF ohne Formularfelder wird unverändert abgelegt.</p>
         <p>Automatisch gefüllt werden: ${Object.keys(BEKANNT).filter(x => BEKANNT[x].aus).map(x => `{{${x}}}`).join(', ')}. Jeder andere Name wird als Feld abgefragt und beim Kunden gemerkt, außer bei Bestellungen und Nachweisen. Ein Fragezeichen am Ende, z. B. {{Hinweis?}}, macht die Angabe freiwillig.</p>
-        <p><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen">Vorlagen neu laden</button>${c ? ` <span class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}</span>` : ''}</p></details>`;
+        <p><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen">Vorlagen neu laden</button>${c ? ` <span class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}</span>` : ''}</p></div>`;
+    return Menue.seite('kd', arg, 'Kundendokumente', [
+      { id: 'neu', symbol: 'plus', titel: 'Neues Dokument', klein: 'Alarmplan, Bestellungen u. a.', haupt: 1, html: neu },
+      { id: 'liste', symbol: 'liste', titel: 'Erstellte Dokumente', klein: 'öffnen und fortsetzen', marke: eintr.length, html: liste },
+      { id: 'vorlagen', symbol: 'blatt', titel: 'Eigene Vorlagen', klein: 'ergänzen und neu laden', html: eigene }]);
   }
   // Vorschläge aus anderen Kunden derselben Art (ASD und Individual bleiben getrennt)
   async function vorschlaege(k, name) {

@@ -67,7 +67,7 @@ const Fach = (() => {
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
     return `<h2>${T.name}</h2><p class="mut">${T.einleitung}</p>
       <div class="card"><label class="f"><span>Neu anlegen für Baustelle</span>${B().wahlHtml(l.map(b => [b.id, `${b.stamm.name || 'ohne Bezeichnung'} (${b.kunde.name})`]), '', 'id="fachBaustelle"', '', l.length ? 'bitte wählen' : 'keine Baustelle angelegt')}</label>
-        <p><button type="button" class="btn ye" data-act="fachNeu" data-id="${T.typ}">${T.neu}</button> <a class="btn" href="#bau">Baustelle anlegen</a></p></div>
+        <p><button type="button" class="btn ye" data-act="fachNeu" data-id="${T.typ}">${T.neu}</button> <a class="btn" href="#bau/-neu">Baustelle anlegen</a></p></div>
       <h3>Angelegt</h3>${B().filterHtml()}<div class="list card">${B().gefiltert(l).flatMap(b => unterlagen(b, T.typ).map(f => zeile(T, b, f))).join('') || '<span class="mut">noch nichts</span>'}</div>`;
   }
   // Block auf der Seite der Baustelle
