@@ -80,7 +80,7 @@ const GfB = (() => {
     let s = null, kat = null;
     try { s = await schema(neuLaden); } catch (err) { if (neuLaden) console.warn(err); }
     try { kat = await Ckl.katalog(!!neuLaden); } catch (err) { console.warn('Katalog', err); }
-    if (!s && !kat) throw new Error('Keine Checklisten-Vorlagen im Gerät. Mit Netz „Vorlagen neu laden“ oder am PC unter Einstellungen „Checklisten-Vorlagen einlesen“.');
+    if (!s && !kat) throw new Error('Keine Checklisten-Vorlagen im Gerät. Mit Netz „Vorlagen neu laden“ oder am PC unter Einstellungen > „Checklisten-Vorlagen“ einlesen.');
     const vorlagenAsd = (s && s.vorlagenAsd) || [];
     const liste = (s ? s.checklisten : []).map(c => ({ ...c, art: /^Ergänzung/i.test(c.vorlage) ? 'GfB-Ergänzung' : 'GfB-Basis' }));
     const belegt = new Set(liste.map(c => norm(c.vorlage)));

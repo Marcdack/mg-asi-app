@@ -115,16 +115,6 @@
     }
   }
 
-  async function diagnose() {
-    const f = await DB.setting('letzterFehler');
-    const ind = (await DB.all('kunden')).filter(k => k.typ === 'ind').sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const ans = await DB.setting('ansicht'); const aus = new Set(ans ? ans.ausgeblendet.kunden || [] : []);
-    return `<details class="card sec"><summary><b>Diagnose Abgleich</b>${f ? ' <span class="badge warn">Fehler</span>' : ''}</summary>
-      ${f ? `<p><span class="badge warn">Letzter Abgleich fehlgeschlagen</span> ${new Date(f.zeit).toLocaleString('de-DE')}: ${e(f.text)}</p>` : ''}
-      <table class="kv"><tbody>${ind.map(k => `<tr><td>${e(k.name)}</td><td>${k.driveFolderId ? 'in Drive' : '<b>nur im Gerät</b>'}${aus.has(kSchl(k)) ? ' · entfernt' : ''}${k.stammGeaendert ? ' · Änderung offen' : ''}</td></tr>`).join('') || '<tr><td colspan="2" class="mut">keine Individual-Kunden im Gerät</td></tr>'}</tbody></table>
-      <p class="mut">Für Rückfragen einen Screenshot dieses Bereichs schicken.</p></details>`;
-  }
-
   function ablageHtml(a) {
     if (!a) return '';
     const ord = id => id ? ` <a href="https://drive.google.com/drive/folders/${e(id)}" target="_blank" rel="noopener">öffnen ↗</a>` : '';
@@ -145,7 +135,7 @@
     const warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert);
     const kunden = await DB.all('kunden');
     return `
-        ${!((await DB.setting('clientId')) || CONFIG.clientId) ? `<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>` : ''}
+        ${!((await DB.setting('clientId')) || CONFIG.clientId) ? `<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen/anmeldung">Einstellungen</a></div>` : ''}
         <div class="tiles">
           <a class="btn tile ye" href="#kunden">Neue Begehung<small>Kunde wählen</small></a>
           <a class="btn tile" href="#neuer-individual">Individual-Kunde<small>neu anlegen</small></a>
@@ -399,49 +389,6 @@ ${stamm}        </div>
           ${b.status === 'synchronisiert' ? `<p class="mut">Weiterbearbeitung am Desktop.</p>` : ''}
         </div>
         <p><button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}">Aus der App entfernen</button></p>`;
-    },
-
-    async einstellungen() {
-      const cid = (await DB.setting('clientId')) || CONFIG.clientId || '';
-      return `
-        <h2>Einstellungen</h2>
-        <form class="card" id="setForm">
-          <label class="f"><span>Google OAuth-Client-ID</span><input type="text" name="clientId" value="${e(cid)}" placeholder="….apps.googleusercontent.com" autocomplete="off"></label>
-          <button class="btn pri" type="submit">Speichern</button>
-          <button class="btn" type="button" data-act="anmelden">Google-Anmeldung testen</button>
-        </form>
-        <div class="card">
-          <h3>Angemeldet bleiben</h3>
-          <p>Auf diesem Gerät: <b>${Drive.bleibt() ? 'ein' : 'aus'}</b></p>
-          ${Drive.bleibt() ? `<button class="btn" type="button" data-act="bleibenAus">Ausschalten</button>` : `<button class="btn" type="button" data-act="bleibenEin">Einschalten</button>`}
-          <p class="mut">Die App erneuert die Google-Anmeldung beim Öffnen selbst, solange dieser Browser bei Google angemeldet ist. Dazu lädt sie kurz neu, nie während einer Bearbeitung. Ein Passwort speichert die App nicht. Nur auf eigenen, gesperrten Geräten einschalten.</p>
-          <details><summary>Einmalige Voraussetzung in der Google Cloud</summary><p class="mut">Diese Adresse muss beim Web-Client unter „Autorisierte Weiterleitungs-URIs“ stehen, sonst zeigt Google „redirect_uri_mismatch“:<br><b style="user-select:all;overflow-wrap:anywhere">${e(Drive.rueckAdresse())}</b></p></details>
-        </div>
-        <div class="card">
-          <h3>Fotos zusätzlich im Handy speichern</h3>
-          <label class="row"><input type="checkbox" data-act="fotoKopie" ${(await DB.setting('fotoKopie')) !== false ? 'checked' : ''} style="width:22px;height:22px"> Mit der App aufgenommene Fotos zusätzlich als Original im Download-Ordner ablegen</label>
-          <p class="mut">Die Galerie zeigt sie meist unter „Download“. So bleiben sie erhalten, auch wenn der Besuch in der App gelöscht wird. Alternativ mit der normalen Kamera fotografieren und mit „aus Galerie“ übernehmen.</p>
-        </div>
-        <div class="card">
-          <h3>Speicher im Gerät</h3>
-          <p class="mut" id="speicher"></p>
-          <button class="btn" data-act="persist">Dauerhaften Speicher anfordern</button>
-          <p class="mut">Verhindert, dass der Browser die Daten bei Speichermangel löscht.</p>
-        </div>
-        <div class="card"><h3>App installieren</h3>
-          ${istInstalliert() ? '<p>Die App läuft bereits als installierte App.</p>' : `
-          <button class="btn pri" data-act="install">Jetzt installieren</button>
-          <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}
-        </div>
-        ${await (async () => { const g = ((((await DB.setting('ansicht')) || {}).ausgeblendet || {}).geloescht || []).filter(x => !x.verborgen); return g.length ? `<details class="card sec"><summary><b>Endgültig gelöschte Kunden (${g.length})</b></summary>
-          <div class="list">${g.map(x => `<div class="lrow"><span class="grow">${e(x.name)}<br><span class="mut">${x.key.startsWith('asd-') ? 'ASD ' + e(x.key.slice(4)) : 'Individual'} · gelöscht ${new Date(x.am).toLocaleDateString('de-DE')}</span></span>
-          <button type="button" class="btn" data-act="kundeWieder" data-key="${e(x.key)}">Wiederherstellen</button>
-          <button type="button" class="btn del" data-act="kundeVerbergen" data-key="${e(x.key)}" data-name="${e(x.name)}">Aus Liste entfernen</button></div>`).join('')}</div>
-          <p class="mut">Wiederhergestellte Kunden erscheinen nach dem nächsten Abgleich unter Kunden > „entfernte anzeigen“. „Aus Liste entfernen“ nimmt den Eintrag aus dieser Liste, der Kunde bleibt aber gelöscht und kommt beim Abgleich nicht wieder.</p></details>` : ''; })()}
-        ${await Ckl.einstellungenHtml()}
-        <p><button class="btn" data-act="updateSuchen">Nach Update suchen</button></p>
-        ${await diagnose()}
-        <p class="mut">Version ${CONFIG.appVersion}, Checkliste ${CHECKLISTE.version}. Letzter Abgleich: ${(await DB.setting('letzterAbgleich')) ? new Date(await DB.setting('letzterAbgleich')).toLocaleString('de-DE') : 'noch keiner'}</p>`;
     }
   };
 
@@ -461,7 +408,7 @@ ${stamm}        </div>
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views, Einst.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -490,6 +437,7 @@ ${stamm}        </div>
   Fri.init({ e, toast, datumDE, kSchl, render: () => render() });
   Info.init({ e, toast, datumDE, render: () => render() });
   Menue.init({ e, datumDE, kSchl, navLink });
+  Einst.init({ e, kSchl, istInstalliert });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -634,7 +582,7 @@ ${stamm}        </div>
           if (bs.some(b => b.status !== 'synchronisiert' || b.ckGeaendert)) { toast('Zu diesem Kunden gibt es Besuche, die noch nicht nach Drive übertragen sind. Erst abgleichen oder die Besuche löschen.', 6000); return; }
           if (!confirm(`Kunde „${k.name}“ endgültig aus der App löschen?\n\nEr verschwindet auf allen Geräten, auch aus der Liste der entfernten Kunden${bs.length ? `, zusammen mit ${bs.length} bereits übertragenen Besuch(en) in diesem Gerät` : ''}.` +
             (k.typ === 'asd' ? '\n\nDer Kunde steht weiter in der myASI-Kundenliste. Die App merkt sich die Löschung, damit er beim Abgleich nicht wiederkommt.' : '') +
-            '\n\nKundenordner, Begehungen und Dateien in Drive bleiben unverändert. Wiederherstellen: Einstellungen > „Endgültig gelöschte Kunden“.')) return;
+            '\n\nKundenordner, Begehungen und Dateien in Drive bleiben unverändert. Wiederherstellen: Einstellungen > „Gelöschte Kunden“.')) return;
           await Desktop.geloescht({ key: kSchl(k), name: k.name, am: new Date().toISOString() });
           await kundeLokalLoeschen(k);
           toast('Kunde endgültig gelöscht.');

@@ -45,7 +45,7 @@ const Vorgang = (() => {
     let ok = !r.fehler;
     if (ok && angekommen) { try { ok = await angekommen(); } catch (_) { ok = false; } }
     if (ok) await meldung('Upload abgeschlossen', `${was} ist in Drive angekommen. Übertragen wurde nur dieser Vorgang.`);
-    else await meldung('Upload fehlgeschlagen', `${was} ist im Gerät gespeichert, aber nicht in Drive angekommen.${r.fehler ? ' Grund: ' + r.fehler : ''} Bitte mit Netz „Alles abgleichen“ tippen; unter Einstellungen hilft „Diagnose Abgleich“.`);
+    else await meldung('Upload fehlgeschlagen', `${was} ist im Gerät gespeichert, aber nicht in Drive angekommen.${r.fehler ? ' Grund: ' + r.fehler : ''} Bitte mit Netz „Alles abgleichen“ tippen; unter Einstellungen hilft „Abgleich prüfen“.`);
     return true;
   }
   const okFrage = was => confirm(`${was} speichern und abschließen?\n\nIst alles in Ordnung?`);
