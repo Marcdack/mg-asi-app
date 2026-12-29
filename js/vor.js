@@ -33,7 +33,7 @@ const Vor = (() => {
     if (d.gesendet && !d.aushang) w.push('Aushang auf der Baustelle noch nicht eingetragen.');
     return w;
   }
-  const { views } = Fach.typ({ typ: 'vor', name: 'Vorankündigung', neu: '+ Vorankündigung', datei: 'Vorankuendigung', ordner: 'Vorankündigung', docTitel: 'Vorankündigung nach § 2 Abs. 2 Baustellenverordnung', abschnitte, pruefen, ohneKopf: true,
+  const { views } = Fach.typ({ typ: 'vor', kurz: 'Voran&shy;kündigung', name: 'Vorankündigung', datei: 'Vorankuendigung', ordner: 'Vorankündigung', docTitel: 'Vorankündigung nach § 2 Abs. 2 Baustellenverordnung', abschnitte, pruefen, ohneKopf: true,
     unterschrift: ['Unterschrift des Bauherrn oder des beauftragten Dritten', 'Ort, Datum, Name, Unterschrift'],
     vorgabe: b => ({ titel: b.stamm.name || '' }),
     einleitung: 'Meldung einer größeren Baustelle an die Arbeitsschutzbehörde, spätestens zwei Wochen vor Einrichtung.',

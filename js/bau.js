@@ -128,12 +128,15 @@ const Bau = (() => {
   const baustelle = (id, fn) => aendern('baustellen', id, x => { fn(x); x.offen = true; });
   const begehung = (id, fn) => aendern('baubegehungen', id, fn);
   // Neuer Individual-Kunde nur mit Firmennamen. Gibt es den Namen schon, wird der vorhandene Datensatz angeboten: gleicher Name hieße gleicher Ordner in Drive.
-  let neuName = '', neuFuer = 'svg', filter = '';
+  let neuName = '', neuFuer = 'svg';
   // Für wen der Auftrag läuft, folgt aus dem Kunden. Ältere Baustellen ohne Angabe bleiben unverändert.
   const FUER = [['svg', 'SVG'], ['privat', 'privat']], fuerKunde = k => k.typ === 'asd' || k.svg ? 'svg' : 'privat', fuer = b => b.stamm.fuer || (b.kunde.typ === 'ind' ? 'privat' : ''), istSvg = b => b.stamm.fuer === 'svg';
   const fuerBadge = b => fuer(b) ? `<span class="badge ${fuer(b) === 'svg' ? 'ok' : 'ind'}">${fuer(b) === 'svg' ? 'SVG' : 'privat'}</span>` : '';
-  const filterHtml = () => `<label class="f"><span>Aufträge anzeigen</span>${wahlHtml(FUER, filter, 'data-baufilter="1"', '', 'alle')}</label>`;
-  const gefiltert = l => l.filter(b => !filter || fuer(b) === filter).sort((x, y) => (fuer(y) === 'svg') - (fuer(x) === 'svg'));   // SVG zuerst, sonst Reihenfolge wie übergeben
+  // Kacheln „Baustellen für die SVG“, „Private Baustellen“, „Ohne Zuordnung“, in allen SiGeKo-Seiten gleich. html(Baustellen) liefert die Liste, zahl(Baustellen) die Anzahl.
+  const nachAuftrag = (l, html, zahl = x => x.length, klein = 'öffnen') => [['svg', 'firma', 'Baustellen für die SVG', klein], ['privat', 'person', 'Private Baustellen', klein], ['ohne', 'frage', 'Ohne Zuordnung', 'SVG oder privat fehlt']].map(([id, symbol, titel, k]) => {
+    const t = l.filter(b => (['svg', 'privat'].includes(fuer(b)) ? fuer(b) : 'ohne') === id);
+    return { id, symbol, titel, klein: k, marke: zahl(t), wenn: id !== 'ohne' || t.length > 0, html: () => `<div class="list card">${html(t) || '<span class="mut">keine</span>'}</div>` };
+  });
   const REGEL = (k, b) => istSvg(b) ? `SiGeKo-Auftrag der SVG: keine Übertragung nach myASI, Ablage nur unter myASI/${CONFIG.svgFolder}, nicht unter ASD_Kunden.` : k.typ === 'ind' ? 'Privater SiGeKo-Auftrag: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.';
   async function neuerKunde(name, svg) {
     const ans = ((await DB.setting('ansicht')) || {}).ausgeblendet || {}, gleich = x => api.sauber(x.name).replace(/\s+/g, ' ').toLowerCase() === name.toLowerCase();
@@ -216,15 +219,11 @@ const Bau = (() => {
         <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>
         <p><button type="button" class="btn ye" data-act="bauNeu">Baustelle anlegen</button></p></div>`;
     const offene = () => `<div class="list card">${entwuerfe.map(g => `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${e(nach[g.baustelleId] ? nach[g.baustelleId].stamm.name : '?')}<br><span class="mut">${api.datumDE(g.datum)}</span></span><span class="badge">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
-    const von = f => alle.filter(b => (f ? fuer(b) === f : !['svg', 'privat'].includes(fuer(b))) && (zeige || !aus.has(b.id))), n = f => von(f).filter(b => !aus.has(b.id)).length;
-    const baustellen = f => () => `
-      <div class="list card">${von(f).map(b => `<div class="lrow ${aus.has(b.id) ? 'ausgebl' : ''}">${baustelleZeile(b, true)}${wegKnopf(b, aus.has(b.id))}</div>`).join('') || '<span class="mut">keine</span>'}</div>
-      <p class="mut">Entfernen nimmt die Baustelle nur aus der App, Dateien in Drive bleiben.${Desktop.entferntHtml('baustellen', alle.filter(b => aus.has(b.id)).length, zeige)}</p>`;
+    const fuss = `<p class="mut">Entfernen nimmt die Baustelle nur aus der App, Dateien in Drive bleiben.${Desktop.entferntHtml('baustellen', alle.filter(b => aus.has(b.id)).length, zeige)}</p>`;
+    const baustellen = nachAuftrag(alle.filter(b => zeige || !aus.has(b.id)), l => l.map(b => `<div class="lrow ${aus.has(b.id) ? 'ausgebl' : ''}">${baustelleZeile(b, true)}${wegKnopf(b, aus.has(b.id))}</div>`).join(''), l => l.filter(b => !aus.has(b.id)).length, 'öffnen und begehen').map(x => ({ ...x, html: () => x.html() + fuss }));
     return Menue.seite('bau', arg, 'Baustellenbetreuung', [
       { id: 'neu', symbol: 'plus', titel: 'Neue Baustelle', klein: 'Kunde wählen oder anlegen', haupt: 1, html: neu },
-      { id: 'svg', symbol: 'firma', titel: 'Baustellen für die SVG', klein: 'öffnen und begehen', marke: n('svg'), html: baustellen('svg') },
-      { id: 'privat', symbol: 'person', titel: 'Private Baustellen', klein: 'öffnen und begehen', marke: n('privat'), html: baustellen('privat') },
-      { id: 'ohne', symbol: 'frage', titel: 'Ohne Zuordnung', klein: 'SVG oder privat fehlt', marke: n(''), wenn: von('').length > 0, html: baustellen('') },
+      ...baustellen,
       { id: 'begehungen', symbol: 'beg', titel: 'Offene Begehungen', klein: 'in diesem Gerät', marke: entwuerfe.length, html: offene }]);
   }
   async function kundenBlock(k) {
@@ -253,16 +252,23 @@ const Bau = (() => {
       <button type="button" class="btn" data-act="bauMangelStatus" data-id="${e(m.id)}">${m.status === 'erledigt' ? 'Wieder offen' : 'Erledigt'}</button></div>`;
     const sf = kk => STAMM.filter(f => kk.includes(f.k)).map(f => `<div class="grow">${feldHtml(f, s[f.k], `data-baus="${f.k}"`)}${Unt.herkunft(b, 's.' + f.k, s[f.k])}</div>`).join('');
     const nz = (key, t) => `<label class="f grow"><span>${t}</span><input type="number" min="0" inputmode="numeric" data-baus="${key}" value="${e(s[key] ?? '')}">${Unt.herkunft(b, 's.' + key, s[key])}</label>`;
-    const ziel = adresse(b);
+    const ziel = adresse(b), plan = Sige.staende(b)[0], ueber = maengel.filter(m => m.frist && m.frist < heute()).length;
     return `<h2>${e(s.name || 'Neue Baustelle')}</h2>${kopfZeile(b, k)}
       ${k ? '' : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
       ${k && k.typ === 'ind' && !(k.anschrift && k.ort) ? `<div class="hint">Beim Kunden fehlt noch die Anschrift. <a href="#ind-bearbeiten/${e(k.id)}">Kundendaten nachtragen</a></div>` : ''}
-      <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${b.status === 'beendet' ? '<span class="badge">beendet</span>' : ''}
-        <p><a class="btn ye" href="#baub/neu~${e(b.id)}">Neue Begehung starten</a> ${ziel ? `<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Navigation starten</a>` : ''} <a class="btn" href="#sige/${e(b.id)}">SiGe-Plan${Sige.staende(b).length ? ` (Stand ${Sige.staende(b)[0].nr})` : ''}</a> ${Unt.knopf(b)}</p></div>
-      <details class="card" id="bauOffen" ${maengel.length ? 'open' : ''}><summary><b>Offene Mängel (${maengel.length})</b></summary><div class="list">${maengel.map(mangel).join('') || '<span class="mut">keine</span>'}</div></details>
+      <p><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${b.status === 'beendet' ? '<span class="badge">beendet</span>' : ''}</p>
+      ${Menue.klein([Menue.kachel(`href="#baub/neu~${e(b.id)}"`, 'beg', 'Neue Begehung', '', '', 'haupt voll'),
+        Menue.kachel(`href="#sige/${e(b.id)}"`, 'blatt', 'SiGe-Plan', plan ? 'Stand ' + plan.nr : 'noch kein Stand'), Menue.kachel(`href="#unt/${e(b.id)}"`, 'brief', 'Unterlagen, Kalkulation', '', Menue.zahl(da(b.unterlagen).length)),
+        ziel && Menue.kachel(`href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener"`, 'route', 'Navigation', '')])}
+      <h3 class="mg">Zu dieser Baustelle</h3>
+      ${Menue.klein([Menue.auf('bauOffen', 'warnung', 'Offene Mängel', ueber ? ueber + ' überfällig' : '', Menue.zahl(maengel.length, ueber ? 'fr-d' : '')), Menue.auf('bauFach', 'fach', 'Fach&shy;unterlagen', '', Menue.zahl(Fach.anzahl(b))), Menue.auf('bauBeg', 'beg', 'Begehungen', '', Menue.zahl(beg.length)),
+        Menue.auf('bauStamm', 'stift', 'Stamm&shy;daten', s.name && s.ort ? '' : 'unvollständig'), Menue.auf('bauPflicht', 'buch', 'Pflichten', 'BaustellV'), Menue.auf('bauFirmen', 'gruppe', 'Firmen', 'und Gewerke', Menue.zahl(firmen.length)),
+        erledigt.length && Menue.auf('bauErl', 'haken', 'Erledigte Mängel', '', Menue.zahl(erledigt.length))])}
+      <div class="mteile">
+      <details class="card" id="bauOffen"><summary><b>Offene Mängel (${maengel.length})</b></summary><div class="list">${maengel.map(mangel).join('') || '<span class="mut">keine</span>'}</div></details>
       ${Fach.block(b)}
       ${erledigt.length ? `<details class="card" id="bauErl"><summary><b>Erledigte Mängel (${erledigt.length})</b></summary><div class="list">${erledigt.map(mangel).join('')}</div></details>` : ''}
-      <details class="card" id="bauBeg" ${beg.length ? 'open' : ''}><summary><b>Begehungen (${beg.length})</b></summary><div class="list">${beg.map(x => x.h).join('') || '<span class="mut">keine</span>'}</div></details>
+      <details class="card" id="bauBeg"><summary><b>Begehungen (${beg.length})</b></summary><div class="list">${beg.map(x => x.h).join('') || '<span class="mut">keine</span>'}</div></details>
       <details class="card" id="bauStamm" ${s.name && s.ort ? '' : 'open'}><summary><b>Stammdaten der Baustelle</b></summary>
         ${sf(['name'])}${sf(['art'])}${sf(['strasse'])}<div class="row">${sf(['plz', 'ort'])}</div>${sf(['bauherr'])}${sf(['dritter'])}
         <div class="row">${sf(['bauleitung', 'bauleitungTel'])}</div><div class="row">${sf(['beginn', 'ende'])}</div>
@@ -276,8 +282,8 @@ const Bau = (() => {
       <details class="card" id="bauFirmen"><summary><b>Firmen und Gewerke (${firmen.length})</b></summary>
         ${firmen.map(f => `<div class="ck">${[['name', 'Firma'], ['gewerk', 'Gewerk'], ['ansprech', 'Aufsichtführender / Ansprechpartner'], ['telefon', 'Telefon']].map(([kk, t]) => feldHtml({ t, tel: kk === 'telefon' }, f[kk], `data-baufirma="${e(f.id)}.${kk}"`)).join('')}${Unt.herkunft(b, 'f.' + f.id, f.name)}
           <p><button type="button" class="btn del" data-act="bauFirmaWeg" data-id="${e(f.id)}">Firma entfernen</button></p></div>`).join('')}
-        <p><button type="button" class="btn" data-act="bauFirmaNeu">+ Firma</button></p></details>
-      <div class="card"><p><button type="button" class="btn ye" data-act="bauSpeichern">Speichern &amp; abgleichen</button>
+        <p><button type="button" class="btn" data-act="bauFirmaNeu">+ Firma</button></p></details></div>
+      <div class="card"><p class="row"><button type="button" class="btn ye" data-act="bauSpeichern">Speichern &amp; abgleichen</button>
         <button type="button" class="btn" data-act="bauEnde">${b.status === 'beendet' ? 'Baustelle wieder aktivieren' : 'Baustelle beenden'}</button></p>
         <p class="mut">Eingaben werden sofort im Gerät gespeichert. Der Abgleich überträgt nur diese Baustelle, danach ist sie auf allen Geräten.</p></div>`;
   }
@@ -657,12 +663,12 @@ const Bau = (() => {
       if (el.matches(FELDER)) { clearTimeout(warte.get(el)); eingabe(el).catch(fehler); }
     });
     // Texte schon während der Eingabe sichern, damit nichts verloren geht
-    document.addEventListener('change', ev => { if (ev.target.id === 'bauFuer') neuFuer = ev.target.value; else if (ev.target.matches && ev.target.matches('[data-baufilter]')) filter = ev.target.value; else return; api.render(); });
+    document.addEventListener('change', ev => { if (ev.target.id === 'bauFuer') neuFuer = ev.target.value; else return; api.render(); });
     document.addEventListener('input', ev => { if (ev.target.id === 'bauKundeNeu') neuName = ev.target.value; });
     document.addEventListener('input', ev => {
       const el = ev.target; if (!el.matches || !el.matches(FELDER) || !el.matches('input:not([type=checkbox]):not([type=date]):not([type=time]),textarea')) return;
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { filterHtml, gefiltert, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();

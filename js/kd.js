@@ -265,9 +265,8 @@ const Kd = (() => {
     if (!c) return `<div class="hint">Die Vorlagen sind noch nicht im Gerät. Mit Netz einmal laden, danach geht das Ausfüllen auch offline.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>`;
     return c.gruppen.map(g => {
       const vs = c.vorlagen.filter(v => v.gruppe === g);
-      return `<h3>${e(g)}</h3>${vs.length ? `<div class="tiles kd-tiles">${vs.map(v => v.fehler ? `<span class="btn tile" aria-disabled="true" style="opacity:.6;cursor:default">${e(v.name)}<small>Vorlage nicht lesbar: ${e(v.fehler)}</small></span>`
-        : kundeId ? `<a class="btn tile" href="#kd/neu~${e(kundeId)}~${encodeURIComponent(v.key)}">${e(v.name)}<small>ausfüllen</small></a>`
-          : `<button type="button" class="btn tile" data-act="kdErstKunde">${e(v.name)}<small>zuerst Kunde wählen</small></button>`).join('')}</div>` : '<p class="mut">Noch keine Vorlage hinterlegt.</p>'}`;
+      return `<h3>${e(g)}</h3>${vs.length ? `<div class="mkacheln">${vs.map(v => v.fehler ? Menue.kachel('disabled', 'blatt', e(v.name), 'Vorlage nicht lesbar: ' + e(v.fehler))
+        : Menue.kachel(kundeId ? `href="#kd/neu~${e(kundeId)}~${encodeURIComponent(v.key)}"` : 'data-act="kdErstKunde"', 'blatt', e(v.name), kundeId ? 'ausfüllen' : 'zuerst Kunde wählen')).join('')}</div>` : '<p class="mut">Noch keine Vorlage hinterlegt.</p>'}`;
     }).join('');
   }
   async function uebersicht(arg) {

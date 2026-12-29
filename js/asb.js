@@ -125,7 +125,7 @@ const Asb = (() => {
       { k: 'freigabeText', t: 'Freigabe durch, Hinweise zur Reinigung' }] },
     { t: '7 Koordination auf der Baustelle', felder: [{ k: 'koord', t: 'Abstimmung mit anderen Firmen, Sperrzeiten, Zutritt', pflicht: 1 }, { k: 'dritte', t: 'Schutz Dritter (Nutzer, Nachbarn, Öffentlichkeit)' }, { k: 'fund', t: 'Verhalten bei unerwartetem Fund', ph: 'Arbeiten einstellen, Bereich sperren, Bauleitung und Koordinator informieren, untersuchen lassen' }] }
   ];
-  const { views } = Fach.typ({ typ: 'asb', name: 'Asbest', neu: '+ Tätigkeit mit Asbest', datei: 'Asbest', ordner: 'Asbest', docTitel: 'Tätigkeit mit Asbest: Prüfung und Arbeitsplan', abschnitte, teile: {}, pruefen, anhang2: () => '2',
+  const { views } = Fach.typ({ typ: 'asb', name: 'Asbest', datei: 'Asbest', ordner: 'Asbest', docTitel: 'Tätigkeit mit Asbest: Prüfung und Arbeitsplan', abschnitte, teile: {}, pruefen, anhang2: () => '2',
     einleitung: 'Je Tätigkeit mit Asbest: Befund, Risikobereich, Pflichten und Fristen, Nachweise der Firma und Arbeitsplan.',
     rolle: 'Anzeige, Zulassung, Gefährdungsbeurteilung und Arbeitsplan sind Pflichten der ausführenden Firma. Diese Unterlage dient der Prüfung und Koordination.',
     rolleDoc: 'Diese Unterlage dient der Prüfung und Koordination. Anzeige, Zulassung oder Genehmigung, Gefährdungsbeurteilung und Arbeitsplan bleiben Pflichten der ausführenden Firma (§ 11a GefStoffV). Für die Anzeige sind die Musterformulare oder das Verfahren der zuständigen Behörde zu verwenden.',

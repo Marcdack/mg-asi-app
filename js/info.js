@@ -135,6 +135,9 @@ const Info = (() => {
   }
   // Zahlen für die Zeile „Infocenter“ auf der Startseite am Handy
   async function kurz() { const d = await sammeln(); return { wartet: d.wartet.length, auftraege: d.auftraege.length, klaerung: d.klaerung.length, ergebnisse: d.ergebnisse.length }; }
+  // Kachel einer Stufe auf der Seite „Infocenter“
+  const KACHEL = { klaerung: ['frage', 'Rückfragen von Claude', 'fr-d'], ergebnisse: ['haken', 'von Claude', 'ok'], auftraege: ['brief', 'an Claude', ''], wartet: ['abgleich', 'noch nicht in Drive', ''], entwuerfe: ['stift', 'aller Geräte', ''] };
+  const stufe = (d, key) => { const [symbol, klein, art] = KACHEL[key], n = key === 'entwuerfe' || key === 'wartet' || d.geladen ? d[key].length : '?'; return { href: '#info/' + key, symbol, titel: STUFEN[key], klein, marke: n && n !== '?' ? [n, art] : n }; };
   // Block für die Zentrale am PC
   async function block() {
     const d = await sammeln(), dr = await Fri.dringend();
@@ -166,7 +169,6 @@ const Info = (() => {
       const zahl = (l, s) => (l || []).filter(x => x.stand === s).length;
       const doppelt = d.andere.some(x => x.name === d.g.name) || new Set(d.andere.map(x => x.name)).size < d.andere.length;
       const eig = [...d.entwuerfe, ...d.wartet].filter(x => x.hier);
-      const n = key => key === 'entwuerfe' || key === 'wartet' || d.geladen ? d[key].length : '?', k = (key, symbol, klein, art = '') => ({ href: '#info/' + key, symbol, titel: STUFEN[key], klein, marke: n(key) === '?' ? '?' : n(key) ? [n(key), art] : 0 });
       const stand = await standZeile(), gemeldet = zeit(await DB.setting('geraetGemeldet'));
       const kopf = `${stand}
         ${d.fehlerAuftraege ? `<div class="hint">${d.fehlerAuftraege} Datei(en) zu Aufträgen konnten nicht gelesen werden, die Zahlen können zu niedrig sein.</div>` : ''}
@@ -186,8 +188,7 @@ const Info = (() => {
         </div>
         ${doppelt ? '<div class="hint">Zwei Geräte haben denselben Namen. Bitte auf einem davon den Namen ändern, damit sie unterscheidbar sind.</div>' : ''}
         <p class="mut">Jedes Gerät meldet beim Öffnen und Benutzen der App, wenn sich dort offene Vorgänge geändert haben.</p>`;
-      return Menue.seite('info', nur, 'Infocenter', [k('klaerung', 'frage', 'Rückfragen von Claude', 'fr-d'), k('ergebnisse', 'haken', 'von Claude', 'ok'), k('auftraege', 'brief', 'an Claude'),
-        k('wartet', 'abgleich', 'noch nicht in Drive'), k('entwuerfe', 'stift', 'aller Geräte'), { id: 'geraete', symbol: 'geraet', titel: 'Geräte', klein: 'Namen und Meldungen', marke: doppelt ? ['Name doppelt', 'warn'] : d.andere.length + 1, html: geraete }], kopf);
+      return Menue.seite('info', nur, 'Infocenter', [...Object.keys(KACHEL).map(key => stufe(d, key)), { id: 'geraete', symbol: 'geraet', titel: 'Geräte', klein: 'Namen und Meldungen', marke: doppelt ? ['Name doppelt', 'warn'] : d.andere.length + 1, html: geraete }], kopf);
     }
   };
 

@@ -35,7 +35,7 @@ const Plp = (() => {
     if (pf.unterrichtung) w.push('Nur ein Arbeitgeber: Vor Einrichtung über die Umstände auf dem Gelände unterrichten (§ 2 Abs. 4 BaustellV).');
     return w;
   }
-  const { views } = Fach.typ({ typ: 'plp', name: 'Prüfliste Planungsphase', neu: '+ Prüfliste Planungsphase', datei: 'Pruefliste_Planungsphase', ordner: 'Prüfliste Planungsphase', docTitel: 'Prüfliste zur Planung der Ausführung', abschnitte, pruefen,
+  const { views } = Fach.typ({ typ: 'plp', kurz: 'Prüfliste Planung', name: 'Prüfliste Planungsphase', datei: 'Pruefliste_Planungsphase', ordner: 'Prüfliste Planungsphase', docTitel: 'Prüfliste zur Planung der Ausführung', abschnitte, pruefen,
     vorgabe: b => ({ titel: b.stamm.name || '' }),
     einleitung: 'Sind die allgemeinen Grundsätze des Arbeitsschutzes schon in Planung und Ausschreibung berücksichtigt?',
     rolle: 'Verantwortlich ist der Bauherr oder der beauftragte Dritte. Der Koordinator koordiniert die Maßnahmen zwischen den Planungsbeteiligten.',

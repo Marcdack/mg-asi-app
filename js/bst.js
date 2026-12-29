@@ -229,16 +229,15 @@ const Bst = (() => {
   const zeileHtml = x => `<a href="#bst/e~${e(x.id)}"><span class="grow">${e(name(x))}${x.etikett ? ` <span class="badge">${e(x.etikett)}</span>` : ''}<br><span class="mut">${[x.d.standort, letzteText(x), x.bis && !x.weg ? 'nächste ' + monatDE(x.bis) : ''].filter(Boolean).map(e).join(' · ')}</span></span></a>`;
   const hochKnopf = async () => (await offenAnzahl()) ? '<p><button type="button" class="btn" data-act="bstHoch">Speichern &amp; abgleichen</button> <span class="mut">Änderungen am Bestand sind im Gerät gespeichert. Ohne Knopf gehen sie beim nächsten Abgleich mit.</span></p>' : '';
 
-  async function uebersicht() {
+  async function uebersicht(arg) {
     const l = await alle(), kunden = (await DB.all('kunden')).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const z = kunden.map(k => [k, von(l, k)]).filter(([, s]) => s.length);
-    const seite = (k, s) => { const bis = s.map(x => x.bis).filter(Boolean).sort()[0], n = a => s.filter(x => x.art === a).length;
+    const zeileK = (k, s) => { const bis = s.map(x => x.bis).filter(Boolean).sort()[0], n = a => s.filter(x => x.art === a).length;
       return `<a href="#bst/k~${e(encodeURIComponent(k.id))}"><span class="grow">${e(k.name)}<br><span class="mut">${[n('regal') ? `${n('regal')} Regal(e)` : '', n('leiter') ? `${n('leiter')} Leiter(n)` : '', bis ? 'nächste Prüfung ' + monatDE(bis) : ''].filter(Boolean).join(' · ')}</span></span></a>`; };
-    return `<h2>Regal- und Leiterbestand</h2>
-      <div class="row bstkn"><button type="button" class="btn" data-act="bstFinden">Etikett scannen</button><a class="btn" href="#bst/druck">Etiketten drucken</a></div>
-      ${await hochKnopf()}
-      <div class="list card">${z.map(([k, s]) => seite(k, s)).join('') || '<span class="mut">Noch kein Bestand. Er entsteht beim Abschluss einer Regal- oder Leiterprüfung oder von Hand auf der Kundenseite.</span>'}</div>
-      <p class="mut">Etiketten sind freiwillig. Bestand und Prüfung funktionieren auch ohne.</p>`;
+    const liste = () => `<div class="list card">${z.map(([k, s]) => zeileK(k, s)).join('') || '<span class="mut">Noch kein Bestand. Er entsteht beim Abschluss einer Regal- oder Leiterprüfung oder von Hand auf der Kundenseite.</span>'}</div>`;
+    return Menue.seite('bst', arg, 'Regal- und Leiterbestand', [{ act: 'bstFinden', symbol: 'code', titel: 'Etikett scannen', klein: 'Regal oder Leiter öffnen', haupt: 1 },
+      { id: 'kunden', symbol: 'fach', titel: 'Bestand je Kunde', klein: 'Regale und Leitern', marke: z.length, html: liste },
+      { href: '#bst/druck', symbol: 'drucker', titel: 'Etiketten drucken', klein: 'freiwillig' }], `${await hochKnopf()}<p class="mut">Etiketten sind freiwillig. Bestand und Prüfung funktionieren auch ohne.</p>`);
   }
   async function kundeSeite(kid) {
     const k = await DB.get('kunden', kid); if (!k) return '<p>Kunde nicht gefunden.</p>';
@@ -289,7 +288,7 @@ const Bst = (() => {
   }
   const views = {
     async bst(arg) {
-      if (!arg) return uebersicht();
+      if (!arg || arg.startsWith('-')) return uebersicht(arg);
       const [a, id, kid, art] = arg.split('~');
       return a === 'druck' ? druckSeite() : a === 'k' ? kundeSeite(id) : eintragSeite(id, kid, art);
     }

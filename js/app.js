@@ -225,7 +225,6 @@
       const gelK = geloeschtSet(await DB.setting('ansicht'));
       const standorte = k.typ === 'ind' && !k.hauptId ? (await DB.all('kunden')).filter(s => s.hauptId === k.id && !gelK.has(kSchl(s))).sort((a, b) => a.name.localeCompare(b.name, 'de')) : [];
       await Menue.gemerkt(k);
-      const handy = !Desktop.istDesk();
       const stamm = `          <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${e(kundeArt(k))}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
           ${k.nichtInListe ? '<p><span class="badge warn">nicht mehr in der myASI-Kundenliste</span></p>' : ''}
           ${k.bereiche ? `<p class="mut">Betreuungsbereiche: ${e(k.bereiche)}</p>` : ''}
@@ -247,31 +246,17 @@
             <br><button class="btn" data-act="adrMyasi" data-id="${e(k.id)}" data-busy="myASI-Adresse wird übernommen" style="margin-top:6px">myASI-Adresse übernehmen</button></div>` : ''}
           ${k.typ === 'asd' ? `<p><a class="btn" href="#adr-bearbeiten/${e(k.id)}">Adresse ändern</a></p>` : ''}
           ${navLink(k) ? `<p><a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener">Navigation starten (Google Maps)</a></p>` : '<p class="mut">Keine Anschrift hinterlegt, Navigation nicht möglich.</p>'}
-          ${handy ? '' : `<button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>`}
           ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
 `;
       const beg = `<div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>${Vorgang.wegKnopf('besuchLoeschen', b.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
+      const ortBlock = k.typ === 'ind' && !k.hauptId ? `<details class="card" id="kStandorte"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
+          <div class="list">${standorte.map(s => `<div style="display:flex;align-items:center;gap:8px"><a style="flex:1" href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e(navZiel(s))}</span></span></a>${navLink(s) ? `<a class="btn" href="${e(navLink(s))}" target="_blank" rel="noopener" style="flex:0 0 auto;width:auto" aria-label="Navigation zu ${e(s.name)}">Route</a>` : ''}</div>`).join('') || '<span class="mut">noch keine</span>'}</div>
+          <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : '';
       return `
         <h2>${e(k.name)}</h2>
         ${haupt ? `<p>Standort von <a href="#kunde/${e(haupt.id)}">${e(haupt.name)}</a></p>` : ''}
-        ${k.typ === 'ind' && !k.hauptId ? `<details class="card" id="kStandorte"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
-          <div class="list">${standorte.map(s => `<div style="display:flex;align-items:center;gap:8px"><a style="flex:1" href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e(navZiel(s))}</span></span></a>${navLink(s) ? `<a class="btn" href="${e(navLink(s))}" target="_blank" rel="noopener" style="flex:0 0 auto;width:auto" aria-label="Navigation zu ${e(s.name)}">Route</a>` : ''}</div>`).join('') || '<span class="mut">noch keine</span>'}</div>
-          <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : ''}
-        ${handy ? await Menue.kundeSeite(k, { stamm, beg, nBeg: bs.length, gfb: () => gfbAbschnitt(k) }) : `<div class="card">
-${stamm}        </div>
-        ${await Logo.kundenBlock(k)}
-        ${await Fri.kundenBlock(k)}
-        ${await gfbAbschnitt(k)}
-        ${await Bn.kundenBlock(k)}
-        ${await Pr.kundenBlock(k)}
-        ${await Kd.kundenBlock(k)}
-        ${await Gef.kundenBlock(k)}
-        ${await Asa.kundenBlock(k)}
-        ${await Bau.kundenBlock(k)}
-        ${await Lei.kundenBlock(k)}
-        <h3>Begehungen</h3>
-        ${beg}`}`;
+        ${await Menue.kundeSeite(k, { stamm, beg, nBeg: bs.length, gfb: () => gfbAbschnitt(k), standorte: ortBlock })}`;
     },
 
     async besuche(arg) {
