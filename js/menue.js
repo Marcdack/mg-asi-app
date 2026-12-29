@@ -76,6 +76,29 @@ const Menue = (() => {
     }
   };
 
+  // Kundenseite am Handy (Marco 29.12.2026): unter den Aufgaben dieselben Knöpfe in derselben Reihenfolge für das Vorhandene.
+  // Ein Knopf klappt seinen Abschnitt darunter auf, immer nur einen. Die Anzahl kommt aus der Überschrift des Abschnitts.
+  async function kundeSeite(k, { stamm, beg, nBeg, gfb }) {
+    const block = (id, titel, inhalt) => `<details class="card" id="${id}"><summary class="btn"><b>${titel}</b></summary>${inhalt}</details>`;
+    const kopf = h => h.slice(0, h.indexOf('</summary>')), anzahl = h => (kopf(h).match(/\((\d+)\)<\/b>/) || [])[1];
+    const knopf = (h, titel, klein, art = '', gross = false) => h ? `<button type="button" class="btn ${gross ? 'mgross' : ''}" data-act="abschnitt" data-um="1" data-ziel="${h.match(/id="(\w+)"/)[1]}" aria-expanded="false">${titel}${klein == null ? '' : `<small class="${art}">${klein}</small>`}</button>` : '';
+    const zu = h => h.replace(/^(<details class="card" id="\w+") open>/, '$1>');   // am Handy klappt nichts von selbst auf
+    const fri = await Fri.kundenBlock(k), logo = await Logo.kundenBlock(k), st = block('kStamm', 'Stammdaten und Ansprechpartner', stamm);
+    const dr = (kopf(fri).match(/(\d+) dringend/) || [])[1], bald = (kopf(fri).match(/(\d+) bald/) || [])[1];
+    const logoText = (kopf(logo).match(/\((.*?)\)<\/b>/) || [])[1] === 'keins' ? 'fehlt' : 'vorhanden';
+    const begBlock = block('kBeg', `Begehungen (${nBeg})`, beg);
+    const vor = [[await gfb(), 'GfB'], [await Pr.kundenBlock(k, 'regal'), 'Regal-<br>prüfungen'], [await Pr.kundenBlock(k, 'leiter'), 'Leiter-<br>prüfungen'], [await Gef.kundenBlock(k), 'Gefahr-<br>stoffe'],
+      [await Bn.kundenBlock(k), 'Betreuungs-<br>nachweise'], [await Kd.kundenBlock(k), 'Kunden-<br>dokumente'], [await Asa.kundenBlock(k), 'ASA-<br>Sitzungen'], [await Bau.kundenBlock(k), 'Baustellen'], [await Lei.kundenBlock(k), 'Leistungen']].map(([h, t]) => [zu(h), t]);
+    const vKnopf = ([h, t]) => { const n = anzahl(h), warn = /badge warn/.test(kopf(h)); return knopf(h, t, /Erstbesuch: fehlt/.test(kopf(h)) ? 'fehlt' : n, warn ? 'rot' : n === '0' ? 'leer' : ''); };
+    return `${await kundeKopf(k)}
+      <div class="mdrei">${knopf(fri, 'Fristen und Mängel', dr ? dr + ' dringend' : bald ? bald + ' bald' : 'nichts fällig', dr ? 'rot' : bald ? '' : 'leer')}${knopf(st, 'Stammdaten', 'Kontakte')}${knopf(logo, 'Logo', logoText, logoText === 'fehlt' ? 'leer' : '')}</div>
+      <div class="mteile">${fri}${st}${logo}</div>
+      <h3 class="mg">Bisherige Vorgänge</h3>
+      ${knopf(begBlock, 'Begehungen', nBeg, nBeg ? '' : 'leer', true)}
+      <div class="mdrei">${vor.map(vKnopf).join('')}</div>
+      <div class="mteile">${begBlock}${vor.map(x => x[0]).join('')}</div>`;
+  }
+
   // Kundenseite am Handy, oberer Teil: Anrufen, Route, Aufgaben, offene Entwürfe dieses Kunden
   async function kundeKopf(k) {
     const { e } = api, id = encodeURIComponent(k.id), asd = k.typ === 'asd', route = api.navLink(k);
@@ -94,17 +117,20 @@ const Menue = (() => {
       <h3 class="mg">Zu diesem Kunden</h3>`;
   }
 
-  // Abschnitt der Kundenseite öffnen und hinblättern, umgebende Abschnitte mit
-  function abschnitt(id) {
+  // Abschnitt der Kundenseite aufklappen und hinblättern, die anderen schließen. um: zweiter Tipp klappt wieder zu.
+  function abschnitt(id, um) {
     const d = document.getElementById(id); if (!d) return;
-    for (let x = d; x; x = x.parentElement && x.parentElement.closest('details')) x.open = true;
-    d.scrollIntoView({ block: 'start' });
+    const auf = !(um && d.open);
+    document.querySelectorAll('.mteile>details').forEach(x => { x.open = x === d && auf; });
+    if (auf) d.scrollIntoView({ block: 'start' });
   }
+  const knoepfeZeichnen = () => document.querySelectorAll('[data-um]').forEach(b => { const d = document.getElementById(b.dataset.ziel); b.setAttribute('aria-expanded', String(!!d && d.open)); });
 
   function init(a) {
     api = a;
     document.addEventListener('input', ev => { if (ev.target.id === 'ssuche') filtern(); });
+    document.addEventListener('toggle', ev => { if (ev.target.parentElement && ev.target.parentElement.matches('.mteile')) knoepfeZeichnen(); }, true);
   }
-  function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel); return true; }
-  return { init, views, aktion, leiste, gemerkt, kundeKopf, nachRender: filtern };
+  function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
+  return { init, views, aktion, leiste, gemerkt, kundeSeite, nachRender: filtern };
 })();

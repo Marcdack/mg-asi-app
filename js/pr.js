@@ -408,12 +408,14 @@ const Pr = (() => {
       <div class="list card">${alle.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
       <p class="mut">Grundlagen: Regal nach Vorlage Rev02 (DIN EN 15635, DGUV Information 208-043 und 208-061), Leiter nach DGUV Information 208-016 und TRBS 2121 Teil 2. Wissensbasis in Drive: myASI/_Module/06_Regal_und_Leiterpruefung.</p>`;
   }
-  async function kundenBlock(k) {
+  // teil: 'regal' oder 'leiter' für einen eigenen Abschnitt (Handy), sonst beide zusammen (PC)
+  async function kundenBlock(k, teil = '') {
     if (!k) return '';
-    const l = (await DB.byIndex('pruefungen', 'kunde', k.id)).sort((a, b) => b.datum.localeCompare(a.datum));
-    return `<details class="card" id="kPr"><summary class="btn"><b>Regal- und Leiterprüfungen (${l.length})</b></summary>
+    const l = (await DB.byIndex('pruefungen', 'kunde', k.id)).filter(p => !teil || p.teil === teil).sort((a, b) => b.datum.localeCompare(a.datum));
+    const neu = t => `<a class="btn pri" href="#pr/neu~${e(k.id)}~${t}">Neue ${TEIL[t]}</a>`;
+    return `<details class="card" id="kPr${teil}"><summary class="btn"><b>${teil ? TEIL[teil] + 'en' : 'Regal- und Leiterprüfungen'} (${l.length})</b></summary>
       <div class="list card">${l.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${api.datumDE(p.datum)} · ${TEIL[p.teil]}</span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine in diesem Gerät</span>'}</div>
-      <p><a class="btn pri" href="#pr/neu~${e(k.id)}~regal">Neue Regalprüfung</a> <a class="btn pri" href="#pr/neu~${e(k.id)}~leiter" style="margin-left:8px">Neue Leiterprüfung</a></p>
+      <p>${teil ? neu(teil) : `${neu('regal')} ${neu('leiter')}`}</p>
     </details>`;
   }
 

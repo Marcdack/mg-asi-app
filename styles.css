@@ -330,5 +330,9 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 .mgross{width:100%;min-height:56px;font-size:17px;margin:0 0 10px}
 .mdrei{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .mdrei .btn{min-height:62px;padding:6px 4px;font-size:14px;font-weight:600;line-height:1.25;text-align:center;display:flex;flex-direction:column;gap:0}
-#kVorgaenge>details.card{padding:8px;margin:10px 0}
-#kStamm,#kGef,#kKd,#kBau{scroll-margin-top:72px}
+/* Knöpfe „Zu diesem Kunden“ und „Bisherige Vorgänge“: Anzahl darunter, Inhalt klappt unter dem Raster auf */
+.mdrei .btn small,.btn.mgross small{font-size:13px;font-weight:600;color:var(--pe)}
+.btn small.leer{color:var(--mut)}.btn small.rot{background:#b3261e;color:#fff;border-radius:9px;padding:0 8px}
+html .btn[data-um][aria-expanded=true]{background:var(--pe2)}
+.mgross{gap:10px}
+.mteile>details{margin:10px 0;scroll-margin-top:72px}.mteile>details:not([open]){display:none}
