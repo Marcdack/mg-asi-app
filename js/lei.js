@@ -251,7 +251,7 @@ const Lei = (() => {
   async function uebersicht() {
     const ans = await DB.setting('ansicht'), a = (ans && ans.ausgeblendet) || {};
     const weg = new Set([...(a.kunden || []), ...(a.geloescht || []).map(x => x.key)]);
-    const kunden = (await DB.all('kunden')).filter(k => k.typ === 'asd' && !weg.has(api.kSchl(k))).sort((x, y) => x.name.localeCompare(y.name, 'de'));
+    const alleK = (await DB.all('kunden')).filter(k => k.typ === 'asd'), kunden = alleK.filter(k => !weg.has(api.kSchl(k))).sort((x, y) => x.name.localeCompare(y.name, 'de'));
     const gemerkt = await DB.setting('leiKunde'), wahl = kunden.some(k => k.id === gemerkt) ? gemerkt : '';
     const kat = await katalog(), offen = await quellenOffen(), l = await sichtbare();
     const monate = new Map();
@@ -265,7 +265,7 @@ const Lei = (() => {
     return `<h2>Leistung</h2>
       <div class="hint">Tatsächliche Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben. Nach myASI trägt Claude eine Leistung erst nach deinem Ja im Chat ein.</div>
       ${katalogHinweis(kat)}
-      <div class="card"><label class="f"><span>ASD-Kunde</span><select id="leiKunde"><option value="">bitte wählen</option>${kunden.map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})</option>`).join('')}</select></label>
+      <div class="card"><label class="f"><span>ASD-Kunde</span><select id="leiKunde"><option value="">bitte wählen</option>${kunden.map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})</option>`).join('')}</select></label>${Vorgang.kundenLeer(kunden, alleK, 'ASD-Kunden')}
         <p>${wahl ? `<a class="btn ye" href="#lei/neu~${e(wahl)}">Neue Leistung</a>` : '<button type="button" class="btn" data-act="leiErstKunde">Neue Leistung</button>'}</p></div>
       ${offen.length ? `<h3>Erfasste Zeiten ohne Leistung (${offen.length})</h3><div class="list card">${offen.map(q => quelleZeile(q, true)).join('')}</div>
         <p class="mut">Begehungen aller Geräte und Prüfungen dieses Geräts aus den letzten ${TAGE_OFFEN} Tagen. „Entfernen“, wenn die Zeit nicht oder schon direkt in myASI abgerechnet wurde.</p>` : ''}

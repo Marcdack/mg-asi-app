@@ -60,5 +60,12 @@ const Vorgang = (() => {
       (imDrive ? `Dateien in Drive bleiben erhalten. ${ueberall ? 'Gilt für alle Geräte.' : 'Gilt nur für dieses Gerät.'}`
         : 'Noch nicht nach Drive übertragen, danach endgültig weg.') + (zusatz ? `\n\n${zusatz}` : ''));
   }
-  return { abschliessen, okFrage, bestaetigen, dialog, meldung, wegKnopf, entfernenOk };
+  // Kundenauswahl ohne Einträge erklären (Marco 29.12.2026). kunden: wählbare, alle: im Gerät vorhandene (gleiche Kundenart).
+  // Ohne die Klasse „kundenleer“ zeichnet app.js die Liste nach dem Laden nicht neu, wenn das Auswahlfeld noch den Fokus hat.
+  const kundenLeer = (kunden, alle, art = 'Kunden') => kunden.length ? '' : alle.length
+    ? `<div class="hint kundenleer">Alle ${art} sind aus der Ansicht entfernt. Unter <a href="#kunden">Kunden</a> lassen sie sich wieder einblenden.</div>`
+    : `<div class="hint kundenleer">Auf diesem Gerät sind noch keine ${art} gespeichert, deshalb ist die Auswahl leer. Sie kommen aus Google Drive, dafür sind Netz und die Google-Anmeldung nötig.<br><button type="button" class="btn ye" data-act="alles" data-busy="Alles abgleichen" style="margin-top:6px">Kunden aus Drive laden</button></div>`;
+  // Gruppenüberschrift in der Auswahl nur, wenn darunter etwas steht
+  const kundenGruppe = (titel, optionen) => optionen ? `<optgroup label="${titel}">${optionen}</optgroup>` : '';
+  return { kundenLeer, kundenGruppe, abschliessen, okFrage, bestaetigen, dialog, meldung, wegKnopf, entfernenOk };
 })();
