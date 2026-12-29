@@ -303,7 +303,7 @@ const Asa = (() => {
     }
   };
   const zeile = (n, t) => `<div class="lrow"><a href="#asa/${e(n.id)}"><span class="grow">${t}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${statusText(n)}</span></a>${Vorgang.wegKnopf('asaWeg', n.id)}</div>`;
-  const zeileDrive = (x, t) => `<div class="lrow"><a href="#asa" data-act="asaHolen" data-busy="Sitzung wird aus Drive geladen" data-id="${e(x.id)}"><span class="grow">${t}</span><span class="badge ok">${statusText({ stufe: x.stufe, status: 'synchronisiert' })}</span></a>${Vorgang.wegKnopf('asaWeg', x.id)}</div>`;
+  const zeileDrive = (x, t) => `<div class="lrow"><a href="#asa/-liste" data-act="asaHolen" data-busy="Sitzung wird aus Drive geladen" data-id="${e(x.id)}"><span class="grow">${t}</span><span class="badge ok">${statusText({ stufe: x.stufe, status: 'synchronisiert' })}</span></a>${Vorgang.wegKnopf('asaWeg', x.id)}</div>`;
   async function sitzungen(k, namen) {
     const lokal = (await DB.all('sitzungen')).filter(n => !k || n.kundeId === k.id), ids = new Set(lokal.map(n => n.id)), key = k && api.kSchl(k);
     const t = (name, n) => `${k ? '' : e(name) + '<br>'}<span class="${k ? '' : 'mut'}">${n.datum ? api.datumDE(n.datum) : 'ohne Termin'}${n.stufe === 'einladung' && n.plan.beginn ? ' · ' + e(n.plan.beginn) + ' Uhr' : ''}</span>`;
