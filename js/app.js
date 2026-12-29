@@ -411,6 +411,13 @@ ${stamm}        </div>
           <button class="btn" type="button" data-act="anmelden">Google-Anmeldung testen</button>
         </form>
         <div class="card">
+          <h3>Angemeldet bleiben</h3>
+          <p>Auf diesem Gerät: <b>${Drive.bleibt() ? 'ein' : 'aus'}</b></p>
+          ${Drive.bleibt() ? `<button class="btn" type="button" data-act="bleibenAus">Ausschalten</button>` : `<button class="btn" type="button" data-act="bleibenEin">Einschalten</button>`}
+          <p class="mut">Die App erneuert die Google-Anmeldung beim Öffnen selbst, solange dieser Browser bei Google angemeldet ist. Dazu lädt sie kurz neu, nie während einer Bearbeitung. Ein Passwort speichert die App nicht. Nur auf eigenen, gesperrten Geräten einschalten.</p>
+          <details><summary>Einmalige Voraussetzung in der Google Cloud</summary><p class="mut">Diese Adresse muss beim Web-Client unter „Autorisierte Weiterleitungs-URIs“ stehen, sonst zeigt Google „redirect_uri_mismatch“:<br><b style="user-select:all;overflow-wrap:anywhere">${e(Drive.rueckAdresse())}</b></p></details>
+        </div>
+        <div class="card">
           <h3>Fotos zusätzlich im Handy speichern</h3>
           <label class="row"><input type="checkbox" data-act="fotoKopie" ${(await DB.setting('fotoKopie')) !== false ? 'checked' : ''} style="width:22px;height:22px"> Mit der App aufgenommene Fotos zusätzlich als Original im Download-Ordner ablegen</label>
           <p class="mut">Die Galerie zeigt sie meist unter „Download“. So bleiben sie erhalten, auch wenn der Besuch in der App gelöscht wird. Alternativ mit der normalen Kamera fotografieren und mit „aus Galerie“ übernehmen.</p>
@@ -698,6 +705,11 @@ ${stamm}        </div>
         case 'zumInfo': location.hash = 'info'; return;
         case 'besuchHoch': return vorgangHochladen({ art: 'besuch', id: aktuell.arg }, true);
         case 'anmelden': await Drive.signIn(true); toast('Google-Anmeldung erfolgreich.'); ausB(); automatik('angemeldet'); return;
+        case 'bleibenEin':
+          if (!navigator.onLine) { toast('Braucht Netz.', 4000); return; }
+          if (!(await Drive.weiterleiten({ einrichten: true }))) toast('Google ist gerade nicht erreichbar.', 5000);
+          return;
+        case 'bleibenAus': Drive.bleibenAus(); toast('Angemeldet bleiben: aus.'); return render();
         case 'persist': {
           const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
           toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
@@ -945,8 +957,19 @@ ${stamm}        </div>
     render();
   }
 
+  // Abgelaufene Anmeldung selbst erneuern (nur mit „Angemeldet bleiben“). Die Seite lädt dabei neu, daher nur, wenn nichts in
+  // Arbeit ist. Nach dem Öffnen einer Dateiauswahl oder Kamera 10 Minuten nicht, sonst ginge die Auswahl verloren.
+  let dateiwahl = 0;
+  document.addEventListener('click', ev => { if (ev.target.matches && ev.target.matches('input[type=file]')) dateiwahl = Date.now(); }, true);
+  const ruht = () => navigator.onLine && document.visibilityState === 'visible' && !syncLaeuft && !prueft && !document.body.classList.contains('beschaeftigt') &&
+    !inBearbeitung() && (OBEN.includes(aktuell.name) || aktuell.name === 'kunde') && Date.now() - dateiwahl > 10 * 60000 &&
+    !(document.activeElement && document.activeElement.matches('input,textarea,select')) &&
+    ![...$view.querySelectorAll('input[type=search],textarea')].some(x => x.value) && !$view.querySelector('dialog[open]');
+  const anmeldungErneuern = async () => ruht() && !(await Drive.bereit()) && Drive.weiterleiten({ darf: ruht });
+
   // anlass: 'start' | 'zurueck' | 'netz' | 'angemeldet' | 'wechsel'
   async function automatik(anlass) {
+    if (await anmeldungErneuern()) return;
     if (anlass !== 'wechsel') hochOffen = (await Info.lokal()).some(x => x.stand === 'wartet');
     if (!navigator.onLine || syncLaeuft || prueft || inBearbeitung() || !(await Drive.bereit())) return updSync();
     if (syncLaeuft || prueft) return;
@@ -1362,5 +1385,9 @@ ${stamm}        </div>
     }).catch(err => console.warn('SW', err));
   }
 
-  render().then(() => automatik('start'));
+  render().then(() => {
+    const r = Drive.rueckkehr;
+    if (r && r.einrichten) toast(r.ok ? 'Angemeldet bleiben: ein.' : `Angemeldet bleiben wurde nicht eingeschaltet (${r.fehler}).`, 7000);
+    automatik('start');
+  });
 })();

@@ -1,12 +1,70 @@
 // Google-Anmeldung (Google Identity Services, Token-Client) und Google-Drive-Zugriff (REST v3).
 // Es gibt kein Client-Secret und keinen Refresh-Token. Das Zugriffstoken gilt etwa eine Stunde
-// und liegt nur im Arbeitsspeicher.
+// und liegt nur in diesem Gerät. „Angemeldet bleiben“ (Marco 29.12.2026) speichert kein Passwort und keinen Dauerschlüssel:
+// Die App holt sich ein neues Zugriffstoken über eine kurze Weiterleitung zu Google, solange der Browser dort angemeldet ist.
 const Drive = (() => {
   const API = 'https://www.googleapis.com/drive/v3';
   const UP = 'https://www.googleapis.com/upload/drive/v3';
   const FOLDER = 'application/vnd.google-apps.folder';
   let token = null, tokenExp = 0, client = null, gisLoaded = null;
   const cache = new Map(); // parentId/name -> folderId
+
+  // ---------- Angemeldet bleiben (je Gerät) ----------
+  // Google öffnet Anmeldefenster nur nach einem Klick. Selbsttätig geht nur der Weg über die ganze Seite: hin mit prompt=none
+  // (ohne jede Anzeige), zurück mit dem Token hinter dem #. Voraussetzung: Die Adresse der App ist in der Google Cloud als
+  // „Autorisierte Weiterleitungs-URI“ eingetragen. Eingeschaltet wird erst, wenn der erste Weg gelungen ist.
+  const LS = {
+    lesen(k) { try { return JSON.parse(localStorage.getItem('mgasi.' + k)); } catch (_) { return null; } },
+    setzen(k, v) { try { if (v == null) localStorage.removeItem('mgasi.' + k); else localStorage.setItem('mgasi.' + k, JSON.stringify(v)); } catch (_) {} }
+  };
+  const rueckAdresse = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  const bleibt = () => !!LS.lesen('bleiben');
+  const bleibenAus = () => { LS.setzen('bleiben', null); LS.setzen('pause', null); };
+  let rueckkehr = null;   // Ergebnis der Weiterleitung, wertet app.js beim Start aus
+  (function rueckkehrLesen() {
+    const weg = LS.lesen('weg');
+    const p = new URLSearchParams(location.hash.slice(1)), antwort = p.has('state') && (p.has('access_token') || p.has('error'));
+    if (!weg && !antwort) return;
+    LS.setzen('weg', null);
+    if (antwort) history.replaceState(null, '', location.pathname + ((weg && weg.hash) || '#start'));   // Token sofort aus der Adresse nehmen
+    const passt = antwort && weg && p.get('state') === weg.state;
+    if (passt && p.has('access_token')) {
+      token = p.get('access_token'); tokenExp = Date.now() + (Number(p.get('expires_in')) || 3600) * 1000;
+      LS.setzen('bleiben', true); LS.setzen('pause', null);
+      rueckkehr = { ok: true, einrichten: weg.einrichten };
+      DB.setting('googleToken', { token, exp: tokenExp }).then(kontoMerken).catch(err => console.warn('Anmeldung merken', err));
+    } else {   // abgelehnt oder ohne Antwort zurück: nicht dauernd wiederholen, erst nach der nächsten Anmeldung per Knopf
+      LS.setzen('pause', true);
+      rueckkehr = { ok: false, einrichten: !!(weg && weg.einrichten), fehler: (passt && p.get('error')) || 'keine gültige Antwort' };
+    }
+  })();
+  // Bringt der Browser die Seite über „Zurück“ aus dem Zwischenspeicher, sauber neu beginnen
+  window.addEventListener('pageshow', ev => { if (ev.persisted && LS.lesen('weg')) location.reload(); });
+
+  const googleErreichbar = () => Promise.race([
+    fetch('https://accounts.google.com/gsi/client', { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false),
+    new Promise(res => setTimeout(() => res(false), 4000))]);
+  let letzterWeg = 0;
+  // Verlässt die Seite. darf(): unmittelbar davor prüfen, ob nichts in Arbeit ist. Ergebnis false = nicht weitergeleitet.
+  async function weiterleiten({ einrichten = false, darf = () => true } = {}) {
+    if (!einrichten && (!bleibt() || LS.lesen('pause') || Date.now() - letzterWeg < 120000)) return false;
+    letzterWeg = Date.now();
+    const clientId = (await DB.setting('clientId')) || CONFIG.clientId, konto = await DB.setting('googleKonto');
+    if (!clientId || (!einrichten && !konto) || !(await googleErreichbar()) || !darf()) return false;
+    const state = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    LS.setzen('weg', { state, hash: location.hash, einrichten });
+    location.replace('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: clientId, redirect_uri: rueckAdresse(), response_type: 'token', scope: CONFIG.scope, state,
+      ...(einrichten ? {} : { prompt: 'none' }), ...(konto ? { login_hint: konto } : {}) }));
+    return true;
+  }
+  async function kontoMerken() {
+    if (await DB.setting('googleKonto')) return;
+    try {
+      const a = await (await fetch(`${API}/about?fields=user(emailAddress)`, { headers: { Authorization: 'Bearer ' + token } })).json();
+      if (a.user && a.user.emailAddress) await DB.setting('googleKonto', a.user.emailAddress);
+    } catch (_) {}
+  }
 
   function loadGis() {
     if (gisLoaded) return gisLoaded;
@@ -41,12 +99,8 @@ const Drive = (() => {
           token = r.access_token;
           tokenExp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
           await DB.setting('googleToken', { token, exp: tokenExp });
-          if (!konto) {
-            try {
-              const a = await (await fetch(`${API}/about?fields=user(emailAddress)`, { headers: { Authorization: 'Bearer ' + token } })).json();
-              if (a.user && a.user.emailAddress) await DB.setting('googleKonto', a.user.emailAddress);
-            } catch (_) {}
-          }
+          LS.setzen('pause', null);
+          await kontoMerken();
           res(token);
         },
         error_callback: (e) => rej(new Error('Anmeldung abgebrochen: ' + (e && e.type || 'unbekannt')))
@@ -214,6 +268,6 @@ const Drive = (() => {
     }
   }
   function cacheLeeren() { cache.clear(); }
-  return { aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, uploadGross, readJson, blob, esc,
+  return { bleibt, bleibenAus, weiterleiten, rueckAdresse, get rueckkehr() { return rueckkehr; }, aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, uploadGross, readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();
