@@ -138,9 +138,8 @@
   }
   window.ablageHtml = ablageHtml;
 
-  // Start-Inhalt: am Handy eigene Seite „Start“, am PC oben auf der Seite „Begehungen“
-  // Zähler stehen am Handy im Infocenter (alle Module), am PC hier nur für Begehungen
-  async function startInhalt(mitZaehler = true) {
+  // Kacheln oben auf der PC-Seite „Begehungen“. Die Startseite am Handy steht in js/menue.js.
+  async function startInhalt() {
     const besuche = await DB.all('besuche');
     const offen = besuche.filter(b => b.status === 'erfassung');
     const warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert);
@@ -158,10 +157,9 @@
           <a class="btn tile" href="#sig">SiGeKo<small>Baustellen</small></a>
           <a class="btn tile" href="#lei">Leistung<small>Zeiten prüfen und freigeben</small></a>
           <a class="btn tile" href="#fri">Fristen und Mängel<small>was ist wo fällig</small></a>
-          ${mitZaehler ? `<a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
-          <a class="btn tile" href="#info/wartet">Wartet: ${warten.length}<small>Begehungen noch nicht in Drive</small></a>` : ''}
+          <a class="btn tile" href="#besuche">Offen: ${offen.length}<small>Begehungen in Erfassung</small></a>
+          <a class="btn tile" href="#info/wartet">Wartet: ${warten.length}<small>Begehungen noch nicht in Drive</small></a>
         </div>
-        ${mitZaehler ? '' : await Info.block()}
         <div class="card" style="margin-top:12px">
           <div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual-Kunden im Gerät</div>
           <div class="mut" id="speicher"></div>
@@ -170,10 +168,6 @@
 
   // ---------- Ansichten ----------
   const views = {
-    async start() {
-      return `<h2>Start</h2>${await startInhalt(false)}`;
-    },
-
     async kunden(arg) {
       const typ = arg || (await DB.setting('kundenTyp')) || 'asd';
       const ans = await DB.setting('ansicht');
@@ -261,13 +255,17 @@
       const haupt = k.hauptId && await DB.get('kunden', k.hauptId);
       const gelK = geloeschtSet(await DB.setting('ansicht'));
       const standorte = k.typ === 'ind' && !k.hauptId ? (await DB.all('kunden')).filter(s => s.hauptId === k.id && !gelK.has(kSchl(s))).sort((a, b) => a.name.localeCompare(b.name, 'de')) : [];
+      await Menue.gemerkt(k);
+      const handy = !Desktop.istDesk(), ohneBn = handy && await Bn.fehlt(k);
       return `
         <h2>${e(k.name)}</h2>
         ${haupt ? `<p>Standort von <a href="#kunde/${e(haupt.id)}">${e(haupt.name)}</a></p>` : ''}
         ${k.typ === 'ind' && !k.hauptId ? `<details class="card" id="kStandorte"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
           <div class="list">${standorte.map(s => `<div style="display:flex;align-items:center;gap:8px"><a style="flex:1" href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e(navZiel(s))}</span></span></a>${navLink(s) ? `<a class="btn" href="${e(navLink(s))}" target="_blank" rel="noopener" style="flex:0 0 auto;width:auto" aria-label="Navigation zu ${e(s.name)}">Route</a>` : ''}</div>`).join('') || '<span class="mut">noch keine</span>'}</div>
           <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : ''}
-        <div class="card">
+        ${handy ? `${await Menue.kundeKopf(k)}
+        ${await Fri.kundenBlock(k)}
+        <details class="card" id="kStamm"><summary class="btn"><b>Stammdaten und Ansprechpartner</b></summary>` : '<div class="card">'}
           <div class="row"><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${e(kundeArt(k))}</span>${k.gruppe ? `<span class="badge">${e(k.gruppe)}-Kunde</span>` : ''}${k.gesperrt ? '<span class="badge warn">in myASI gesperrt</span>' : ''}</div>
           ${k.nichtInListe ? '<p><span class="badge warn">nicht mehr in der myASI-Kundenliste</span></p>' : ''}
           ${k.bereiche ? `<p class="mut">Betreuungsbereiche: ${e(k.bereiche)}</p>` : ''}
@@ -289,12 +287,12 @@
             <br><button class="btn" data-act="adrMyasi" data-id="${e(k.id)}" data-busy="myASI-Adresse wird übernommen" style="margin-top:6px">myASI-Adresse übernehmen</button></div>` : ''}
           ${k.typ === 'asd' ? `<p><a class="btn" href="#adr-bearbeiten/${e(k.id)}">Adresse ändern</a></p>` : ''}
           ${navLink(k) ? `<p><a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener">Navigation starten (Google Maps)</a></p>` : '<p class="mut">Keine Anschrift hinterlegt, Navigation nicht möglich.</p>'}
-          <button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>
+          ${handy ? '' : `<button class="btn ye" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung starten</button>`}
           ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
-        </div>
-        ${await Logo.kundenBlock(k)}
-        ${await Fri.kundenBlock(k)}
+        ${handy ? '</details>' : '</div>'}
+        ${handy ? '' : await Logo.kundenBlock(k)}
+        ${handy ? `<details class="card" id="kVorgaenge"><summary class="btn"><b>Bisherige Vorgänge</b>${ohneBn ? ' <span class="badge warn">Betreuungsnachweis fehlt</span>' : ''}</summary>` : await Fri.kundenBlock(k)}
         ${await gfbAbschnitt(k)}
         ${await Bn.kundenBlock(k)}
         ${await Pr.kundenBlock(k)}
@@ -304,7 +302,7 @@
         ${await Bau.kundenBlock(k)}
         ${await Lei.kundenBlock(k)}
         <h3>Begehungen</h3>
-        <div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>${Vorgang.wegKnopf('besuchLoeschen', b.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
+        <div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>${Vorgang.wegKnopf('besuchLoeschen', b.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>${handy ? `</details>${await Logo.kundenBlock(k)}` : ''}`;
     },
 
     async besuche() {
@@ -453,7 +451,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -479,6 +477,7 @@
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Fri.init({ e, toast, datumDE, kSchl, render: () => render() });
   Info.init({ e, toast, datumDE, render: () => render() });
+  Menue.init({ e, datumDE, kSchl, navLink });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -497,8 +496,8 @@
     if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
     if (gleich) for (const id of auf) { const d = document.getElementById(id); if (d) d.open = true; }
     document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
-    const nav = document.querySelector(`[data-nav="${{ bau: 'sig', baub: 'sig', sige: 'sig', asb: 'sig', asp: 'sig', vor: 'sig', ufs: 'sig', plp: 'sig', unt: 'sig', ang: 'sig' }[aktuell.name] || aktuell.name}"]`);
-    if (nav) nav.setAttribute('aria-current', 'page');
+    const punkt = Desktop.istDesk() ? { bau: 'sig', baub: 'sig', sige: 'sig', asb: 'sig', asp: 'sig', vor: 'sig', ufs: 'sig', plp: 'sig', unt: 'sig', ang: 'sig' }[aktuell.name] || aktuell.name : Menue.leiste(aktuell.name);
+    document.querySelectorAll(`[data-nav="${punkt}"]`).forEach(a => a.setAttribute('aria-current', 'page'));
     nachRender(y);
     updSync();
   }
@@ -513,12 +512,13 @@
     }
     if (y) window.scrollTo(0, y);
     standorteZeigen();
+    Menue.nachRender();
     Desktop.nachRender();
     Bn.nachRender();
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'mehr', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -532,7 +532,7 @@
     const [n, a] = location.hash.slice(1).split('/');
     if (['bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt'].includes(n) && !a) { hinauf('sig'); return; }
     if (n === 'ang' && a) { hinauf('unt/' + a); return; }
-    if (OBEN.includes(n) && !a) { hinauf(Desktop.istDesk() ? 'desk' : 'start'); return; }
+    if (OBEN.includes(n) && !a) { hinauf(Desktop.istDesk() ? 'desk' : Menue.leiste(n) === 'mehr' && n !== 'mehr' ? 'mehr' : 'start'); return; }
     hinauf({ kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', kd: 'kd', gef: 'gef', asa: 'asa', lei: 'lei', baub: 'bau', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start')));
   });
   // Eingaben nicht verlieren: offenes Feld vor Ansichtswechsel, App-Wechsel oder Schließen verlassen, damit sein
@@ -580,6 +580,7 @@
         return;
       }
       switch (t.dataset.act) {
+        case 'abschnitt': Menue.aktion(t); return;
         case 'ktyp': await DB.setting('kundenTyp', t.dataset.v); return render();
         case 'neuerBesuch': {
           const b = { id: DB.id('b'), kundeId: t.dataset.id, datum: heute(), beginn: new Date().toISOString(), ende: null,
