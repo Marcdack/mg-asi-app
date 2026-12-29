@@ -1,5 +1,5 @@
-// Menüführung am Handy, „zuerst der Kunde“ (Marco 29.12.2026): Start mit Kundensuche und sechs Kacheln, Kundenseite mit Aufgabenknöpfen, Seite „Mehr“.
-// Am PC bleiben Zentrale, Seitenleiste und Kundenseite unverändert.
+// Menüführung (Marco 29.12.2026): „zuerst der Kunde“, alle Menüs an Handy und PC als gleiche Kacheln (kachel, seite, kundeSeite).
+// Am Handy: Start mit Kundensuche und sechs Kacheln, Seite „Mehr“. Am PC: Seite „Desktop“ (js/desktop.js) mit eigenem Aussehen, das so bleiben soll, dazu die Seitenleiste.
 const Menue = (() => {
   const ZULETZT = 5, ZEIGE = 3;
   let api, suche = '', sucheIn = '';
@@ -31,9 +31,10 @@ const Menue = (() => {
     abgleich: '<path d="M5 10a7 7 0 0 1 12-4l2 2M19 4v4h-4M19 14a7 7 0 0 1-12 4l-2-2M5 20v-4h4"/>', korb: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>', haken: '<path d="M4 6l1.5 1.5L8 5M4 12.5L5.5 14 8 11.5M4 19l1.5 1.5L8 18M11 6.5h9M11 13h9M11 19.5h9"/>',
     beg: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7"/>', stift: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
     uhr: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', fach: '<path d="M4 6h16v12H4zM4 13h5l1 2h4l1-2h5"/>',
+    euro: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5a4.5 4.5 0 1 0 0 7M7 11h6M7 13.5h6"/>', route: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>', telefon: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3q0 3-3 3C10 21 3 14 3 6q0-3 3-3z"/>', bild: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/><path d="M15.5 9h.01"/>',
     helm: '<path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/>', code: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3zM14 8h2M8 14v2"/>'
   };
-  const kachel = (ziel, symbol, titel, klein, marke = '', art = '') => { const t = ziel.startsWith('href') ? 'a' : 'button type="button"'; return `<${t} class="mkachel ${art}" ${ziel}><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOL[symbol]}</svg>${marke}<b>${titel}</b><small>${klein}</small></${t.split(' ')[0]}>`; };
+  const kachel = (ziel, symbol, titel, klein, marke = '', art = '') => { const t = ziel.startsWith('href') ? 'a' : ziel === 'label' ? 'label' : 'button type="button"'; return `<${t} class="mkachel ${art}" ${ziel}><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOL[symbol]}</svg>${marke}<b>${titel}</b>${klein ? `<small>${klein}</small>` : ''}</${t.split(' ')[0]}>`; };
   const kacheln = l => `<div class="mkacheln">${l.map(([h, s, t, k]) => kachel(`href="${h}"`, s, t, k)).join('')}</div>`;
   const zahl = (t, art = '') => t === '' ? '' : `<span class="badge ${art}">${t}</span>`;
   // Startseite eines Moduls als Kacheln (Marco 29.12.2026, Handy und PC). Bereich mit id: eigene Seite #<name>/-<id>, sonst Ziel in href oder act.
@@ -145,61 +146,62 @@ const Menue = (() => {
     async mehr() {
       const kunden = await DB.all('kunden');
       return `<h2>Mehr</h2>
-        <h3 class="mg">Übersichten über alle Kunden</h3>${kacheln([
-          ['#sig', 'helm', 'SiGeKo', 'Baustellen, SiGe-Plan, Angebot'], ['#gfb', 'haken', 'GfB', 'Checklisten'], ['#pr', 'regal', 'Regale und Leitern', 'Prüfungen, Etiketten'], ['#kd', 'blatt', 'Kunden&shy;dokumente', 'Alarmplan, Bestellungen'],
-          ['#gef', 'flasche', 'Gefahrstoffe', 'Verzeichnisse'], ['#asa', 'gruppe', 'ASA-Sitzungen', 'Einladung, Protokoll'], ['#lei', 'uhr', 'Leistung', 'Zeiten prüfen']])}
+        <h3 class="mg">Übersichten über alle Kunden</h3>${kacheln(Desktop.module.map(([id, ...r]) => ['#' + id, ...r]))}
         <h3 class="mg">Stand und App</h3>${kacheln([['#besuche', 'beg', 'Besuche', 'Gerät und Drive'], ['#info', 'fach', 'Infocenter', 'Entwürfe, Abgleich, Aufträge'], ['#myasi', 'laden', 'ASD-Kunden aktualisieren', 'aus myASI'], ['#einstellungen', 'regler', 'Einstellungen', 'Version ' + CONFIG.appVersion]])}
         <div class="card"><div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual- und SVG-Kunden im Gerät</div><div class="mut" id="speicher"></div></div>`;
     }
   };
 
-  // Kundenseite am Handy (Marco 29.12.2026): unter den Aufgaben dieselben Knöpfe in derselben Reihenfolge für das Vorhandene.
-  // Ein Knopf klappt seinen Abschnitt darunter auf, immer nur einen. Die Anzahl kommt aus der Überschrift des Abschnitts.
-  async function kundeSeite(k, { stamm, beg, nBeg, gfb }) {
+  // Kachel, die einen Abschnitt derselben Seite darunter aufklappt (Kundenseite, Baustelle). um: zweiter Tipp klappt wieder zu.
+  const auf = (ziel, symbol, titel, klein = '', marke = '', art = '', um = true) => kachel(`data-act="abschnitt" ${um ? 'data-um="1" aria-expanded="false" ' : ''}data-ziel="${ziel}"`, symbol, titel, klein, marke, art);
+  const klein = l => `<div class="mkacheln klein">${l.filter(Boolean).join('')}</div>`;
+
+  // Kundenseite an Handy und PC (Marco 29.12.2026): unter den Aufgaben dieselben Kacheln in derselben Reihenfolge für das Vorhandene.
+  // Eine Kachel klappt ihren Abschnitt darunter auf, immer nur einen. Die Anzahl kommt aus der Überschrift des Abschnitts.
+  async function kundeSeite(k, { stamm, beg, nBeg, gfb, standorte = '' }) {
     const block = (id, titel, inhalt) => `<details class="card" id="${id}"><summary class="btn"><b>${titel}</b></summary>${inhalt}</details>`;
-    const kopf = h => h.slice(0, h.indexOf('</summary>')), anzahl = h => (kopf(h).match(/\((\d+)\)<\/b>/) || [])[1];
-    const knopf = (h, titel, klein, art = '', gross = false) => h ? `<button type="button" class="btn ${gross ? 'mgross' : ''}" data-act="abschnitt" data-um="1" data-ziel="${h.match(/id="(\w+)"/)[1]}" aria-expanded="false">${titel}${klein == null ? '' : `<small class="${art}">${klein}</small>`}</button>` : '';
-    const zu = h => h.replace(/^(<details class="card" id="\w+") open>/, '$1>');   // am Handy klappt nichts von selbst auf
-    const fri = await Fri.kundenBlock(k), logo = await Logo.kundenBlock(k), st = block('kStamm', 'Stammdaten und Ansprechpartner', stamm);
+    const kopf = h => h.slice(0, h.indexOf('</summary>')), anzahl = h => (kopf(h).match(/\((\d+)\)<\/b>/) || [])[1], ziel = h => h.match(/id="(\w+)"/)[1];
+    const zu = h => h.replace(/^(<details class="card" id="\w+") open>/, '$1>');   // nichts klappt von selbst auf
+    const fri = zu(await Fri.kundenBlock(k)), logo = await Logo.kundenBlock(k), st = block('kStamm', 'Stammdaten und Ansprechpartner', stamm);
     const dr = (kopf(fri).match(/(\d+) dringend/) || [])[1], bald = (kopf(fri).match(/(\d+) bald/) || [])[1];
-    const logoText = (kopf(logo).match(/\((.*?)\)<\/b>/) || [])[1] === 'keins' ? 'fehlt' : 'vorhanden';
+    const logoFehlt = (kopf(logo).match(/\((.*?)\)<\/b>/) || [])[1] === 'keins';
     const begBlock = block('kBeg', `Begehungen (${nBeg})`, beg);
-    const vor = [[await gfb(), 'GfB'], [await Pr.kundenBlock(k, 'regal'), 'Regal-<br>prüfungen'], [await Pr.kundenBlock(k, 'leiter'), 'Leiter-<br>prüfungen'], [await Gef.kundenBlock(k), 'Gefahr-<br>stoffe'],
-      [await Bn.kundenBlock(k), 'Betreuungs-<br>nachweise'], [await Kd.kundenBlock(k), 'Kunden-<br>dokumente'], [await Asa.kundenBlock(k), 'ASA-<br>Sitzungen'], [await Bau.kundenBlock(k), 'Baustellen'], [await Lei.kundenBlock(k), 'Leistungen']].map(([h, t]) => [zu(h), t]);
-    const vKnopf = ([h, t]) => { const n = anzahl(h), warn = /badge warn/.test(kopf(h)); return knopf(h, t, /Erstbesuch: fehlt/.test(kopf(h)) ? 'fehlt' : n, warn ? 'rot' : n === '0' ? 'leer' : ''); };
+    const vor = [[await gfb(), 'haken', 'GfB'], [await Pr.kundenBlock(k, 'regal'), 'regal', 'Regal&shy;prüfungen'], [await Pr.kundenBlock(k, 'leiter'), 'leiter', 'Leiter&shy;prüfungen'], [await Gef.kundenBlock(k), 'flasche', 'Gefahr&shy;stoffe'],
+      [await Bn.kundenBlock(k), 'stift', 'Betreuungs&shy;nachweise'], [await Kd.kundenBlock(k), 'blatt', 'Kunden&shy;dokumente'], [await Asa.kundenBlock(k), 'gruppe', 'ASA-Sitzungen'], [await Bau.kundenBlock(k), 'helm', 'Baustellen'], [await Lei.kundenBlock(k), 'euro', 'Leistungen']].filter(x => x[0]).map(([h, ...r]) => [zu(h), ...r]);
+    const vKachel = ([h, symbol, t]) => auf(ziel(h), symbol, t, '', /Erstbesuch: fehlt/.test(kopf(h)) ? zahl('fehlt', 'fr-d') : zahl(anzahl(h) || '', /badge warn/.test(kopf(h)) ? 'fr-d' : ''));
     return `${await kundeKopf(k)}
-      <div class="mdrei">${knopf(fri, 'Fristen und Mängel', dr ? dr + ' dringend' : bald ? bald + ' bald' : 'nichts fällig', dr ? 'rot' : bald ? '' : 'leer')}${knopf(st, 'Stammdaten', 'Kontakte')}${knopf(logo, 'Logo', logoText, logoText === 'fehlt' ? 'leer' : '')}</div>
-      <div class="mteile">${fri}${st}${logo}</div>
+      ${klein([auf('kFri', 'uhr', 'Fristen und Mängel', dr ? 'dringend' : bald ? 'bald fällig' : 'nichts fällig', dr ? zahl(dr, 'fr-d') : zahl(bald || '')), auf('kStamm', 'person', 'Stamm&shy;daten', 'Kontakte'), auf('kLogo', 'bild', 'Logo', logoFehlt ? 'fehlt' : 'vorhanden'),
+        standorte && auf('kStandorte', 'firma', 'Standorte', '', zahl(anzahl(standorte) || ''))])}
+      <div class="mteile">${fri}${st}${logo}${standorte}</div>
       <h3 class="mg">Bisherige Vorgänge</h3>
-      ${knopf(begBlock, 'Begehungen', nBeg, nBeg ? '' : 'leer', true)}
-      <div class="mdrei">${vor.map(vKnopf).join('')}</div>
+      ${klein([auf('kBeg', 'beg', 'Begehungen', '', zahl(nBeg), 'voll'), ...vor.map(vKachel)])}
       <div class="mteile">${begBlock}${vor.map(x => x[0]).join('')}</div>`;
   }
 
-  // Kundenseite am Handy, oberer Teil: Anrufen, Route, Aufgaben, offene Entwürfe dieses Kunden
+  // Kundenseite, oberer Teil: Anrufen, Route, Aufgaben, offene Entwürfe dieses Kunden
   async function kundeKopf(k) {
     const { e } = api, id = encodeURIComponent(k.id), asd = k.typ === 'asd', route = api.navLink(k);
     const nummern = [...new Set([k.telefon, ...(k.ansprechListe || []).flatMap(p => [p.mobil, p.telefon])].filter(Boolean).map(x => String(x).trim()))];
     const anruf = nummern.length === 1 ? `<a class="btn" href="tel:${e(nummern[0].replace(/[^\d+]/g, ''))}">Anrufen</a>` : nummern.length ? '<button type="button" class="btn" data-act="abschnitt" data-ziel="kStamm">Anrufen</button>' : '';
     const weg = route ? `<a class="btn" href="${e(route)}" target="_blank" rel="noopener">Route</a>` : '';
-    const direkt = (h, t) => `<a class="btn" href="#${h}">${t}</a>`, ab = (ziel, t) => `<button type="button" class="btn" data-act="abschnitt" data-ziel="${ziel}">${t}</button>`;
+    const direkt = (h, symbol, t) => kachel(`href="#${h}"`, symbol, t, ''), ab = (ziel, symbol, t) => auf(ziel, symbol, t, '', '', '', false);
     const ent = (await entwuerfe()).filter(x => x.kundeId === k.id);
     return `<p class="mut mk">${[kundeArt(k), k.ort].filter(Boolean).map(e).join(' · ')}${k.gesperrt ? ' <span class="badge warn">in myASI gesperrt</span>' : ''}${k.nichtInListe ? ' <span class="badge warn">nicht mehr in der myASI-Kundenliste</span>' : ''}</p>
       ${anruf || weg ? `<div class="${anruf && weg ? 'mzwei' : 'mzwei eins'}">${anruf}${weg}</div>` : ''}
-      <button type="button" class="btn ye mgross" data-act="neuerBesuch" data-id="${e(k.id)}">Neue Begehung</button>
-      <div class="mdrei">${direkt('gfb/neu~' + id, 'GfB-<br>Checkliste')}${direkt(`pr/neu~${id}~regal`, 'Regal-<br>prüfung')}${direkt(`pr/neu~${id}~leiter`, 'Leiter-<br>prüfung')}
-        ${ab('kGef', 'Gefahr-<br>stoffe')}${asd ? direkt('bn/neu~' + id, 'Betreuungs-<br>nachweis') : ''}${ab('kKd', 'Kunden-<br>dokumente')}
-        ${direkt('asa/neu~' + id, 'ASA-<br>Sitzung')}${ab('kBau', 'Baustellen')}${asd ? direkt('lei/neu~' + id, 'Leistung') : ''}</div>
+      ${klein([kachel(`data-act="neuerBesuch" data-id="${e(k.id)}"`, 'beg', 'Neue Begehung', '', '', 'haupt voll'),
+        direkt('gfb/neu~' + id, 'haken', 'GfB-Checkliste'), direkt(`pr/neu~${id}~regal`, 'regal', 'Regal&shy;prüfung'), direkt(`pr/neu~${id}~leiter`, 'leiter', 'Leiter&shy;prüfung'),
+        ab('kGef', 'flasche', 'Gefahr&shy;stoffe'), asd && direkt('bn/neu~' + id, 'stift', 'Betreuungs&shy;nachweis'), ab('kKd', 'blatt', 'Kunden&shy;dokumente'),
+        direkt('asa/neu~' + id, 'gruppe', 'ASA-Sitzung'), ab('kBau', 'helm', 'Baustellen'), asd && direkt('lei/neu~' + id, 'euro', 'Leistung')])}
       ${ent.length ? `<h3 class="mg">Weiterarbeiten</h3>${liste(ent.map(x => entwurfZeile(x, false)))}` : ''}
       <h3 class="mg">Zu diesem Kunden</h3>`;
   }
 
-  // Abschnitt der Kundenseite aufklappen und hinblättern, die anderen schließen. um: zweiter Tipp klappt wieder zu.
+  // Abschnitt der Kundenseite oder Baustelle aufklappen und hinblättern, die anderen schließen. um: zweiter Tipp klappt wieder zu.
   function abschnitt(id, um) {
     const d = document.getElementById(id); if (!d) return;
-    const auf = !(um && d.open);
-    document.querySelectorAll('.mteile>details').forEach(x => { x.open = x === d && auf; });
-    if (auf) d.scrollIntoView({ block: 'start' });
+    const oeffnen = !(um && d.open);
+    document.querySelectorAll('.mteile>details').forEach(x => { x.open = x === d && oeffnen; });
+    if (oeffnen) d.scrollIntoView({ block: 'start' });
   }
   const knoepfeZeichnen = () => document.querySelectorAll('[data-um]').forEach(b => { const d = document.getElementById(b.dataset.ziel); b.setAttribute('aria-expanded', String(!!d && d.open)); });
 
@@ -209,5 +211,5 @@ const Menue = (() => {
     document.addEventListener('toggle', ev => { if (ev.target.parentElement && ev.target.parentElement.matches('.mteile')) knoepfeZeichnen(); }, true);
   }
   function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
-  return { init, views, aktion, leiste, kachel, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, nachRender: filtern };
+  return { init, views, aktion, leiste, kachel, kacheln, klein, auf, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, nachRender: filtern };
 })();

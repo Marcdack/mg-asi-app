@@ -254,16 +254,16 @@ const Unt = (() => {
 
   // ---------- Ansicht ----------
   const views = { async unt(arg) {
-    if (!arg) return liste();
+    if (!arg || arg.startsWith('-')) return liste(arg);
     if (arg === 'kalk') return kalkHtml();
     const b = await DB.get('baustellen', arg); return b ? blatt(await selbst(b)) : '<p>Baustelle nicht im Gerät. „Alles abgleichen“ holt sie aus Drive.</p>';
   } };
-  async function liste() {
+  async function liste(arg) {
     const c = await kalk();
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
-    return `<h2>Kundenunterlagen und Kalkulation</h2><p class="mut">Unterlagen des Kunden zur Baustelle ablegen, auswerten lassen und daraus Aufwand und Preis für ein Angebot ableiten.</p>
-      ${B().filterHtml()}<div class="list card">${B().gefiltert(l).map(b => { const n = da(b.unterlagen).length, r = rechne(b, misch(b, c)); return `<a href="#unt/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${B().fuerBadge(b)} ${e(b.kunde.name)} · ${n === 1 ? '1 Unterlage' : n + ' Unterlagen'}${r.l.length ? ` · ${de(r.summe)} h${r.netto === null ? '' : `, ${eur(r.netto)}${r.klein ? '' : ' netto'}`}${r.offen ? `, ${r.offen} offen` : ''}` : ''}</span></span></a>`; }).join('') || '<span class="mut">Noch keine Baustelle angelegt.</span>'}</div>
-      <p><a class="btn" href="#bau/-neu">Baustelle anlegen</a> <a class="btn" href="#unt/kalk">Kalkulationsansätze</a></p>`;
+    return Menue.seite('unt', arg, 'Kundenunterlagen und Kalkulation', [{ href: '#bau/-neu', symbol: 'plus', titel: 'Baustelle anlegen', klein: 'Kunde wählen oder anlegen', haupt: 1 },
+      ...B().nachAuftrag(l, t => t.map(b => { const n = da(b.unterlagen).length, r = rechne(b, misch(b, c)); return `<a href="#unt/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${B().fuerBadge(b)} ${e(b.kunde.name)} · ${n === 1 ? '1 Unterlage' : n + ' Unterlagen'}${r.l.length ? ` · ${de(r.summe)} h${r.netto === null ? '' : `, ${eur(r.netto)}${r.klein ? '' : ' netto'}`}${r.offen ? `, ${r.offen} offen` : ''}` : ''}</span></span></a>`; }).join(''), undefined, 'Unterlagen und Preis'),
+      { href: '#unt/kalk', symbol: 'euro', titel: 'Kalkulations&shy;ansätze', klein: 'Stundensatz, Fahrtkosten, Firma' }], '<p class="mut">Unterlagen des Kunden zur Baustelle ablegen, auswerten lassen und daraus Aufwand und Preis für ein Angebot ableiten.</p>');
   }
   const quelle = x => `${x.fund ? `<span class="mut">Fundstelle: ${e(x.fund)}</span>` : '<span class="mut">ohne Fundstelle</span>'}${x.beleg ? '' : ' <span class="badge warn">Annahme</span>'}${x.hin ? `<br><span class="mut">${e(x.hin)}</span>` : ''}`;
   const ENT = { auto: 'selbst übernommen', gleich: 'stand schon so da', ja: 'übernommen', nein: 'nicht übernommen' };

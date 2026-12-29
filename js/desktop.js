@@ -8,6 +8,7 @@ const Desktop = (() => {
     'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus Fotoanalyse und Feststellungen, Farbe nach Masterregelwerk V3', nurAsd: false },
     'gefahrstoffverzeichnis': { name: 'Gefahrstoffverzeichnis', kurz: 'Aus den erfassten Sicherheitsdatenblättern', nurAsd: false }
   };
+  // Die Seite „Desktop“ behält ihr Aussehen aus v0.6.85 (Marco 29.12.2026), nicht auf die Kacheln aus js/menue.js umstellen.
   // Reihenfolge der Kacheln auf dem Desktop (Startseite am PC). Die Seitenleiste in index.html hat dieselbe Reihenfolge, bei Änderungen beide anpassen.
   const MODS = [
     { id: 'kunden', name: 'Kunden', kurz: 'ASD- und Individual-Kunden, Stammdaten, Dateien.', c: '#5b6fd0', href: '#kunden' },
@@ -21,6 +22,16 @@ const Desktop = (() => {
     { id: 'ba', name: 'Betriebsanweisung', kurz: 'Farbe automatisch nach Masterregelwerk V3.', c: '#0057a8', href: '#ba' },
     { id: 'lei', name: 'Leistung', kurz: 'Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben.', c: '#1d7f45', href: '#lei' },
     { id: 'fri', name: 'Fristen und Mängel', kurz: 'Je Kunde: was fällig ist und welche Mängel offen sind.', c: '#b3261e', href: '#fri' }
+  ];
+  // Einträge der Seite „Mehr“ (Handy): [Ansicht, Symbol aus js/menue.js, Name, kurz]
+  const MODULE = [
+    ['sig', 'helm', 'SiGeKo', 'Baustellen, SiGe-Plan, Angebot'],
+    ['pr', 'regal', 'Regale und Leitern', 'Prüfungen, Bestand, Etiketten'],
+    ['gfb', 'haken', 'Gefährdungs&shy;beurteilung', 'Checklisten, GfB aus myASI'],
+    ['kd', 'blatt', 'Kunden&shy;dokumente', 'Alarmplan, Bestellungen'],
+    ['asa', 'gruppe', 'ASA-Sitzung', 'Einladung, Protokoll'],
+    ['gef', 'flasche', 'Gefahrstoffe', 'Verzeichnisse'],
+    ['lei', 'euro', 'Leistung', 'Zeiten prüfen, freigeben']
   ];
   const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' }, 'unterlagen-auswertung': { name: 'Kundenunterlagen auswerten' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig', zurueckgezogen: 'zurückgezogen' };
@@ -240,22 +251,27 @@ const Desktop = (() => {
         { href: '#besuche/-geraet', symbol: 'stift', titel: 'In Erfassung', klein: 'in diesem Gerät', marke: offen },
         { href: '#info/wartet', symbol: 'abgleich', titel: 'Wartet auf Abgleich', klein: 'noch nicht in Drive', marke: warten }]);
     },
-    async auftraege() {
+    async auftraege(arg) {
       const { e, datumDE } = api;
       const c = await DB.setting('driveAuftraege');
       const aus = await entfernt('auftraege'), zeige = await zeigeWeg('auftraege');
       const name = x => (AUFTRAGSTYPEN[x.typ] || WEITERE_TYPEN[x.typ] || {}).name || x.typ;
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
-      return `
-        <div class="row"><h2 class="grow">Aufträge an Claude</h2></div>
-        <div class="hint">Claude bearbeitet die Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst, und trägt hier Status und Ergebnis ein.</div>
-        ${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th><th></th></tr></thead><tbody>
-          ${liste.map(x => `<tr class="${aus.has(x.id) ? 'ausgebl' : ''}"><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e(name(x))}${x.typ === 'ba-erstellen' && x.vorlage ? ` <span class="mut">${e(x.vorlage.farbe + ' ' + x.vorlage.name)}</span>` : ''}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
+      const tabelle = l => () => `${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th><th></th></tr></thead><tbody>
+          ${l.map(x => `<tr class="${aus.has(x.id) ? 'ausgebl' : ''}"><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e(name(x))}${x.typ === 'ba-erstellen' && x.vorlage ? ` <span class="mut">${e(x.vorlage.farbe + ' ' + x.vorlage.name)}</span>` : ''}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
             <td>${e(x.kunde.name)}</td><td><span class="badge ${x.status === 'erledigt' ? 'ok' : x.status === 'klaerung' ? 'warn' : ''}">${e(STATUS_TXT[x.status] || x.status)}</span></td>
             <td>${x.ergebnis && x.ergebnis.link && /^https:\/\//.test(x.ergebnis.link) ? `<a href="${e(x.ergebnis.link)}" target="_blank" rel="noopener">${e(x.ergebnis.titel || 'öffnen')}</a>` : e((x.ergebnis && x.ergebnis.text) || '')}</td>
             <td>${entfKnopf('auftraege', x.id, aus.has(x.id), `Auftrag „${name(x)}“ (${x.kunde.name})`)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
         </tbody></table>
         <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${entferntHtml('auftraege', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen.</p>'}`;
+      const von = (...st) => liste.filter(x => st.includes(x.status)), fertig = von('erledigt', 'zurueckgezogen'), klaer = von('klaerung'), offen = liste.filter(x => !fertig.includes(x) && !klaer.includes(x));
+      const n = l => c ? l.filter(x => !aus.has(x.id)).length : '?';
+      return Menue.seite('auftraege', arg, 'Aufträge an Claude', [
+        { id: 'offen', symbol: 'brief', titel: 'Offen', klein: 'noch nicht bearbeitet', marke: n(offen), html: tabelle(offen) },
+        { id: 'klaerung', symbol: 'frage', titel: 'Klärung nötig', klein: 'Rückfrage von Claude', marke: n(klaer) ? [n(klaer), c ? 'fr-d' : ''] : 0, html: tabelle(klaer) },
+        { id: 'erledigt', symbol: 'haken', titel: 'Erledigt', klein: 'mit Ergebnis', marke: n(fertig), html: tabelle(fertig) },
+        { id: 'alle', symbol: 'liste', titel: 'Alle Aufträge', klein: 'nach Datum', marke: n(liste), html: tabelle(liste) }],
+        '<div class="hint">Claude bearbeitet die Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst, und trägt hier Status und Ergebnis ein.</div>');
     }
   };
 
@@ -410,5 +426,5 @@ const Desktop = (() => {
   }
 
   const auftragName = typ => (AUFTRAGSTYPEN[typ] || WEITERE_TYPEN[typ] || {}).name || '';
-  return { views, aktion, init, kachel, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
+  return { views, aktion, init, module: MODULE, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
 })();

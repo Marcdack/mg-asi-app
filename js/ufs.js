@@ -6,7 +6,7 @@ const Ufs = (() => {
   const text = (liste, w) => (liste.find(x => x[0] === w) || ['', 'nicht geklärt'])[1];
   const z = (...l) => l.filter(Boolean).join('\n');
   const teile = {
-    blatt: { neu: '+ Spätere Arbeit', pflicht: 1, kopf: d => [d.teil, d.arbeit].filter(Boolean).join(': '), felder: [
+    blatt: { pflicht: 1, kopf: d => [d.teil, d.arbeit].filter(Boolean).join(': '), felder: [
       { k: 'teil', t: 'Teil der baulichen Anlage, genaue Lage', art: 'z', pflicht: 1, ph: 'z. B. Flachdach Halle 3, Achse A bis D' }, { k: 'arbeit', t: 'Art der späteren Arbeit', art: 'z', pflicht: 1, ph: 'z. B. Dachabläufe reinigen, Lüftungsgerät warten' },
       { k: 'wann', t: 'Häufigkeit oder Anlass', art: 'z', ph: 'z. B. zweimal jährlich, nach Bedarf' }, { k: 'gef', t: 'Erkennbare Gefährdungen', pflicht: 1, ph: 'Absturz, Elektrizität, Verkehr, Gefahrstoffe, enge Räume' },
       { k: 'technik', t: 'Bauliche und technische Schutzeinrichtungen mit Lage', ph: 'feste Zugänge, Geländer, Anschlageinrichtungen' }, { k: 'lage', t: 'Stand dieser Einrichtungen', art: 'w', opt: LAGE },
@@ -37,7 +37,7 @@ const Ufs = (() => {
     if (f.d.am) { const n = l.filter(x => ((x.d.technik || '').trim() && x.d.lage !== 'vorhanden') || (x.d.punkte || '').trim()).length; if (n) w.push(`Übergabe eingetragen, aber ${n} spätere Arbeiten mit nicht nachgewiesenen Schutzeinrichtungen oder offenen Punkten.`); }
     return w;
   }
-  const { views } = Fach.typ({ typ: 'ufs', name: 'Unterlage für spätere Arbeiten', neu: '+ Unterlage für spätere Arbeiten', datei: 'Unterlage_spaetere_Arbeiten', ordner: 'Unterlage für spätere Arbeiten', docTitel: 'Unterlage für spätere Arbeiten an der baulichen Anlage', quer: true, abschnitte, teile, pruefen,
+  const { views } = Fach.typ({ typ: 'ufs', kurz: 'Spätere Arbeiten', name: 'Unterlage für spätere Arbeiten', neu: '+ Unterlage für spätere Arbeiten', datei: 'Unterlage_spaetere_Arbeiten', ordner: 'Unterlage für spätere Arbeiten', docTitel: 'Unterlage für spätere Arbeiten an der baulichen Anlage', quer: true, abschnitte, teile, pruefen,
     vorgabe: b => ({ titel: b.stamm.name || '' }),
     einleitung: 'Angaben zu Sicherheit und Gesundheitsschutz für spätere Wartung, Reinigung und Instandsetzung des Bauwerks.',
     rolle: 'Der Koordinator stellt die Unterlage während der Planung zusammen. Sie ist bei Änderungen fortzuschreiben und dem Bauherrn zu übergeben.',

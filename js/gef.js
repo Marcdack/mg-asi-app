@@ -356,10 +356,10 @@ const Gef = (() => {
     <button type="button" class="btn" data-act="gefFort" data-id="${e(x.driveId)}" data-kunde="${e(x.kunde)}" data-busy="Verzeichnis wird geladen">Fortschreiben</button>${GefBa.knopf(x.driveId, x.kunde)}${Vorgang.wegKnopf('gefWeg', x.id)}</div>`;
   async function start(kundeId) {
     const v = (await DB.setting('gefVorlagen')) || {};
-    const k = f => kundeId ? `<button type="button" class="btn tile" data-act="gefNeu" data-form="${f}" data-id="${e(kundeId)}" ${v[f] ? '' : 'disabled'}>Neu: ${FORM[f]}<small>${f === 'lang' ? '18 Spalten, Zusatzdaten, Protokoll' : '9 Spalten, ein Blatt'}</small></button>` : `<button type="button" class="btn tile" data-act="gefErstKunde">Neu: ${FORM[f]}<small>zuerst Kunde wählen</small></button>`;
+    const k = f => Menue.kachel(kundeId ? `data-act="gefNeu" data-form="${f}" data-id="${e(kundeId)}" ${v[f] ? '' : 'disabled'}` : 'data-act="gefErstKunde"', 'flasche', 'Neu: ' + FORM[f], !kundeId ? 'zuerst Kunde wählen' : f === 'lang' ? '18 Spalten, Zusatzdaten, Protokoll' : '9 Spalten, ein Blatt');
     return `${v.lang && v.kurz ? '' : `<div class="hint">${v.lang || v.kurz ? 'Eine der beiden Vorlagen fehlt im Gerät.' : 'Die Excel-Vorlagen sind noch nicht im Gerät. Mit Netz einmal laden, danach geht es auch offline.'}<br><button type="button" class="btn" data-act="gefVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>`}
-      <div class="tiles kd-tiles">${k('lang')}${k('kurz')}
-      ${kundeId ? `<label class="btn tile">Excel einlesen<small>vorhandenes Verzeichnis ergänzen</small><input type="file" accept=".xlsx" hidden data-gefexcel="${e(kundeId)}"></label>` : '<button type="button" class="btn tile" data-act="gefErstKunde">Excel einlesen<small>zuerst Kunde wählen</small></button>'}</div>`;
+      <div class="mkacheln">${k('lang')}${k('kurz')}
+      ${kundeId ? Menue.kachel('label', 'laden', 'Excel einlesen', 'vorhandenes Verzeichnis ergänzen', `<input type="file" accept=".xlsx" hidden data-gefexcel="${e(kundeId)}">`) : Menue.kachel('data-act="gefErstKunde"', 'laden', 'Excel einlesen', 'zuerst Kunde wählen')}</div>`;
   }
   async function uebersicht(arg) {
     const ans = await DB.setting('ansicht'), weg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);

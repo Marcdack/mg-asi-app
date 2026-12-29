@@ -5,6 +5,7 @@
 //   <Kundenordner>/040_Begehungen/Baustelle_<Name>/<Ordner der Unterlage>/<Datei>_<Bezeichnung>_<Datum>_Stand<n>_ENTWURF
 const Fach = (() => {
   let api;
+  const SYMBOL = { plp: 'haken', vor: 'fach', asp: 'warnung', asb: 'schloss', ufs: 'buch' };   // wie auf der Seite SiGeKo (js/sig.js)
   const TYPEN = {};   // typ → Beschreibung aus asb.js und asp.js
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const e = s => api.e(s);
@@ -58,22 +59,24 @@ const Fach = (() => {
 
   // ---------- Ansichten ----------
   async function ansicht(typ, arg) {
-    const T = TYPEN[typ]; if (!arg) return liste(T);
+    const T = TYPEN[typ]; if (!arg || arg.startsWith('-')) return liste(T, arg);
     const [bid, fid] = arg.split('~'), b = await DB.get('baustellen', bid); if (!b) return '<p>Baustelle nicht im Gerät. „Alles abgleichen“ holt sie aus Drive.</p>';
     const f = da(b.fach).find(x => x.id === fid); return f ? blatt(T, b, f) : `<p>Diese Unterlage gibt es nicht mehr. <a href="#bau/${e(bid)}">Zur Baustelle</a></p>`;
   }
   const zeile = (T, b, f) => { const s = staende(b, f)[0], m = T.marke(b, f); return `<div class="lrow"><a href="#${T.typ}/${e(b.id)}~${e(f.id)}"><span class="grow">${e(f.d.titel || 'ohne Bezeichnung')}<br><span class="mut">${e(b.stamm.name || 'ohne Bezeichnung')} · ${B().fuerBadge(b)} ${e(b.kunde.name)}${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>${m ? `<span class="badge ${m[1] || ''}">${e(m[0])}</span>` : ''}</a></div>`; };
-  async function liste(T) {
+  async function liste(T, arg) {
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
-    return `<h2>${T.name}</h2><p class="mut">${T.einleitung}</p>
-      <div class="card"><label class="f"><span>Neu anlegen für Baustelle</span>${B().wahlHtml(l.map(b => [b.id, `${b.stamm.name || 'ohne Bezeichnung'} (${b.kunde.name})`]), '', 'id="fachBaustelle"', '', l.length ? 'bitte wählen' : 'keine Baustelle angelegt')}</label>
-        <p><button type="button" class="btn ye" data-act="fachNeu" data-id="${T.typ}">${T.neu}</button> <a class="btn" href="#bau/-neu">Baustelle anlegen</a></p></div>
-      <h3>Angelegt</h3>${B().filterHtml()}<div class="list card">${B().gefiltert(l).flatMap(b => unterlagen(b, T.typ).map(f => zeile(T, b, f))).join('') || '<span class="mut">noch nichts</span>'}</div>`;
+    const neu = () => `<div class="card"><label class="f"><span>Neu anlegen für Baustelle</span>${B().wahlHtml(l.map(b => [b.id, `${b.stamm.name || 'ohne Bezeichnung'} (${b.kunde.name})`]), '', 'id="fachBaustelle"', '', l.length ? 'bitte wählen' : 'keine Baustelle angelegt')}</label>
+        <p><button type="button" class="btn ye" data-act="fachNeu" data-id="${T.typ}">Anlegen</button> <a class="btn" href="#bau/-neu">Baustelle anlegen</a></p></div>`;
+    return Menue.seite(T.typ, arg, T.name, [{ id: 'neu', symbol: 'plus', titel: 'Neu anlegen', klein: 'Baustelle wählen', haupt: 1, html: neu },
+      ...B().nachAuftrag(l, t => t.flatMap(b => unterlagen(b, T.typ).map(f => zeile(T, b, f))).join(''), t => t.reduce((n, b) => n + unterlagen(b, T.typ).length, 0), 'angelegte Unterlagen'),
+      { href: '#bau/-neu', symbol: 'helm', titel: 'Baustelle anlegen', klein: 'falls noch nicht vorhanden' }], `<p class="mut">${T.einleitung}</p>`);
   }
+  const anzahl = b => Object.keys(TYPEN).reduce((n, t) => n + unterlagen(b, t).length, 0);
   // Block auf der Seite der Baustelle
   const block = b => { const l = Object.values(TYPEN).flatMap(T => unterlagen(b, T.typ).map(f => zeile(T, b, f)));
     return `<details class="card" id="bauFach"><summary><b>Unterlagen zur Baustelle (${l.length})</b></summary><div class="list">${l.join('') || '<span class="mut">noch nichts</span>'}</div>
-      <p>${Object.values(TYPEN).map(T => `<button type="button" class="btn" data-act="fachNeu" data-id="${T.typ}~${e(b.id)}">${T.neu}</button>`).join(' ')}</p></details>`; };
+      ${Menue.klein(Object.values(TYPEN).map(T => Menue.kachel(`data-act="fachNeu" data-id="${T.typ}~${e(b.id)}"`, SYMBOL[T.typ], T.kurz || T.name, 'neu anlegen')))}</details>`; };
   async function blatt(T, b, f) {
     const k = await B().kundeVon(b), fotos = await BFoto.ansicht(b), st = staende(b, f), hin = pruefen(b, f), fa = k2 => `data-fa="${e(k2)}"`;
     const teil = (t, art, i) => `<details class="card" id="ft_${e(t.id)}"><summary><b>${i + 1}. ${e(art.kopf(t.d) || 'ohne Bezeichnung')}</b></summary>${Unt.herkunft(b, 't.' + t.id)}${art.felder.filter(q => zeigt(q, t.d)).map(q => feldHtml(b, t.d, q, k2 => `data-fat="${e(t.id)}.${e(k2)}"`)).join('')}
@@ -229,5 +232,5 @@ const Fach = (() => {
   // Unterlage mit fester Kennung anlegen, innerhalb von Bau.baustelle(id, fn)
   const anlegen = (b, typ, id) => { const f = { id, typ, d: { titel: '', ...(TYPEN[typ].vorgabe ? TYPEN[typ].vorgabe(b) : {}) }, erstellt: jetzt(), g: jetzt() }; f.d.titel = f.d.titel || b.stamm.name || ''; b.fach = (b.fach || []).filter(q => q.id !== id); b.fach.push(f); return f; };
   const typ = T => { TYPEN[T.typ] = T; return { views: { [T.typ]: arg => ansicht(T.typ, arg) } }; };
-  return { typ, init, aktion, hochladen, block, unterlagen, staende, anlegen, get schema() { return schema(); }, name: f => TYPEN[f.typ].name, typVon: (b, id) => { const f = da(b.fach).find(x => x.id === id); return f && TYPEN[f.typ]; }, gefahrstoff: b => unterlagen(b).filter(f => TYPEN[f.typ].sigeGef), _test: { pruefen, dokument, teileVon } };
+  return { anzahl, typ, init, aktion, hochladen, block, unterlagen, staende, anlegen, get schema() { return schema(); }, name: f => TYPEN[f.typ].name, typVon: (b, id) => { const f = da(b.fach).find(x => x.id === id); return f && TYPEN[f.typ]; }, gefahrstoff: b => unterlagen(b).filter(f => TYPEN[f.typ].sigeGef), _test: { pruefen, dokument, teileVon } };
 })();

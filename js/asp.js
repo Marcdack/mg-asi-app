@@ -10,7 +10,7 @@ const Asp = (() => {
   const stark = w => w === '++' || w === '+++';
 
   const teile = {
-    stoff: { neu: '+ Gefahrstoff', pflicht: 1, kopf: d => [d.name, d.ort].filter(Boolean).join(', '), felder: [{ k: 'name', t: 'Gefahrstoff', art: 'z', pflicht: 1, ph: 'z. B. PAK (Benzo[a]pyren), PCB, Benzol, Schwermetalle' }, { k: 'ort', t: 'Bereich und Medium', art: 'z', pflicht: 1, ph: 'z. B. Boden Tankgrube, Bausubstanz Halle 2' }, { k: 'konz', t: 'Konzentration mit Einheit, Probe, Datum', pflicht: 1 },
+    stoff: { pflicht: 1, kopf: d => [d.name, d.ort].filter(Boolean).join(', '), felder: [{ k: 'name', t: 'Gefahrstoff', art: 'z', pflicht: 1, ph: 'z. B. PAK (Benzo[a]pyren), PCB, Benzol, Schwermetalle' }, { k: 'ort', t: 'Bereich und Medium', art: 'z', pflicht: 1, ph: 'z. B. Boden Tankgrube, Bausubstanz Halle 2' }, { k: 'konz', t: 'Konzentration mit Einheit, Probe, Datum', pflicht: 1 },
       { k: 'form', t: 'Erscheinungsform bei den Arbeiten', art: 'm', opt: ['Staub', 'Dampf', 'Gas', 'Aerosol', 'flüssig', 'im Wasser gelöst'] }, { k: 'kmr', t: 'Einstufung krebserzeugend, mutagen, reproduktionstoxisch', art: 'w', opt: KMR, pflicht: 1 }, { k: 'haut', t: 'Hautresorptiv', art: 'w', opt: [['ja', 'ja'], ['nein', 'nein'], ['offen', 'nicht geklärt']], pflicht: 1 },
       { k: 'mass', t: 'Beurteilungsmaßstab mit Quelle', art: 'z', pflicht: 1, ph: 'AGW (TRGS 900), Akzeptanz- und Toleranzkonzentration (TRGS 910)' }, { k: 'ex', t: 'Brand- und Explosionsdaten', art: 'z', ph: 'Flammpunkt, untere Explosionsgrenze' }, { k: 'wirkung', t: 'Wirkungen und Symptome', pflicht: 1 }, { k: 'quelle', t: 'Quelle der Stoffdaten', art: 'z', ph: 'z. B. GESTIS, Abrufdatum' }],
       doc: (l, { tabelle }) => { const w = (k, d) => ((teile.stoff.felder.find(x => x.k === k).opt || []).find(x => x[0] === d[k]) || [])[1] || 'offen';
@@ -62,7 +62,7 @@ const Asp = (() => {
     if (d.von && d.bis && d.von > d.bis) w.push('Ende liegt vor dem Beginn.');
     return w;
   }
-  const { views } = Fach.typ({ typ: 'asp', name: 'Arbeits- und Sicherheitsplan', neu: '+ Arbeits- und Sicherheitsplan', datei: 'A+S-Plan', ordner: 'Arbeits- und Sicherheitsplan', docTitel: 'Arbeits- und Sicherheitsplan (A+S-Plan) nach TRGS 524', quer: true, abschnitte, teile, pruefen,
+  const { views } = Fach.typ({ typ: 'asp', kurz: 'Arbeits- und Sicherheits&shy;plan', name: 'Arbeits- und Sicherheitsplan', neu: '+ Arbeits- und Sicherheitsplan', datei: 'A+S-Plan', ordner: 'Arbeits- und Sicherheitsplan', docTitel: 'Arbeits- und Sicherheitsplan (A+S-Plan) nach TRGS 524', quer: true, abschnitte, teile, pruefen,
     anhang2: () => '2',
     einleitung: 'Für Arbeiten in kontaminierten Bereichen nach TRGS 524. Nicht für Asbest, alte Mineralwolle und bleihaltige Beschichtungen, dafür gelten eigene TRGS.',
     rolle: 'Der Plan ist Sache des Auftraggebers und Grundlage für Ausschreibung und Gefährdungsbeurteilung der Firmen. Er ersetzt den SiGe-Plan nicht, sondern ist dessen besonderer Bestandteil.',

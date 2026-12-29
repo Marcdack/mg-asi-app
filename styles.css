@@ -26,11 +26,6 @@ main{max-width:860px;margin:0 auto;padding:14px 14px 96px;outline:none}
 .btn.warn{color:var(--red);border-color:var(--red)}
 .btn:disabled{opacity:.5}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.tile{min-height:88px;flex-direction:column;align-items:flex-start;justify-content:flex-end;font-weight:600}
-.tile small{font-weight:400;color:var(--mut)}
-/* Kundendokumente: lange Titel wie „Brandschutzordnung“ passen ohne Trennung in die Kachel */
-.kd-tiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));margin-bottom:14px}
-.kd-tiles .tile{overflow-wrap:anywhere;text-align:left}
 label.f{display:block;margin:0 0 10px}
 label.f span{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}
 input[type=text],input[type=tel],input[type=email],input[type=number],input[type=date],input[type=time],input[type=search],select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
@@ -91,7 +86,6 @@ table.kv td:first-child{color:var(--mut);width:45%}
 .dphotos{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 #lightbox{position:fixed;inset:0;background:#000d;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px}
 #lightbox[hidden]{display:none}#lightbox img{max-width:95vw;max-height:85vh;object-fit:contain}
-.tile.ye small{color:#4a3d00}
 .farbpunkt{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .pkrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 .pk{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:4px 8px;font-size:13px;cursor:pointer}
@@ -209,7 +203,7 @@ details.pran>summary,details.prle>summary{cursor:pointer;padding:4px 0;list-styl
 /* Marco 22.12.: alle klickbaren Knöpfe gelb unterlegt (Ton wie „Alles abgleichen“).
    Ausnahmen mit Bedeutung: Auswahlleisten (ja/nein, Ampel) und gedrückte Umschalter behalten ihre Farbe. */
 .btn,.btn.pri,.btn.ye{background:var(--ye);border-color:var(--ye);color:#1d1a00;font-weight:600}
-.btn small,.tile small,.tile.ye small{color:#4a3d00}
+.btn small{color:#4a3d00}
 .btn.del,.btn.warn{background:var(--ye);border:2px solid #b3261e;color:#8c1d18}
 .btn.warn[aria-pressed=true]{background:#c62f22;border-color:#c62f22;color:#fff}
 .ckl-zus .btn[aria-pressed=true]{background:var(--amb);border-color:var(--amb);color:#fff}
@@ -222,7 +216,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 
 /* Marco 22.12.: gelb nur als Umrandung, Feld dunkel (gefülltes Gelb war zu grell); Handy und PC */
 html .btn,html .btn.pri,html .btn.ye{background:var(--card);border:2px solid var(--ye);color:var(--ink);font-weight:600}
-html .btn small,html .tile small,html .tile.ye small{color:var(--mut)}
+html .btn small{color:var(--mut)}
 html .btn.del,html .btn.warn{background:var(--card);border:2px solid #e5484d;color:#ff7b6e}
 html .btn.warn[aria-pressed=true]{background:#c62f22;border-color:#c62f22;color:#fff}
 html .ckl-zus .btn[aria-pressed=true]{background:var(--amb);border-color:var(--amb);color:#fff}
@@ -327,14 +321,6 @@ img.logo{background:#fff;padding:6px;border-radius:6px;border:1px solid var(--li
 .mz .grow{overflow-wrap:anywhere;line-height:1.35}.mz b{font-weight:600}
 .mk{margin:-8px 0 10px}
 .mzwei{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.mzwei.eins{grid-template-columns:1fr}
-.mgross{width:100%;min-height:56px;font-size:17px;margin:0 0 10px}
-.mdrei{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.mdrei .btn{min-height:62px;padding:6px 4px;font-size:14px;font-weight:600;line-height:1.25;text-align:center;display:flex;flex-direction:column;gap:0}
-/* Knöpfe „Zu diesem Kunden“ und „Bisherige Vorgänge“: Anzahl darunter, Inhalt klappt unter dem Raster auf */
-.mdrei .btn small,.btn.mgross small{font-size:13px;font-weight:600;color:var(--pe)}
-.btn small.leer{color:var(--mut)}.btn small.rot{background:#b3261e;color:#fff;border-radius:9px;padding:0 8px}
-html .btn[data-um][aria-expanded=true]{background:var(--pe2)}
-.mgross{gap:10px}
 .mteile>details{margin:10px 0;scroll-margin-top:72px}.mteile>details:not([open]){display:none}
 
 /* Feststellungen vor Ort, Markieren und Ausschnitt */
@@ -366,3 +352,12 @@ button.mz{width:100%;border-width:0 0 1px;border-style:solid;border-color:var(--
 .desk .mkacheln{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.desk .mkachel{min-height:140px}
 .desk .mkacheln.breit{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}.mkachel{overflow-wrap:break-word;hyphens:manual}
 html:not(.desk) .mkacheln.breit small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* Kleine Kacheln: Kundenseite und Baustelle. Am Handy drei nebeneinander, .voll über die ganze Breite */
+.mkacheln.klein{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.klein .mkachel{min-height:78px;padding:9px}.klein .mkachel svg{width:24px;height:24px}
+.klein .mkachel b{margin-top:6px;font-size:13.5px}.klein .mkachel small{font-size:12px;margin-top:0}.klein .mkachel .badge{top:8px;right:7px;font-size:12px;padding:1px 7px}
+html:not(.desk) .klein .mkachel.voll{grid-column:1/-1;flex-direction:row;align-items:center;gap:12px;min-height:54px}html:not(.desk) .klein .voll svg{margin:0}html:not(.desk) .klein .voll b{margin:0;font-size:17px}html:not(.desk) .klein .voll .badge{position:static;order:1;margin-left:auto}
+.mkachel[aria-expanded=true]{border-color:var(--ye);background:var(--pe2)}
+.desk .mkacheln.klein{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}.desk .klein .mkachel{min-height:108px;padding:14px}.desk .klein .mkachel svg{width:28px;height:28px}.desk .klein .mkachel b{font-size:16px}.desk .klein .mkachel small{font-size:13px}.desk .klein .mkachel .badge{top:12px;right:12px}
+.desk .mzwei{display:flex}.desk .mzwei .btn{width:auto;min-width:150px}
+.mkachel:disabled{opacity:.6;cursor:default}
+.mteile>details>summary.btn{display:block;border:0;padding:0 0 8px;min-height:0;background:none;font-size:17px;text-align:left}
