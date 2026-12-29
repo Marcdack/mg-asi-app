@@ -369,7 +369,7 @@ const Gef = (() => {
     const eintr = await listeHtml(null, kn);
     return `<h2>Gefahrstoffe</h2>
       <div class="card"><label class="f"><span>1. Kunde</span><select id="gefKunde"><option value="">bitte wählen</option>
-        <optgroup label="ASD-Kunden (myASI)">${opt('asd', true)}</optgroup><optgroup label="Individual-Kunden">${opt('ind')}</optgroup></select></label>
+        ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         <p class="mut">2. Gefahrstoffverzeichnis neu anlegen oder vorhandenes einlesen. 3. Sicherheitsdatenblätter (PDF) dazugeben, prüfen, speichern.</p></div>
       ${await start(wahl)}
       <h3>Gefahrstoffverzeichnisse</h3>

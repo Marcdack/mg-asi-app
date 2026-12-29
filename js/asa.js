@@ -327,7 +327,7 @@ const Asa = (() => {
     return `<h2>ASA-Sitzung</h2>
       ${await vorlagenHinweis()}
       <div class="card"><label class="f"><span>Kunde</span><select id="asaKunde"><option value="">bitte wählen</option>
-        <optgroup label="ASD-Kunden (myASI)">${opt('asd', true)}</optgroup><optgroup label="Individual-Kunden">${opt('ind')}</optgroup></select></label>
+        ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         ${wahl ? `${pflicht(wahl)}<p><a class="btn ye" href="#asa/neu~${e(wahl.id)}">Neue Sitzung</a></p>` : '<p class="mut">Danach „Neue Sitzung“. Teilnehmer, Themen und offene Maßnahmen kommen aus dem letzten Protokoll des Kunden.</p>'}</div>
       <h3>Offene Maßnahmen (${offen.length})</h3>
       <div class="list card" id="asaOffen">${offen.slice(0, 50).map(x => mZeile(x.m, x.k, x.k.name)).join('') || '<span class="mut">keine</span>'}</div>

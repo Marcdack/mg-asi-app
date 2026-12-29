@@ -193,7 +193,7 @@
         </div>
         <p><input type="search" id="ksuche" placeholder="Suchen: Name, Nummer, Ort" autocomplete="off"></p>
         ${typ === 'ind' ? `<p><a class="btn" href="#neuer-individual">+ Individual-Kunde anlegen</a> <a class="btn" href="#ind-import" style="margin-left:8px">Aus Excel anlegen / aktualisieren</a></p>` : `<p><a class="btn" href="#myasi">ASD-Kunden aus myASI aktualisieren</a> <span class="mut">${(() => { const st = typAlle.map(k => k.stand).filter(Boolean).sort().pop(); return st ? 'Datenstand ' + datumDE(String(st).slice(0, 10)) : ''; })()}</span></p>`}
-        ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt beim ersten Abgleich aus Drive (myASI/_app/kunden_asd.json).' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
+        ${!typAlle.length ? `<div class="hint">${typ === 'asd' ? 'Noch keine ASD-Kunden im Gerät. Die Liste kommt aus Drive (myASI/_app/kunden_asd.json).<br><button type="button" class="btn ye" data-act="alles" data-busy="Alles abgleichen" style="margin-top:6px">Kunden aus Drive laden</button>' : 'Noch keine Individual-Kunden angelegt.'}</div>` : ''}
         <div class="list card" id="kliste">
           ${alle.map(k => { const weg = aus.has(kSchl(k)); const ort = k.hauptId && sichtbar.has(k.hauptId), n = nOrte[k.id]; return `<div class="lrow ${k.typ === 'ind' ? 'kind' : ''} ${weg ? 'ausgebl' : ''} ${ort ? 'standort' : ''}" ${ort ? `data-haupt="${e(k.hauptId)}"` : ''} data-such="${e((k.name + ' ' + (k.nr || '') + ' ' + (k.ort || '') + ' ' + (k.bereiche || '')).toLowerCase())}">${n ? `<button type="button" class="item klapp" data-act="standorte" data-id="${e(k.id)}" aria-expanded="false"><span class="pfeil" aria-hidden="true"></span>` : `<a href="#kunde/${e(k.id)}">`}
             <span class="grow"><b>${e(k.name)}</b>${k.gruppe ? ` <span class="badge">${e(k.gruppe)}</span>` : ''}<br><span class="mut">${[k.nr, k.ort, k.bereiche].filter(Boolean).map(e).join(' · ')}</span>${k.typ === 'asd' ? `<br><span class="mut">${[
@@ -924,7 +924,7 @@ ${stamm}        </div>
   // [Bestand, passende Dateinamen, laden]. eigene: auch vom Gerät selbst hochgeladene Dateien zählen (Liste zeigt den Stand in Drive)
   const inApp = async fn => fn(await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId));
   const TEILE = [
-    { name: 'Kunden', re: /^(kunden_asd|kunde)\.json$/, laden: async () => kundenAbgleich(await kundenIds(), await inApp(x => x)), nurGeaendert: true },
+    { name: 'Kunden', re: /^(kunden_asd|kunde)\.json$/, laden: async () => kundenAbgleich(await kundenIds(), await inApp(x => x)), nurGeaendert: true, fehlt: async () => !(await DB.all('kunden')).some(k => k.driveFolderId) },   // neues Gerät: gleich nach der Anmeldung laden
     { name: 'Kundenlogos', re: /^logo\.(png|jpe?g)$/i, laden: () => Logo.laden() },
     { name: 'Entfernte Einträge', re: /^ansicht\.json$/, laden: () => Desktop.ansichtLaden() },
     { name: 'Begehungen', re: /^Begehung_.*\.json$/, eigene: true, laden: () => Desktop.begehungenLaden(true) },
@@ -953,6 +953,8 @@ ${stamm}        </div>
   function leiseZeichnen() {
     if (inBearbeitung() || !(OBEN.includes(aktuell.name) || aktuell.name === 'kunde')) return;
     const a = document.activeElement;
+    // Leere Kundenauswahl: neu zeichnen, auch wenn das Auswahlfeld noch den Fokus hat, solange nichts eingetippt ist
+    if ($view.querySelector('.kundenleer') && ![...$view.querySelectorAll('input:not([type=checkbox]):not([type=radio]),textarea')].some(x => x.value)) return void render();
     if ((a && a.matches('input,textarea,select')) || [...$view.querySelectorAll('input[type=search],select')].some(x => x.value && !['kdKunde', 'leiKunde'].includes(x.id))) return;
     render();
   }
@@ -995,7 +997,8 @@ ${stamm}        </div>
       const alt = await DB.setting('drivePunkt'), g = alt ? await Drive.aenderungen(alt) : null;
       const punkt = g ? g.punkt : await Drive.aenderungsPunkt();
       const teile = g ? TEILE.filter(t => g.dateien.some(f => trifft(t, f))) : TEILE.filter(t => !t.nurGeaendert);   // ohne gültigen Punkt einmal alle Listen
-      for (const t of TEILE) if (t.fehlt && !teile.includes(t) && await t.fehlt()) teile.push(t);   // nach einem Update noch nie geladen
+      for (const t of TEILE) if (t.fehlt && !teile.includes(t) && await t.fehlt()) teile.push(t);   // neues Gerät oder nach einem Update noch nie geladen
+      teile.sort((a, b) => TEILE.indexOf(a) - TEILE.indexOf(b));   // Kunden zuerst, die anderen Listen ordnen danach zu
       for (const t of teile) {
         try { await t.laden(); geladen++; } catch (err) { console.warn(t.name, err); fehler.push(`${t.name}: ${err.message || err}`); }
       }
