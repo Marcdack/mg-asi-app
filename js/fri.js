@@ -164,7 +164,7 @@ const Fri = (() => {
     }
     const eigene = Object.entries(ein).filter(([k, x]) => k.startsWith('t|') && !x.weg).map(([key, x]) => ({ key, ...x }));
     return { H, bald: plusTage(H, w.vorlaufTage), w, ein, kunden, fuer, ohneKunde, eigene, fehler: q.fehler || [], geladen: q.geladen,
-      asa: await Asa.stand(), gfb: await GfBM.stand(), gfbListen: Object.values(await GfB.alle()), historie: await DB.setting('leiHistorie'), vorgemerkt: await Lei.vorgemerkt(),
+      bestand: await Bst.alle(), asa: await Asa.stand(), gfb: await GfBM.stand(), gfbListen: Object.values(await GfB.alle()), historie: await DB.setting('leiHistorie'), vorgemerkt: await Lei.vorgemerkt(),
       baustellen: (await DB.all('baustellen')).filter(b => !(aus.baustellen || []).includes(b.id) && !kWeg.has(b.kunde.key)) };
   }
   const rangVon = (faellig, B) => !faellig ? 'o' : faellig < B.H ? 'd' : faellig <= B.bald ? 'b' : 'o';
@@ -212,11 +212,15 @@ const Fri = (() => {
   }
   function fPruefung(k, B, teil) {
     const l = B.fuer(k.id).pruefungen.filter(p => p.teil === teil && !p.weg).sort((a, b) => b.datum.localeCompare(a.datum)), t = { art: teil, href: `#kunde/${k.id}`, fakt: l.map(p => p.id).join() };
-    if (!l.length) return { ...t, r: 'n', text: 'keine Prüfung erfasst', mehr: '' };
+    const best = Bst.von(B.bestand, k, teil), bBis = best.map(x => x.bis).filter(Boolean).sort()[0] || '', nie = best.filter(x => !x.bis).length;
+    if (best.length) t.fakt += `|${bBis}|${nie}`;
+    const nieText = nie ? ` ${nie} Stück im Bestand ohne Prüftermin.` : '', bestand = bBis ? monatsEnde(bBis) : '';
+    if (!l.length) return bestand ? { ...t, r: rangVon(bestand, B), faellig: bestand, text: `${seit(bestand, B)}, laut Bestand`, mehr: `${best.length} Stück im Bestand.${nieText}` }
+      : nie ? { ...t, r: 'b', text: `${nie} Stück im Bestand, keine Prüfung erfasst`, mehr: '' } : { ...t, r: 'n', text: 'keine Prüfung erfasst', mehr: '' };
     // Mehrere Termine können verschiedene Anlagen betreffen: Es zählen alle Prüfungen der letzten 11 Monate vor der jüngsten, früheste Fälligkeit zuerst
-    const ab = plusMonate(l[0].datum, -11), faellig = l.filter(p => p.datum >= ab).map(p => p.faellig).filter(Boolean).sort()[0];
-    if (!faellig) return { ...t, r: 'n', text: `letzte Prüfung ${de(l[0].datum)}, nichts mehr in Benutzung`, mehr: '' };
-    return { ...t, r: rangVon(faellig, B), faellig, text: `${seit(faellig, B)}, letzte Prüfung ${de(l[0].datum)}`, mehr: `Nach Prüfplakette, ohne Plakette 12 Monate nach der Prüfung${teil === 'regal' ? ' (DIN EN 15635: höchstens 12 Monate)' : ' (Empfehlung DGUV Information 208-016)'}.` };
+    const ab = plusMonate(l[0].datum, -11), faellig = [...l.filter(p => p.datum >= ab).map(p => p.faellig), bestand].filter(Boolean).sort()[0];
+    if (!faellig) return { ...t, r: 'n', text: `letzte Prüfung ${de(l[0].datum)}, nichts mehr in Benutzung`, mehr: nieText.trim() };
+    return { ...t, r: rangVon(faellig, B), faellig, text: `${seit(faellig, B)}, letzte Prüfung ${de(l[0].datum)}`, mehr: `Nach Prüfplakette, ohne Plakette 12 Monate nach der Prüfung${teil === 'regal' ? ' (DIN EN 15635: höchstens 12 Monate)' : ' (Empfehlung DGUV Information 208-016)'}.${nieText}` };
   }
   // Wiedervorlage ersetzt die berechnete Fälligkeit, solange sich der zugrunde liegende Sachverhalt (fakt) nicht geändert hat
   function mitWv(f, k, B) {

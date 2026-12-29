@@ -70,6 +70,7 @@ const Pr = (() => {
   // ---------- Leiter: Organisation (einmal je Termin) und Zustand je Leiter ----------
   const L_ARTEN = [['anlege', 'Anlegeleiter'], ['steh', 'Stehleiter'], ['mehrzweck', 'Mehrzweckleiter'], ['schiebe', 'Schiebeleiter'], ['podest', 'Podestleiter'], ['tritt', 'Tritt'], ['roll', 'Rollleiter (Regalleiter)'], ['sonst', 'Sonstige']];
   const L_WERKSTOFF = ['Aluminium', 'Holz', 'GFK', 'Stahl', 'Kunststoff'];
+  const L_NORM = ['vorhanden', 'fehlt', 'nicht lesbar'];
   const L_ORG = [
     { id: 'L0.1', q: 'Leitern und Tritte nummeriert oder anders eindeutig gekennzeichnet, sodass bei Prüfungen jede erfasst wird' },
     { id: 'L0.2', q: 'Geeignete Leitern in ausreichender Zahl bereitgestellt und am Einsatzort leicht erreichbar' },
@@ -142,6 +143,13 @@ const Pr = (() => {
     if (vorlage) Object.assign(l, { art: vorlage.art, werkstoff: vorlage.werkstoff, standort: vorlage.standort, typ: vorlage.typ, norm: vorlage.norm });
     return l;
   }
+  // Zeile aus dem Regal-/Leiterbestand (js/bst.js): Stammdaten und Nummer übernommen, geprüft wird neu
+  function ausBestand(p, x) {
+    const vor = Bst.letzteText(x);
+    if (p.teil === 'regal') return { ...neueAnlage(p.datum), stamm: { ...x.d }, bid: x.id, etikett: x.etikett, vor };
+    return { ...neueLeiter(p.datum, x.d), nr: x.nr, bid: x.id, etikett: x.etikett, vor };
+  }
+  const ergebnis = (p, z) => p.teil === 'regal' ? anlageStand(z).ergebnis : wertTxt(L_ERG, z.erg);
   async function neu(kundeId, teil) {
     const k = await DB.get('kunden', kundeId);
     if (!k) throw new Error('Kunde nicht gefunden.');
@@ -291,6 +299,7 @@ const Pr = (() => {
       <summary><b>Anlage ${i + 1}${a.stamm.bereich ? ': ' + e(a.stamm.bereich) : ''}</b> <span class="badge ${z.rot ? 'warn' : ''}">${e(z.ergebnis)}</span>
         <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span></summary>
       <div class="row">${R_STAMM.filter(f => ['bereich', 'art'].includes(f.k)).map(f => `<div class="grow">${feld(f)}</div>`).join('')}</div>
+      ${Bst.etikettZeile(a, `a.${a.id}`, dis)}
       <details class="sec" ${a.id === offenSchild || (a.schild && a.schild.vorschlag) ? 'open' : ''}><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
         <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`, dis)}${schildHtml(a, fotos, dis)}</div></details>
       ${R.map(g => `<h3 class="prg">${e(g.g)}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
@@ -311,7 +320,8 @@ const Pr = (() => {
       <div class="row"><label class="f grow"><span>Werkstoff</span>${sel('werkstoff', L_WERKSTOFF)}</label>
         <label class="f grow"><span>Standort</span><input type="text" data-prf="l.${l.id}.standort" value="${e(l.standort)}" ${dis}></label></div>
       <div class="row"><label class="f grow"><span>Hersteller, Typ, Sprossen/Stufen</span><input type="text" data-prf="l.${l.id}.typ" value="${e(l.typ)}" ${dis}></label>
-        <label class="f grow"><span>Normkennzeichnung (EN 131 / EN 14183)</span>${sel('norm', ['vorhanden', 'fehlt', 'nicht lesbar'])}</label></div>
+        <label class="f grow"><span>Normkennzeichnung (EN 131 / EN 14183)</span>${sel('norm', L_NORM)}</label></div>
+      ${Bst.etikettZeile(l, `l.${l.id}`, dis)}
       ${leiterZu(l).map(pk => leiterPunkt(l, pk, fotos, dis)).join('')}
       <div class="row" style="margin-top:8px"><label class="f grow"><span>Ergebnis</span>${sel('erg', L_ERG, 'wählen')}</label>
         <label class="f grow"><span>Plakette bis (Monat/Jahr)</span><input type="month" data-prf="l.${l.id}.bis" value="${e(l.bis || '')}" ${dis || l.erg === 'aus' ? 'disabled' : ''}></label></div>
@@ -371,6 +381,7 @@ const Pr = (() => {
             <p class="mut">Wird nur mitgeschrieben, nichts geht nach myASI. Nummer vorher gegen den Leistungskatalog prüfen; eine eigene Nummer für Regal-/Leiterprüfung ist bisher nicht bekannt.</p>` : ''}
         </div>
         <div class="hint">Bewertung: ${p.teil === 'regal' ? 'i. O. ohne Befund · grün/orange/rot Schaden nach Ampel DIN EN 15635 · n. z. nicht zutreffend · n. g. nicht geprüft' : 'i. O. · Mangel · n. z. nicht zutreffend'}. Fotos am Prüfpunkt werden direkt zugeordnet, freie Fotos unten.</div>
+        ${zu ? '' : await Bst.karte(p, k)}
         ${inhalt}
         <div class="card"><h3>Weitere Fotos (ohne Zuordnung)</h3>
           ${!zu ? `<p><label class="btn ye">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-prfoto="" data-kamera="1"></label>
@@ -404,6 +415,7 @@ const Pr = (() => {
     const alle = (await DB.all('pruefungen')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     return `<h2>Regal- und Leiterprüfung</h2>
+      <p class="row"><a class="btn" href="#bst">Regal- und Leiterbestand</a><a class="btn" href="#bst/druck">Etiketten drucken</a></p>
       <div class="hint">Neue Prüfung: Kunde öffnen (ASD oder Individual), dort „Neue Regalprüfung“ oder „Neue Leiterprüfung“. <a href="#kunden">Kunden</a></div>
       <div class="list card">${alle.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
       <p class="mut">Grundlagen: Regal nach Vorlage Rev02 (DIN EN 15635, DGUV Information 208-043 und 208-061), Leiter nach DGUV Information 208-016 und TRBS 2121 Teil 2. Wissensbasis in Drive: myASI/_Module/06_Regal_und_Leiterpruefung.</p>`;
@@ -415,7 +427,7 @@ const Pr = (() => {
     const neu = t => `<a class="btn pri" href="#pr/neu~${e(k.id)}~${t}">Neue ${TEIL[t]}</a>`;
     return `<details class="card" id="kPr${teil}"><summary class="btn"><b>${teil ? TEIL[teil] + 'en' : 'Regal- und Leiterprüfungen'} (${l.length})</b></summary>
       <div class="list card">${l.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${api.datumDE(p.datum)} · ${TEIL[p.teil]}</span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine in diesem Gerät</span>'}</div>
-      <p>${teil ? neu(teil) : `${neu('regal')} ${neu('leiter')}`}</p>
+      <p>${teil ? neu(teil) : `${neu('regal')} ${neu('leiter')}`} ${await Bst.knopf(k, teil)}</p>
     </details>`;
   }
 
@@ -482,6 +494,26 @@ const Pr = (() => {
     nachRender();
   }
 
+  // ---------- Bestand ----------
+  const zeilen = p => p.teil === 'regal' ? p.anlagen : p.leitern;
+  const zeigen = zid => { const el = document.getElementById('an_' + zid) || document.getElementById('le_' + zid); if (el) { el.open = true; el.scrollIntoView(); } };
+  // Zeilen anfügen; eine noch leere erste Zeile entfällt dabei
+  async function einfuegen(id, neue, hin) {
+    if (!neue.length) return;
+    const fotos = await fotosVon(id);
+    await aendern(id, x => { const l = zeilen(x).filter(z => !Bst.leerZeile(x, z) || fotos.some(f => (f.ref || '').split('.')[1] === z.id)); l.push(...neue); if (x.teil === 'regal') x.anlagen = l; else x.leitern = l; });
+    await api.render();
+    if (hin) setTimeout(() => zeigen(neue[0].id), 100);
+  }
+  // Geprüfte Stücke in den Bestand schreiben; liefert die Anzahl der Zeilen mit Bestandskennung
+  async function inBestand(id) {
+    const p = await DB.get('pruefungen', id), k = await DB.get('kunden', p.kundeId); if (!k) return 0;
+    await Bst.uebernehmen(p, k);   // ergänzt bid in p
+    const bid = new Map(zeilen(p).map(z => [z.id, z.bid]));
+    await aendern(id, x => { for (const z of zeilen(x)) if (bid.get(z.id)) z.bid = bid.get(z.id); });
+    return [...bid.values()].filter(Boolean).length;
+  }
+
   // ---------- Knöpfe ----------
   async function aktion(t) {
     const id = api.aktuell().arg;
@@ -498,6 +530,34 @@ const Pr = (() => {
         return true;
       }
       case 'prAnlageNeu': { const p = await aendern(id, x => x.anlagen.push(neueAnlage(x.datum))); api.render(); setTimeout(() => { const el = document.getElementById('an_' + p.anlagen[p.anlagen.length - 1].id); if (el) el.scrollIntoView(); }, 300); return true; }
+      case 'prBestand': {
+        const p = await DB.get('pruefungen', id), offen = (await Bst.offenIn(p, await DB.get('kunden', p.kundeId))).filter(x => !t.dataset.bid || x.id === t.dataset.bid);
+        await einfuegen(id, offen.map(x => ausBestand(p, x)), !!t.dataset.bid);
+        if (!t.dataset.bid) api.toast(`${offen.length} Stück aus dem Bestand übernommen.`);
+        return true;
+      }
+      case 'prScan': {
+        const n = await Bst.scannen(); if (!n) return true;
+        const p = await DB.get('pruefungen', id), k = await DB.get('kunden', p.kundeId), da = zeilen(p).find(z => z.etikett === n);
+        if (da) { zeigen(da.id); return true; }
+        const x = await Bst.belegt(n);
+        if (!x) {
+          if (await Vorgang.dialog('Noch nicht zugeordnet', `${n} gehört noch zu keinem Stück. Neu anlegen? Für ein Stück, das schon in dieser Prüfung steht, dort „Etikett zuordnen“ tippen.`, [['neu', p.teil === 'regal' ? 'Neue Regalanlage' : 'Neue Leiter', 'pri'], ['ab', 'Abbrechen']]) === 'neu')
+            await einfuegen(id, [{ ...(p.teil === 'regal' ? neueAnlage(p.datum) : neueLeiter(p.datum)), etikett: n }], true);
+        } else if ((await Bst.offenIn(p, k)).some(y => y.id === x.id)) await einfuegen(id, [ausBestand(p, x)], true);
+        else if (zeilen(p).some(z => z.bid === x.id)) zeigen(zeilen(p).find(z => z.bid === x.id).id);
+        else await Bst.frei(n);   // gehört zu einem anderen Kunden oder zur anderen Prüfart
+        return true;
+      }
+      case 'prEtikett': {
+        const pfad = t.dataset.pfad, n = await Bst.scannen(); if (!n) return true;
+        const p = await DB.get('pruefungen', id), z = ziel(p, pfad), doppelt = zeilen(p).find(y => y !== z && y.etikett === n);
+        if (doppelt) { await Vorgang.meldung('Etikett schon vergeben', `${n} ist in dieser Prüfung schon zugeordnet: ${p.teil === 'regal' ? 'Anlage' : 'Leiter'} ${doppelt.nr || zeilen(p).indexOf(doppelt) + 1}.`); return true; }
+        if (!(await Bst.frei(n, z.bid))) return true;
+        await aendern(id, y => { ziel(y, pfad).etikett = n; });
+        api.toast(`${n} zugeordnet.`); await api.render(); return true;
+      }
+      case 'prEtikettWeg': await aendern(id, y => { ziel(y, t.dataset.pfad).etikett = ''; }); await api.render(); return true;
       case 'prSchild': {
         const aid = t.dataset.aid; offenSchild = aid;
         const fotos = (await fotosVon(id)).filter(f => f.ref === `a.${aid}`);
@@ -586,7 +646,8 @@ const Pr = (() => {
         const p = await DB.get('pruefungen', id);
         if (await Logo.fehlt(p.logo, await DB.get('kunden', p.kundeId))) return true;
         const fotos = await fotosVon(id);
-        const warn = pruefen(p, fotos);
+        const warn = pruefen(p, fotos), fehlt = await Bst.offenIn(p, await DB.get('kunden', p.kundeId));
+        if (fehlt.length) warn.push(`Im Bestand, aber nicht in dieser Prüfung: ${fehlt.slice(0, 8).map(Bst.name).join('; ')}${fehlt.length > 8 ? ` und ${fehlt.length - 8} weitere` : ''}`);
         let ende = p.ende;
         if (!ende) {
           const j = new Date();
@@ -602,7 +663,10 @@ const Pr = (() => {
         if (!Vorgang.okFrage(TEIL[p.teil])) return true;
         await Vorgang.abschliessen({ was: TEIL[p.teil], okSchonGefragt: true, sync: () => api.sync({ art: 'pruefung', id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('pruefungen', id)) || {}).status === 'synchronisiert',
-          setzen: () => aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
+          setzen: async () => {
+            await aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
+            await inBestand(id);
+          } });
         return true;
       }
       case 'prUnterschrift': {
@@ -730,7 +794,7 @@ const Pr = (() => {
       // Je Anlage: Stammdaten und Prüfliste
       p.anlagen.forEach((a, i) => {
         B.push(titel(`Anlage ${i + 1}${a.stamm.bereich ? ': ' + a.stamm.bereich : ''}`, { brk: 1, before: 0 }));
-        B.push(kv(R_STAMM.map(f => [f.t, (a.stamm[f.k] || '') + (a.stamm[f.k] && (a.stammQuelle || {})[f.k] === 'schild' ? ' (lt. Schildfoto)' : '')]).concat([['Prüfplakette', a.plakette.an ? 'angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'nicht angebracht']])));
+        B.push(kv(R_STAMM.map(f => [f.t, (a.stamm[f.k] || '') + (a.stamm[f.k] && (a.stammQuelle || {})[f.k] === 'schild' ? ' (lt. Schildfoto)' : '')]).concat(a.etikett ? [['Inventar-Etikett', a.etikett]] : []).concat([['Prüfplakette', a.plakette.an ? 'angebracht, nächste Prüfung ' + monatDE(a.plakette.bis) : 'nicht angebracht']])));
         const schild = fotoZelle(r => r === `a.${a.id}`);
         if (schild) B.push(tabelle([3200, 6438], null, [[{ t: 'Fotos Anlage / Belastungsschild', b: 1, fill: 'EEF3F3' }, schild]]));
         B.push(par('', { after: 80 }));
@@ -744,7 +808,7 @@ const Pr = (() => {
       B.push(titel('Ergebnis der Prüfung'));
       B.push(txt(`${p.leitern.length} Leiter(n) und Tritt(e) geprüft: ${s.io} ohne Mangel, ${s.mangel} mit Mangel (instand setzen), ${s.aus} ausgesondert${s.offen ? ', ' + s.offen + ' ohne Ergebnis' : ''}.`));
       B.push(tabelle([800, 1700, 1200, 1900, 1800, 1100, 1138], ['Nr.', 'Art', 'Werkstoff', 'Standort', 'Ergebnis', 'Plakette bis', 'Foto'],
-        p.leitern.flatMap((l, i) => [[l.nr || String(i + 1), wertTxt(L_ARTEN, l.art), l.werkstoff, l.standort, { t: wertTxt(L_ERG, l.erg) || 'offen', fill: FARBE[l.erg] || '' },
+        p.leitern.flatMap((l, i) => [[l.nr || String(i + 1), wertTxt(L_ARTEN, l.art), l.werkstoff, [l.standort, l.etikett ? 'Etikett ' + l.etikett : ''].filter(Boolean).join('\n'), { t: wertTxt(L_ERG, l.erg) || 'offen', fill: FARBE[l.erg] || '' },
           l.erg === 'aus' ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')]])));
       const m = [];
       p.leitern.forEach((l, i) => { leiterZu(l).forEach(pk => { const v = l.punkte[pk.id] || {}, ref = `l.${l.id}.p.${pp(pk.id)}`, mitFoto = fotos.some(f => f.ref === ref);
@@ -832,11 +896,11 @@ const Pr = (() => {
         kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
         datum: p.datum, beginn: p.beginn, ende: p.ende, pruefart: p.pruefart || '', pruefer: PRUEFER, leistung: k.typ === 'asd' ? p.leistung : null,
         kundenlogo: !!p.logo, bemerkung: p.bemerkung || '', kundeName: p.kundeName || '', unterschriebenAm: p.sigAm || null,
-        anlagen: p.teil === 'regal' ? p.anlagen.map((a, j) => ({ nr: j + 1, stamm: a.stamm, stammVomSchild: Object.keys(a.stammQuelle || {}).filter(k => a.stammQuelle[k] === 'schild'),
+        anlagen: p.teil === 'regal' ? p.anlagen.map((a, j) => ({ nr: j + 1, etikett: a.etikett || '', bestandId: a.bid || null, stamm: a.stamm, stammVomSchild: Object.keys(a.stammQuelle || {}).filter(k => a.stammQuelle[k] === 'schild'),
           schild: a.schild ? { fotos: a.schild.fotos, erkannterText: a.schild.text, lesesicherheit: a.schild.konfidenz, am: a.schild.am } : null, plakette: a.plakette, stand: anlageStand(a),
           punkte: R_PUNKTE.map(pk => ({ id: pk.id, frage: pk.q, kriterium: pk.kr, grundlage: pk.gr, ...(a.punkte[pk.id] || {}) })) })) : undefined,
         organisation: p.teil === 'leiter' ? L_ORG.map(pk => ({ id: pk.id, frage: pk.q, ...(p.org[pk.id] || {}) })) : undefined,
-        leitern: p.teil === 'leiter' ? p.leitern.map((l, j) => ({ nr: l.nr || String(j + 1), art: wertTxt(L_ARTEN, l.art), werkstoff: l.werkstoff, standort: l.standort, typ: l.typ, norm: l.norm,
+        leitern: p.teil === 'leiter' ? p.leitern.map((l, j) => ({ nr: l.nr || String(j + 1), etikett: l.etikett || '', bestandId: l.bid || null, art: wertTxt(L_ARTEN, l.art), werkstoff: l.werkstoff, standort: l.standort, typ: l.typ, norm: l.norm,
           ergebnis: wertTxt(L_ERG, l.erg), plaketteBis: l.erg === 'aus' ? null : l.bis, bemerkung: l.n || '',
           punkte: leiterZu(l).map(pk => ({ id: pk.id, frage: pk.q, ...(l.punkte[pk.id] || {}) })) })) : undefined,
         fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: f.ref || null, zuordnungText: refText(p, f.ref), aufgenommen: f.aufgenommen })),
@@ -859,7 +923,7 @@ const Pr = (() => {
         const jetzt = new Date().toISOString();
         const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
           pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId },
-          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.${p.logo ? ' Mit Kundenlogo oben rechts (Datei „Logo“ im Kundenordner, bei Standorten ohne eigenes Logo das des Hauptstandorts).' : ''}`,
+          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.${zeilen(p).some(z => z.etikett) ? ' Inventar-Etikett (Feld etikett) bei der Leiter bzw. Regalanlage mit angeben.' : ''}${p.logo ? ' Mit Kundenlogo oben rechts (Datei „Logo“ im Kundenordner, bei Standorten ohne eigenes Logo das des Hauptstandorts).' : ''}`,
           regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };
         const auf = await Drive.ensureFolder('auftraege', appDir);
@@ -915,5 +979,6 @@ const Pr = (() => {
       warte.set(el, setTimeout(() => eingabe(el, true).catch(() => {}), 600));
     });
   }
-  return { views, aktion, init, nachRender, kundenBlock, abgleich, protokoll, _test: { R, R_PUNKTE, L_ORG, L_ZU, anlageStand, refText, pruefen } };
+  const felder = { regal: R_STAMM, leiterArten: L_ARTEN, werkstoff: L_WERKSTOFF, norm: L_NORM };   // auch für js/bst.js
+  return { views, aktion, init, nachRender, kundenBlock, abgleich, protokoll, felder, ergebnis, monatPlus, inBestand, _test: { R, R_PUNKTE, L_ORG, L_ZU, anlageStand, refText, pruefen } };
 })();

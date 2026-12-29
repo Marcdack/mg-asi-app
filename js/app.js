@@ -454,7 +454,7 @@ ${stamm}        </div>
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), startInhalt });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
@@ -468,6 +468,7 @@ ${stamm}        </div>
   IndImport.init({ e, toast, render: () => render(), sync: () => abgleichen({ nur: ['kunden'] }), sauber, kSchl, speichern: (b, n) => kopieSpeichern(b, n) });
   Bn.init({ e, toast, datumDE, heute, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Pr.init({ e, toast, datumDE, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
+  Bst.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Kd.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
 
   Gef.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
@@ -500,7 +501,7 @@ ${stamm}        </div>
     if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
     if (gleich) for (const id of auf) { const d = document.getElementById(id); if (d) d.open = true; }
     document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
-    const punkt = Desktop.istDesk() ? { bau: 'sig', baub: 'sig', sige: 'sig', asb: 'sig', asp: 'sig', vor: 'sig', ufs: 'sig', plp: 'sig', unt: 'sig', ang: 'sig' }[aktuell.name] || aktuell.name : Menue.leiste(aktuell.name);
+    const punkt = Desktop.istDesk() ? { bau: 'sig', baub: 'sig', sige: 'sig', asb: 'sig', asp: 'sig', vor: 'sig', ufs: 'sig', plp: 'sig', unt: 'sig', ang: 'sig', bst: 'pr' }[aktuell.name] || aktuell.name : Menue.leiste(aktuell.name);
     document.querySelectorAll(`[data-nav="${punkt}"]`).forEach(a => a.setAttribute('aria-current', 'page'));
     nachRender(y);
     updSync();
@@ -522,7 +523,7 @@ ${stamm}        </div>
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'mehr', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'bst', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'mehr', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -713,6 +714,7 @@ ${stamm}        </div>
           if (await IndImport.aktion(t)) return;
           if (await Bn.aktion(t)) return;
           if (await Pr.aktion(t)) return;
+          if (await Bst.aktion(t)) return;
           if (await Bau.aktion(t)) return;
           if (await Sige.aktion(t)) return;
           if (await BFoto.aktion(t)) return;
@@ -924,6 +926,7 @@ ${stamm}        </div>
     { name: 'Leistungen', re: /^leistungen\.json$/, laden: () => inApp(d => Lei.uebersicht(d)) },
     { name: 'Leistungskatalog', re: /^(leistungskatalog|leistungen_myasi)\.json$/, laden: () => inApp(Lei.stammLaden) },
     { name: 'GfB aus myASI', re: /^gfb_myasi\.json$/, laden: () => GfBM.laden(true), nurGeaendert: true },
+    { name: 'Regal- und Leiterbestand', re: /^bestand\.json$/, laden: () => inApp(d => Bst.laden(d)) },
     { name: 'Fristen und Mängel', re: /^(fristen|Feststellungen_.*|(Regal|Leiter)pruefung_.*)\.json$/, eigene: true, laden: () => inApp(Fri.laden), fehlt: () => Fri.fehlt() },
     { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
   ];
@@ -932,8 +935,8 @@ ${stamm}        </div>
   TEILE.push({ name: 'Aufträge', eigene: true, trifft: n => /\.json$/.test(n) && !ANDERE_JSON.test(n) && !TEILE.some(t => t.re && t.re.test(n)), laden: () => Desktop.auftraegeLaden(true) });
   const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
 
-  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'kd', 'gef', 'asa', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'ang'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
-  const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg) || !!document.querySelector('.vg');
+  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'bst', 'kd', 'gef', 'asa', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'ang'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
+  const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg) || !!document.querySelector('.vg,.bstscan');
   // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
   function leiseZeichnen() {
     if (inBearbeitung() || !(OBEN.includes(aktuell.name) || aktuell.name === 'kunde')) return;
@@ -1011,6 +1014,7 @@ ${stamm}        </div>
     ['Betreuungsnachweise', 'nachweise', () => Bn.abgleich(c.ko, c.appDir)],
     ['Vorlage Betreuungsnachweis', null, () => Bn.vorlageLaden(true)],
     ['Regal- und Leiterprüfungen', 'pruefungen', () => Pr.abgleich(c.ko, c.appDir)],
+    ['Regal- und Leiterbestand', 'bestand', () => Bst.laden(c.appDir)],
     ['Kundendokumente', 'dokumente', () => Kd.abgleich(c.ko, c.appDir)],
     ['Vorlagen Kundendokumente', null, () => Kd.vorlagenLaden()],
     ['Gefahrstoffe', 'gefahrstoffe', () => Gef.abgleich(c.ko, c.appDir)],
@@ -1074,7 +1078,7 @@ ${stamm}        </div>
     }
   }
 
-  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'sitzung' | 'leistung' | 'baustelle' | 'baubegehung' | 'logo', id }
+  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'sitzung' | 'leistung' | 'baustelle' | 'baubegehung' | 'logo' | 'bestand', id }
   // mitMeldung: Ergebnis als Hinweis zeigen (ohne Vorgang-Dialog aufgerufen)
   async function vorgangHochladen(nur, mitMeldung = false) {
     if (syncLaeuft) { if (mitMeldung) toast('Abgleich läuft bereits.'); return; }
@@ -1085,7 +1089,11 @@ ${stamm}        </div>
       const c = await abgleichStart();
       if (nur.art === 'besuch') { const b = await DB.get('besuche', nur.id); if (b) n = await besuchHochladen(b, c.ids, 1, 1); }
       else if (nur.art === 'nachweis') n = await Bn.abgleich(c.ko, c.appDir, nur.id);
-      else if (nur.art === 'pruefung') n = await Pr.abgleich(c.ko, c.appDir, nur.id);
+      else if (nur.art === 'pruefung') {
+        n = await Pr.abgleich(c.ko, c.appDir, nur.id);
+        try { await Bst.laden(c.appDir); } catch (err) { console.warn('Bestand', err); }   // Bestand aus dieser Prüfung; bleibt sonst als „wartet“ stehen
+      }
+      else if (nur.art === 'bestand') n = await Bst.laden(c.appDir);
       else if (nur.art === 'dokument') n = await Kd.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'gefahrstoff') n = await Gef.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'sitzung') n = await Asa.abgleich(c.ko, c.appDir, nur.id);

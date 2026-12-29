@@ -45,7 +45,7 @@ const Menue = (() => {
     async start() {
       const { e } = api, kunden = await sichtbareKunden(), nach = new Map(kunden.map(k => [k.id, k]));
       const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => nach.get(id)).filter(Boolean).slice(0, ZEIGE);
-      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz();
+      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz(), bst = await Bst.menueText();
       const infText = [inf.wartet ? `${inf.wartet} ${inf.wartet === 1 ? 'wartet' : 'warten'} auf Abgleich` : '', inf.auftraege ? `${inf.auftraege} offene${inf.auftraege === 1 ? 'r Auftrag' : ' Aufträge'}` : '', inf.ergebnisse ? `${inf.ergebnisse} neue${inf.ergebnisse === 1 ? 's Ergebnis' : ' Ergebnisse'}` : ''].filter(Boolean).join(' · ') || 'nichts offen';
       const treffer = (titel, l) => `<div data-gruppe><h3 class="mg">${titel}</h3><div class="card mliste">${l.map(k => `<div data-such="${e([k.name, k.nr, k.ort, k.bereiche, k.hauptId && (nach.get(k.hauptId) || {}).name].filter(Boolean).join(' ').toLowerCase())}">${kundeZeile(k)}</div>`).join('')}</div></div>`;
       return `<h2>Zu welchem Kunden?</h2>
@@ -59,7 +59,8 @@ const Menue = (() => {
           ${ent.length ? `<h3 class="mg">Weiterarbeiten</h3>${liste([...ent.slice(0, ZEIGE).map(x => entwurfZeile(x, true)), ent.length > ZEIGE ? zeile('#info/entwuerfe', `Alle ${ent.length} Entwürfe`) : ''])}` : ''}
           <h3 class="mg">Überblick</h3>${liste([
             zeile('#fri', 'Fristen und Mängel', dr ? '' : 'nichts dringend', dr ? `<span class="badge fr-d">${dr} dringend</span>` : ''),
-            zeile('#info', 'Infocenter', infText, inf.klaerung ? `<span class="badge fr-d">${inf.klaerung} zu klären</span>` : '')])}
+            zeile('#info', 'Infocenter', infText, inf.klaerung ? `<span class="badge fr-d">${inf.klaerung} zu klären</span>` : ''),
+            bst ? zeile('#bst', 'Regal- und Leiterbestand', bst) : ''])}
           ${await Info.standZeile()}
         </div>`;
     },
@@ -68,7 +69,7 @@ const Menue = (() => {
       const kunden = await DB.all('kunden');
       return `<h2>Mehr</h2>
         <h3 class="mg">Übersichten über alle Kunden</h3>${liste([
-          zeile('#sig', 'SiGeKo', 'Baustellen, SiGe-Plan, Asbest, Angebot'), zeile('#gfb', 'GfB-Checklisten'), zeile('#pr', 'Regal- und Leiterprüfungen'),
+          zeile('#sig', 'SiGeKo', 'Baustellen, SiGe-Plan, Asbest, Angebot'), zeile('#gfb', 'GfB-Checklisten'), zeile('#pr', 'Regal- und Leiterprüfungen'), zeile('#bst', 'Regal- und Leiterbestand', 'Etikett scannen, Etiketten drucken'),
           zeile('#kd', 'Kundendokumente', 'Alarmplan, Bestellungen u. a.'), zeile('#gef', 'Gefahrstoffe'), zeile('#asa', 'ASA-Sitzungen'), zeile('#lei', 'Leistung', 'Zeiten prüfen und freigeben')])}
         <h3 class="mg">Stand</h3>${liste([zeile('#besuche', 'Besuche', 'Begehungen in diesem Gerät und in Drive'), zeile('#info', 'Infocenter', 'Entwürfe, Abgleich, Aufträge, Geräte')])}
         <h3 class="mg">App</h3>${liste([zeile('#myasi', 'ASD-Kunden aus myASI aktualisieren'), zeile('#einstellungen', 'Einstellungen', 'Version ' + CONFIG.appVersion)])}

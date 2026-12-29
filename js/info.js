@@ -45,6 +45,8 @@ const Info = (() => {
     for (const x of await Bau.lokal()) dazu(...x);
     const fri = await Fri.offenAnzahl();
     if (fri) dazu('wartet', `Fristen und Mängel (${fri} ${fri === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#fri', 'alle Kunden', 'fristen');
+    const bst = await Bst.offenAnzahl();
+    if (bst) dazu('wartet', `Regal- und Leiterbestand (${bst} ${bst === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#bst', 'alle Kunden', 'bestand');
     for (const l of await Logo.alle()) if (l.offen) dazu('wartet', 'Kundenlogo', l.kundeId, '', '#kunde/' + l.kundeId, '', 'logos');
     return out;
   }
