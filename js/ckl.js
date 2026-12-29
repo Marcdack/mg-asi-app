@@ -165,7 +165,8 @@ const Ckl = (() => {
 
   // Abschnitt im Besuch
   async function besuchBlock(b, k, zu) {
-    const kat = await katalog();
+    // Ist Drive nicht erreichbar, muss die Begehung trotzdem aufgehen
+    const kat = await katalog().catch(err => { console.warn('Checklisten-Katalog', err); return null; });
     const s = stand(b);
     if (!kat) return `<h3>Checklisten aus myASI</h3><div class="card"><p class="mut">Noch kein Checklisten-Katalog im Gerät.</p>
       <button type="button" class="btn" data-act="cklLaden">Katalog aus Drive laden</button>

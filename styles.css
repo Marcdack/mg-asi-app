@@ -352,3 +352,14 @@ input[type=month]{width:100%;min-height:44px;padding:8px 10px;border:1px solid v
 .bstrahmen{position:absolute;width:min(64vw,46vh);aspect-ratio:1;border:3px solid var(--ye);border-radius:12px;pointer-events:none}
 .bstinfo{position:absolute;left:16px;right:16px;bottom:12px;margin:0;padding:8px 10px;border-radius:8px;background:#000c;color:#fff;text-align:center}
 .bstscan .fv-fuss input{flex:1;min-width:0;color:var(--ink)}
+
+/* Startseite am Handy: Kacheln und zuletzt geöffnete Kunden */
+.mchips{display:flex;gap:8px;overflow-x:auto;margin:10px -14px 0;padding:0 14px 4px;scrollbar-width:none}.mchips::-webkit-scrollbar{display:none}
+.mchips a{flex:0 0 auto;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;padding:10px 14px;border-radius:20px;background:var(--pe2);color:var(--ink);font-size:14px;line-height:20px;text-decoration:none}
+.mkacheln{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+.mkachel{position:relative;display:flex;flex-direction:column;min-height:118px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;text-decoration:none;cursor:pointer;font:inherit}
+.mkachel svg{width:32px;height:32px;margin-bottom:auto;fill:none;stroke:var(--ye);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mkachel b{margin-top:8px;font-size:17px;line-height:1.2}.mkachel small{color:var(--mut);font-size:13px;line-height:1.35;margin-top:2px}
+.mkachel .badge{position:absolute;top:14px;right:12px;font-size:13px}
+.mkachel.haupt{background:var(--ye);border-color:var(--ye);color:#1d1a00}.mkachel.haupt svg{stroke:#1d1a00}.mkachel.haupt small{color:#4a3d00}
+button.mz{width:100%;border-width:0 0 1px;border-style:solid;border-color:var(--line);background:none;text-align:left;font:inherit;cursor:pointer}

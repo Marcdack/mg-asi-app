@@ -1,11 +1,11 @@
-// Menüführung am Handy, „zuerst der Kunde“ (Marco 29.12.2026): Start mit Kundensuche, Kundenseite mit Aufgabenknöpfen, Seite „Mehr“.
+// Menüführung am Handy, „zuerst der Kunde“ (Marco 29.12.2026): Start mit Kundensuche und sechs Kacheln, Kundenseite mit Aufgabenknöpfen, Seite „Mehr“.
 // Am PC bleiben Zentrale, Seitenleiste und Kundenseite unverändert.
 const Menue = (() => {
   const ZULETZT = 5, ZEIGE = 3;
-  let api, suche = '';
+  let api, suche = '', sucheIn = '';
 
   // Ansicht -> Punkt der unteren Leiste (nur Handy)
-  const LEISTE = { start: 'start', kunden: 'kunden', kunde: 'kunden', 'neuer-individual': 'kunden', 'ind-import': 'kunden', 'ind-bearbeiten': 'kunden', 'adr-bearbeiten': 'kunden', myasi: 'kunden', dateien: 'kunden', fri: 'fri' };
+  const LEISTE = { start: 'start', begneu: 'start', weiter: 'start', kunden: 'kunden', kunde: 'kunden', 'neuer-individual': 'kunden', 'ind-import': 'kunden', 'ind-bearbeiten': 'kunden', 'adr-bearbeiten': 'kunden', myasi: 'kunden', dateien: 'kunden', fri: 'fri' };
   const leiste = name => LEISTE[name] || 'mehr';
 
   const zeile = (href, titel, klein = '', rechts = '') => `<a class="mz" href="${api.e(href)}"><span class="grow"><b>${titel}</b>${klein ? `<br><span class="mut">${klein}</span>` : ''}</span>${rechts || '<span class="mut" aria-hidden="true">›</span>'}</a>`;
@@ -16,7 +16,32 @@ const Menue = (() => {
     const weg = new Set([...(aus.kunden || []), ...(aus.geloescht || []).map(x => x.key)]);
     return (await DB.all('kunden')).filter(k => !weg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   }
-  const kundeZeile = k => zeile('#kunde/' + encodeURIComponent(k.id), api.e(k.name), [kundeArt(k), k.ort].filter(Boolean).map(api.e).join(' · '));
+  const unterzeile = k => [kundeArt(k), k.ort].filter(Boolean).map(api.e).join(' · ');
+  const kundeZeile = k => zeile('#kunde/' + encodeURIComponent(k.id), api.e(k.name), unterzeile(k));
+
+  // Kacheln der Startseite (Marco 29.12.2026): Symbol, Titel, Anzahl
+  const SYMBOL = {
+    beg: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7"/>', stift: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+    uhr: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', fach: '<path d="M4 6h16v12H4zM4 13h5l1 2h4l1-2h5"/>',
+    helm: '<path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/>', code: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3zM14 8h2M8 14v2"/>'
+  };
+  const kachel = (ziel, symbol, titel, klein, marke = '', art = '') => { const t = ziel.startsWith('href') ? 'a' : 'button type="button"'; return `<${t} class="mkachel ${art}" ${ziel}><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOL[symbol]}</svg>${marke}<b>${titel}</b><small>${klein}</small></${t.split(' ')[0]}>`; };
+  const zahl = (t, art = '') => t === '' ? '' : `<span class="badge ${art}">${t}</span>`;
+  async function baustellenAktiv() {
+    const weg = await Desktop.entfernt('baustellen');
+    return (await DB.all('baustellen')).filter(b => b.status === 'aktiv' && !weg.has(b.id)).length;
+  }
+
+  // Suchbegriff gilt nur in der Ansicht, in der er eingegeben wurde
+  const sucheFuer = ansicht => { if (sucheIn !== ansicht) { suche = ''; sucheIn = ansicht; } };
+  // Kundensuche für Start und „Neue Begehung“; nurSuche: Liste erst beim Suchen zeigen
+  const suchfeld = () => `<input type="search" id="ssuche" placeholder="Kunde suchen: Name, Nummer, Ort" aria-label="Kunden suchen" autocomplete="off" value="${api.e(suche)}">`;
+  function trefferListe(kunden, zeileFn, nurSuche = false) {
+    const nach = new Map(kunden.map(k => [k.id, k]));
+    const such = k => [k.name, k.nr, k.ort, k.bereiche, k.hauptId && (nach.get(k.hauptId) || {}).name].filter(Boolean).join(' ').toLowerCase();
+    const gruppe = (titel, l) => `<div data-gruppe><h3 class="mg">${titel}</h3><div class="card mliste">${l.map(k => `<div data-such="${api.e(such(k))}">${zeileFn(k)}</div>`).join('')}</div></div>`;
+    return `<div id="sTreffer" ${nurSuche ? 'data-nursuche hidden' : ''}>${gruppe('ASD-Kunden', kunden.filter(k => k.typ !== 'ind'))}${gruppe('Individual- und SVG-Kunden', kunden.filter(k => k.typ === 'ind'))}<p class="mut" id="sNichts" hidden>Kein Kunde gefunden. Entfernte Kunden stehen unter „Kunden“.</p></div>`;
+  }
 
   // Beim Öffnen einer Kundenseite merken, nur in diesem Gerät. Die Suche ist damit erledigt.
   async function gemerkt(k) {
@@ -31,7 +56,8 @@ const Menue = (() => {
   function filtern() {
     const feld = document.getElementById('ssuche'); if (!feld) return;
     suche = feld.value; const q = suche.toLowerCase().trim();
-    document.getElementById('sNormal').hidden = !!q; document.getElementById('sTreffer').hidden = !q;
+    const treffer = document.getElementById('sTreffer');
+    document.getElementById('sNormal').hidden = !!q; treffer.hidden = !q && treffer.dataset.nursuche !== undefined;
     let n = 0;
     for (const g of document.querySelectorAll('#sTreffer [data-gruppe]')) {
       let m = 0;
@@ -43,26 +69,49 @@ const Menue = (() => {
 
   const views = {
     async start() {
+      sucheFuer('start');
       const { e } = api, kunden = await sichtbareKunden(), nach = new Map(kunden.map(k => [k.id, k]));
-      const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => nach.get(id)).filter(Boolean).slice(0, ZEIGE);
-      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz(), bst = await Bst.menueText();
-      const infText = [inf.wartet ? `${inf.wartet} ${inf.wartet === 1 ? 'wartet' : 'warten'} auf Abgleich` : '', inf.auftraege ? `${inf.auftraege} offene${inf.auftraege === 1 ? 'r Auftrag' : ' Aufträge'}` : '', inf.ergebnisse ? `${inf.ergebnisse} neue${inf.ergebnisse === 1 ? 's Ergebnis' : ' Ergebnisse'}` : ''].filter(Boolean).join(' · ') || 'nichts offen';
-      const treffer = (titel, l) => `<div data-gruppe><h3 class="mg">${titel}</h3><div class="card mliste">${l.map(k => `<div data-such="${e([k.name, k.nr, k.ort, k.bereiche, k.hauptId && (nach.get(k.hauptId) || {}).name].filter(Boolean).join(' ').toLowerCase())}">${kundeZeile(k)}</div>`).join('')}</div></div>`;
-      return `<h2>Zu welchem Kunden?</h2>
-        ${!((await DB.setting('clientId')) || CONFIG.clientId) ? '<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>' : ''}
-        <input type="search" id="ssuche" placeholder="Suchen: Name, Nummer, Ort" aria-label="Kunden suchen" autocomplete="off" value="${e(suche)}">
-        <div id="sTreffer" hidden>${treffer('ASD-Kunden', kunden.filter(k => k.typ !== 'ind'))}${treffer('Individual- und SVG-Kunden', kunden.filter(k => k.typ === 'ind'))}<p class="mut" id="sNichts" hidden>Kein Kunde gefunden. Entfernte Kunden stehen unter „Alle Kunden“.</p></div>
+      const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => nach.get(id)).filter(Boolean);
+      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz(), bst = await baustellenAktiv();
+      const neu = inf.klaerung ? zahl(inf.klaerung + ' klären', 'fr-d') : zahl(inf.ergebnisse || '');
+      return `${!((await DB.setting('clientId')) || CONFIG.clientId) ? '<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen">Einstellungen</a></div>' : ''}
+        ${suchfeld()}
+        ${trefferListe(kunden, kundeZeile, true)}
         <div id="sNormal">
-          ${zuletzt.length ? `<h3 class="mg">Zuletzt geöffnet</h3>${liste(zuletzt.map(kundeZeile))}` : ''}
+          ${zuletzt.length ? `<div class="mchips" aria-label="Zuletzt geöffnete Kunden">${zuletzt.map(k => `<a href="#kunde/${encodeURIComponent(k.id)}">${e(k.name)}</a>`).join('')}</div>` : ''}
           ${kunden.length ? '' : '<div class="hint" style="margin-top:12px">Noch keine Kunden im Gerät. „Alles“ oben rechts lädt sie aus Drive.</div>'}
-          <div class="mzwei"><a class="btn" href="#kunden">Alle Kunden</a><a class="btn" href="#neuer-individual">+ Individual-Kunde</a></div>
-          ${ent.length ? `<h3 class="mg">Weiterarbeiten</h3>${liste([...ent.slice(0, ZEIGE).map(x => entwurfZeile(x, true)), ent.length > ZEIGE ? zeile('#info/entwuerfe', `Alle ${ent.length} Entwürfe`) : ''])}` : ''}
-          <h3 class="mg">Überblick</h3>${liste([
-            zeile('#fri', 'Fristen und Mängel', dr ? '' : 'nichts dringend', dr ? `<span class="badge fr-d">${dr} dringend</span>` : ''),
-            zeile('#info', 'Infocenter', infText, inf.klaerung ? `<span class="badge fr-d">${inf.klaerung} zu klären</span>` : ''),
-            bst ? zeile('#bst', 'Regal- und Leiterbestand', bst) : ''])}
+          <div class="mkacheln">
+            ${kachel('href="#begneu"', 'beg', 'Neue Begehung', 'Kunde wählen', '', 'haupt')}
+            ${kachel('href="#weiter"', 'stift', 'Weiter&shy;arbeiten', ent.length ? 'offene Entwürfe' : 'keine Entwürfe', zahl(ent.length || ''))}
+            ${kachel('href="#fri"', 'uhr', 'Fristen und Mängel', dr ? 'was ist fällig' : 'nichts dringend', dr ? zahl(dr + ' dringend', 'fr-d') : '')}
+            ${kachel('href="#info/claude"', 'fach', 'Neu von Claude', 'Ergebnisse, Rückfragen', neu)}
+            ${kachel('href="#sig"', 'helm', 'SiGeKo', 'Baustellen', zahl(bst || ''))}
+            ${kachel('data-act="bstFinden"', 'code', 'Etikett scannen', 'Regal oder Leiter')}
+          </div>
           ${await Info.standZeile()}
         </div>`;
+    },
+
+    // Kachel „Neue Begehung“: ein Tipp auf den Kunden startet sie. Läuft bei ihm schon eine, wird diese geöffnet.
+    async begneu() {
+      sucheFuer('begneu');
+      const kunden = await sichtbareKunden(), offen = new Map();
+      for (const b of (await DB.all('besuche')).filter(b => b.status === 'erfassung').sort((a, b) => a.datum.localeCompare(b.datum))) offen.set(b.kundeId, b);
+      const zeileBeg = k => {
+        const b = offen.get(k.id); if (b) return zeile('#besuch/' + b.id, api.e(k.name), `Begehung vom ${api.datumDE(b.datum)} fortsetzen`, '<span class="badge">Entwurf</span>');
+        return `<button type="button" class="mz" data-act="neuerBesuch" data-id="${api.e(k.id)}"><span class="grow"><b>${api.e(k.name)}</b><br><span class="mut">${unterzeile(k)}</span></span><span class="mut" aria-hidden="true">›</span></button>`;
+      };
+      const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => kunden.find(k => k.id === id)).filter(Boolean).slice(0, ZEIGE);
+      return `<h2>Neue Begehung</h2><p class="mut mk">Ein Tipp auf den Kunden startet die Begehung.</p>
+        ${suchfeld()}
+        <div id="sNormal">${zuletzt.length ? `<h3 class="mg">Zuletzt geöffnet</h3>${liste(zuletzt.map(zeileBeg))}` : ''}</div>
+        ${trefferListe(kunden, zeileBeg)}`;
+    },
+
+    async weiter() {
+      const ent = await entwuerfe();
+      return `<h2>Weiterarbeiten</h2>${ent.length ? liste(ent.map(x => entwurfZeile(x, true))) : '<p class="mut">Keine offenen Entwürfe in diesem Gerät.</p>'}
+        <p><a class="btn" href="#info/entwuerfe">Entwürfe aller Geräte</a></p>`;
     },
 
     async mehr() {

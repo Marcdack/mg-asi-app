@@ -523,7 +523,7 @@ ${stamm}        </div>
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'bst', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'mehr', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'bst', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'begneu', 'weiter', 'mehr', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
