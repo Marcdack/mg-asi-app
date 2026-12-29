@@ -149,8 +149,10 @@ const Info = (() => {
   const views = {
     async info(nur) {
       const { e, datumDE } = api, d = await sammeln();
-      if (nur && !STUFEN[nur]) nur = '';
-      const sek = (key, inhalt, zusatz = '') => nur && nur !== key ? '' : `<h3>${STUFEN[key]} (${d[key].length})</h3>${zusatz}<div class="list card">${inhalt || '<span class="mut">keine</span>'}</div>`;
+      // „claude“: Rückfragen, neue Ergebnisse und offene Aufträge zusammen (Kachel „Neu von Claude“ am Handy)
+      const teile = nur === 'claude' ? ['klaerung', 'ergebnisse', 'auftraege'] : STUFEN[nur] ? [nur] : null;
+      if (!teile) nur = '';
+      const sek = (key, inhalt, zusatz = '') => teile && !teile.includes(key) ? '' : `<h3>${STUFEN[key]} (${d[key].length})</h3>${zusatz}<div class="list card">${inhalt || '<span class="mut">keine</span>'}</div>`;
       const vorgang = x => {
         const t = `<span class="grow">${e(x.kunde)}<br><span class="mut">${e(x.art)}${x.datum ? ' · ' + e(datumDE(x.datum)) : ''}</span></span><span class="badge ${x.hier ? 'ok' : ''}">${x.hier ? 'dieses Gerät' : e(x.geraet)}</span>`;
         return x.href ? `<div class="lrow"><a href="${e(x.href)}">${t}</a></div>` : `<div class="lrow fremd">${t}</div>`;
@@ -165,7 +167,7 @@ const Info = (() => {
       const zahl = (l, s) => (l || []).filter(x => x.stand === s).length;
       const doppelt = d.andere.some(x => x.name === d.g.name) || new Set(d.andere.map(x => x.name)).size < d.andere.length;
       const eig = [...d.entwuerfe, ...d.wartet].filter(x => x.hier);
-      return `<h2>${nur ? STUFEN[nur] : 'Infocenter'}</h2>
+      return `<h2>${nur === 'claude' ? 'Neu von Claude' : nur ? STUFEN[nur] : 'Infocenter'}</h2>
         ${nur ? '<p><a class="btn" href="#info">Alles anzeigen</a></p>' : ''}
         ${await standZeile()}
         ${d.fehlerAuftraege ? `<div class="hint">${d.fehlerAuftraege} Datei(en) zu Aufträgen konnten nicht gelesen werden, die Zahlen können zu niedrig sein.</div>` : ''}
