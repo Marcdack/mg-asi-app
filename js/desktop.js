@@ -4,7 +4,7 @@
 const Desktop = (() => {
   const AUFTRAGSTYPEN = {
     'bericht': { name: 'Begehungsbericht', kurz: 'Fotos, Checklisten und Feststellungen fachlich auswerten, abgabereifer Bericht nach Vorlage V5', nurAsd: false },
-    'gfb-entwurf': { name: 'Gefährdungsbeurteilung', kurz: 'Entwurf nach myASI-Matrix aus allen Erkenntnissen inkl. Feststellungen, abgabereif zur Leseprüfung', nurAsd: false },
+    'gfb-entwurf': { name: 'Gefährdungsbeurteilung', kurz: 'Entwurf nach myASI-Matrix aus Fotoauswertung, Checklisten und Feststellungen, abgabereif zur Leseprüfung', nurAsd: false },
     'ba-vorschlaege': { name: 'Betriebsanweisungen', kurz: 'Vorschläge aus Fotoanalyse und Feststellungen, Farbe nach Masterregelwerk V3', nurAsd: false },
     'gefahrstoffverzeichnis': { name: 'Gefahrstoffverzeichnis', kurz: 'Aus den erfassten Sicherheitsdatenblättern', nurAsd: false }
   };
@@ -286,7 +286,7 @@ const Desktop = (() => {
               ${da ? `<span class="badge ${da.status === 'erledigt' ? 'ok' : ''}">${e(STATUS_TXT[da.status] || da.status)}</span>`
                    : `<button class="btn" data-act="auftrag" data-typ="${k}" data-id="${e(id)}">anlegen</button>`}</div>`;
           }).join('')}
-          ${(j.checklisten || []).length ? `<p class="mut">Bericht, GfB und Betriebsanweisungen übernehmen die ${await Fst.anzahl(id, j)} Feststellungen aus der Liste „Mängel und Feststellungen“.</p>` : ''}
+          ${(j.checklisten || []).length || (j.fotos || []).length ? '<p class="mut">Bericht, GfB und Betriebsanweisungen übernehmen die Liste „Mängel und Feststellungen“ und die Fotoauswertung. Vorschläge aus Fotos sind im Entwurf gekennzeichnet, bis du sie bestätigst.</p>' : ''}
           <label class="f" style="margin-top:8px"><span>Hinweis an Claude zum nächsten Auftrag (optional)</span><input type="text" id="aufHinweis"></label>
         </div>
       </div>

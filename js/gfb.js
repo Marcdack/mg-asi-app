@@ -419,12 +419,16 @@ const GfB = (() => {
     if (!p.drive.json) throw new Error('Erst in Drive speichern.');
     const asd = p.kunde.typ === 'asd';
     const jetzt = new Date().toISOString(), auftragId = DB.id('a');
+    // Begehungen dieses Kunden, neueste zuerst: Quelle für Feststellungen und Fotoauswertung (js/fst.js)
+    const db = await DB.setting('driveBegehungen'), weg = await Desktop.entfernt('begehungen');
+    const begehungen = ((db && db.liste) || []).filter(b => !weg.has(b.id) && b.kunde.typ === p.kunde.typ && (asd ? b.kunde.nr === p.kunde.nr : b.kunde.name === p.kunde.name))
+      .map(b => ({ fileId: b.id, datei: b.name, datum: b.datum, anlass: b.anlass || '', fotos: b.fotos }));
     const auftrag = {
       format: 'mg-asi-auftrag/1', id: auftragId, typ: 'gfb-paket', erstellt: jetzt, status: 'offen',
       kunde: p.kunde, paket: { fileId: p.drive.json, ordner: p.drive.ordner, docx: p.drive.docx, id: p.id },
       modus: p.modus, myasiGfb: p.myasiGfb, bereich: p.bereich,
       vorlagen: p.vorlagen.map(v => ({ id: v.id, name: v.name, ...(v.driveId ? { driveId: v.driveId } : {}), ...(typeof v.id === 'string' ? { hinweis: 'myASI-Vorlagen-ID unbekannt (aus Checklisten-Katalog), Vorlage über den Namen zuordnen' } : {}) })), anfordern: p.anfordern,
-      hinweis: p.hinweis,
+      hinweis: p.hinweis, begehungen,
       regeln: asd
         ? 'ASD-Kunde. GfB nach myASI-Schema aus Checkliste, Fotos, Begehungsbericht und Stammdaten erstellen, als Datei in 050 ablegen. Übertragung nach myASI (Checkliste hochladen, GfB anlegen oder aktualisieren, zurücklesen) erst nach EINEM ausdrücklichen Ja im Chat für dieses Paket. Leistung ist ein eigener Vorgang mit eigenem Ja. Nichts erfinden, Unklares NICHT VERIFIZIERT.'
         : 'Individual-Kunde: GfB nur als Datei in 050, keine Übertragung nach myASI.',
