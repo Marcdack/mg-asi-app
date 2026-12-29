@@ -219,13 +219,12 @@ const BA = (() => {
   const views = {
     async ba(id) {
       const { e, datumDE } = api;
-      if (id) return editor(id);
+      if (id && !id.startsWith('-')) return editor(id);
       const c = await DB.setting('driveBA');
       const aus = await Desktop.entfernt('ba'), zeige = await Desktop.zeigeWeg('ba');
       const liste = c ? c.liste.filter(x => zeige || !aus.has(x.id)) : [], nAus = c ? c.liste.filter(x => aus.has(x.id)).length : 0;
       const st = new Map(); for (const x of liste) st.set(x.id, await stand(x));
-      return `
-        <div class="row"><h2 class="grow">Betriebsanweisungen</h2><button class="btn ye" data-act="baNeu">Neue Betriebsanweisung</button> <a class="btn" href="#gef">Aus Gefahrstoffverzeichnis</a></div>
+      const tabelle = () => `
         <div class="hint">Farbvorlage wird automatisch aus Gegenstand und Beschreibung nach der Farblogik des Masterregelwerks V3 bestimmt. Die Word-Datei erstellt Claude aus der Originalvorlage, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>
         ${c ? `<table class="tab"><thead><tr><th>Gegenstand</th><th>Kunde</th><th>Vorlage</th><th>Status</th><th>Geändert</th><th></th></tr></thead><tbody>
           ${liste.map(x => { const t = BAVM[x.vorlage], s = st.get(x.id); return `<tr data-href="#ba/${e(x.id)}" tabindex="0" class="${aus.has(x.id) ? 'ausgebl' : ''}">
@@ -237,6 +236,10 @@ const BA = (() => {
             <td>${Desktop.entfKnopf('ba', x.id, aus.has(x.id), `Betriebsanweisung „${x.kopf.gegenstand || 'ohne Gegenstand'}“${x.kunde ? ` (${x.kunde.name})` : ''}`)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
         </tbody></table>
         <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${Desktop.entferntHtml('ba', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen. „Alles abgleichen“ holt die Entwürfe aus Drive.</p>'}`;
+      return Menue.seite('ba', id, 'Betriebsanweisungen', [
+        { act: 'baNeu', symbol: 'plus', titel: 'Neue Betriebs&shy;anweisung', klein: 'Farbe wird vorgeschlagen', haupt: 1 },
+        { href: '#gef/-liste', symbol: 'flasche', titel: 'Aus Gefahrstoff&shy;verzeichnis', klein: 'Stoff wählen' },
+        { id: 'liste', symbol: 'liste', titel: 'Vorhandene', klein: 'Entwürfe und Word-Dateien', marke: c ? liste.length : '', html: tabelle }]);
     }
   };
 

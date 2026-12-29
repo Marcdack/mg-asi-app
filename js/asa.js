@@ -297,13 +297,13 @@ const Asa = (() => {
   // ---------- Listen ----------
   const views = {
     async asa(arg) {
-      if (!arg) return start();
+      if (!arg || arg.startsWith('-')) return start(arg);
       if (arg.startsWith('neu~')) { const n = await neu(arg.slice(4)); location.replace('#asa/' + n.id); return '<p class="mut">Wird angelegt …</p>'; }
       return vorgang(arg);
     }
   };
   const zeile = (n, t) => `<div class="lrow"><a href="#asa/${e(n.id)}"><span class="grow">${t}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${statusText(n)}</span></a>${Vorgang.wegKnopf('asaWeg', n.id)}</div>`;
-  const zeileDrive = (x, t) => `<div class="lrow"><a href="#asa" data-act="asaHolen" data-busy="Sitzung wird aus Drive geladen" data-id="${e(x.id)}"><span class="grow">${t}</span><span class="badge ok">${statusText({ stufe: x.stufe, status: 'synchronisiert' })}</span></a>${Vorgang.wegKnopf('asaWeg', x.id)}</div>`;
+  const zeileDrive = (x, t) => `<div class="lrow"><a href="#asa/-liste" data-act="asaHolen" data-busy="Sitzung wird aus Drive geladen" data-id="${e(x.id)}"><span class="grow">${t}</span><span class="badge ok">${statusText({ stufe: x.stufe, status: 'synchronisiert' })}</span></a>${Vorgang.wegKnopf('asaWeg', x.id)}</div>`;
   async function sitzungen(k, namen) {
     const lokal = (await DB.all('sitzungen')).filter(n => !k || n.kundeId === k.id), ids = new Set(lokal.map(n => n.id)), key = k && api.kSchl(k);
     const t = (name, n) => `${k ? '' : e(name) + '<br>'}<span class="${k ? '' : 'mut'}">${n.datum ? api.datumDE(n.datum) : 'ohne Termin'}${n.stufe === 'einladung' && n.plan.beginn ? ' · ' + e(n.plan.beginn) + ' Uhr' : ''}</span>`;
@@ -313,7 +313,7 @@ const Asa = (() => {
   const mZeile = (m, k, name) => `<div class="lrow fremd"><span class="grow">${name ? e(name) + '<br>' : ''}${e(m.text)}<br><span class="mut">${e(m.wer || 'niemand benannt')} · ${m.bis ? 'bis ' + api.datumDE(m.bis) : 'ohne Termin'} · aus Sitzung vom ${api.datumDE(m.seit)}</span></span>
     ${spaet(m) ? '<span class="badge warn">überfällig</span>' : ''}<button type="button" class="btn" data-act="asaErledigt" data-id="${e(m.id)}" data-text="${e(m.text)}">Erledigt</button></div>`;
   const nachTermin = (a, b) => (a.m.bis || '9').localeCompare(b.m.bis || '9');
-  async function start() {
+  async function start(arg) {
     const ans = await DB.setting('ansicht'), weg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alle = await DB.all('kunden'), kunden = alle.filter(k => !weg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de')), namen = Object.fromEntries(alle.map(k => [k.id, k.name]));
     const gem = await DB.setting('kdKunde'), wahl = kunden.find(k => k.id === gem);
@@ -324,19 +324,26 @@ const Asa = (() => {
       const p = (await protokolle(k))[0]; if (p && quartal(p.datum) < quartal(heute())) faellig.push({ k, p });
     }
     offen.sort(nachTermin);
-    return `<h2>ASA-Sitzung</h2>
-      ${await vorlagenHinweis()}
+    const hinweis = await vorlagenHinweis();
+    const neu = () => `${hinweis}
       <div class="card"><label class="f"><span>Kunde</span><select id="asaKunde"><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
-        ${wahl ? `${pflicht(wahl)}<p><a class="btn ye" href="#asa/neu~${e(wahl.id)}">Neue Sitzung</a></p>` : '<p class="mut">Danach „Neue Sitzung“. Teilnehmer, Themen und offene Maßnahmen kommen aus dem letzten Protokoll des Kunden.</p>'}</div>
-      <h3>Offene Maßnahmen (${offen.length})</h3>
+        ${wahl ? `${pflicht(wahl)}<p><a class="btn ye" href="#asa/neu~${e(wahl.id)}">Neue Sitzung</a></p>` : '<p class="mut">Danach „Neue Sitzung“. Teilnehmer, Themen und offene Maßnahmen kommen aus dem letzten Protokoll des Kunden.</p>'}</div>`;
+    const massnahmen = () => `
       <div class="list card" id="asaOffen">${offen.slice(0, 50).map(x => mZeile(x.m, x.k, x.k.name)).join('') || '<span class="mut">keine</span>'}</div>
-      ${offen.length > 50 ? `<p class="mut">Die 50 dringendsten von ${offen.length}. Alle stehen beim jeweiligen Kunden.</p>` : ''}
-      ${faellig.length ? `<h3>In diesem Quartal noch kein Protokoll (${faellig.length})</h3><div class="list card">${faellig.map(x => `<div class="lrow"><a href="#asa/neu~${e(x.k.id)}"><span class="grow">${e(x.k.name)}<br><span class="mut">zuletzt ${api.datumDE(x.p.datum)}</span></span><span class="badge">einladen</span></a></div>`).join('')}</div>
-        <p class="mut">Der Ausschuss tritt mindestens einmal vierteljährlich zusammen (§ 11 ASiG). Aufgeführt sind nur Kunden mit einem früheren Protokoll in der App.</p>` : ''}
-      <h3>Sitzungen</h3>
+      ${offen.length > 50 ? `<p class="mut">Die 50 dringendsten von ${offen.length}. Alle stehen beim jeweiligen Kunden.</p>` : ''}`;
+    const quartalOffen = () => `<p class="mut">In diesem Quartal noch kein Protokoll.</p>
+      <div class="list card">${faellig.map(x => `<div class="lrow"><a href="#asa/neu~${e(x.k.id)}"><span class="grow">${e(x.k.name)}<br><span class="mut">zuletzt ${api.datumDE(x.p.datum)}</span></span><span class="badge">einladen</span></a></div>`).join('')}</div>
+        <p class="mut">Der Ausschuss tritt mindestens einmal vierteljährlich zusammen (§ 11 ASiG). Aufgeführt sind nur Kunden mit einem früheren Protokoll in der App.</p>`;
+    const liste = () => `
       <div class="list card">${s.slice(0, 50).join('') || '<span class="mut">keine</span>'}</div>
       ${s.length ? `<p class="mut">${s.length > 50 ? `Die neuesten 50 von ${s.length}. ` : ''}Entfernen nimmt die Sitzung nur aus der App, samt ihren offenen Maßnahmen. Dateien in Drive bleiben.</p>` : ''}`;
+    const spaete = offen.filter(x => spaet(x.m)).length;
+    return Menue.seite('asa', arg, 'ASA-Sitzung', [
+      { id: 'neu', symbol: 'plus', titel: 'Neue Sitzung', klein: 'Einladung oder Protokoll', haupt: 1, html: neu },
+      { id: 'offen', symbol: 'warnung', titel: 'Offene Maßnahmen', klein: 'aus den Protokollen', marke: spaete ? [spaete + ' überfällig', 'fr-d'] : offen.length, html: massnahmen },
+      { id: 'quartal', symbol: 'uhr', titel: 'Einladung fällig', klein: 'kein Protokoll im Quartal', marke: faellig.length, html: quartalOffen },
+      { id: 'liste', symbol: 'gruppe', titel: 'Sitzungen', klein: 'öffnen und fortsetzen', marke: s.length, html: liste }]);
   }
   // Beschäftigtenzahl aus den Stammdaten, wenn vorhanden (bei ASD-Kunden aus myASI meist leer)
   function pflicht(k) {

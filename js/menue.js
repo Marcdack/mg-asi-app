@@ -21,6 +21,11 @@ const Menue = (() => {
 
   // Kacheln der Startseite (Marco 29.12.2026): Symbol, Titel, Anzahl
   const SYMBOL = {
+    plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', firma: '<path d="M4 21V5h9v16M13 10h7v11M2 21h20M7 9h3M7 13h3M7 17h3M16 14h1M16 17h1"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>',
+    liste: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', blatt: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', regal: '<path d="M4 3v18M20 3v18M4 8h16M4 14h16M4 20h16M8 8V5h4v3M13 14v-3h4v3"/>',
+    leiter: '<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8"/>', drucker: '<path d="M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7z"/>', warnung: '<path d="M12 4l9 16H3zM12 10v5M12 17.5v.01"/>', gruppe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.3.8 3.5 2.7 3.5 5.5"/>',
+    flasche: '<path d="M9 3h6M10 3v6l-5 10q-1 2 1 2h12q2 0 1-2l-5-10V3M8 15h8"/>', buch: '<path d="M5 4h11q3 0 3 3v14H8q-3 0-3-3zM5 18q0-3 3-3h11"/>', regler: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    schloss: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', wolke: '<path d="M7 18a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1.5A3.5 3.5 0 0 1 17 18z"/>', brief: '<path d="M3 6h18v12H3zM3 7l9 7 9-7"/>', frage: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .7-1 1.7M12 16.5v.01"/>', geraet: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
     schluessel: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M13.5 9.5l2 2"/>', laden: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/>',
     foto: '<path d="M4 8h4l1.5-3h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>', speicher: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
     abgleich: '<path d="M5 10a7 7 0 0 1 12-4l2 2M19 4v4h-4M19 14a7 7 0 0 1-12 4l-2-2M5 20v-4h4"/>', korb: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/>', haken: '<path d="M4 6l1.5 1.5L8 5M4 12.5L5.5 14 8 11.5M4 19l1.5 1.5L8 18M11 6.5h9M11 13h9M11 19.5h9"/>',
@@ -29,7 +34,21 @@ const Menue = (() => {
     helm: '<path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/>', code: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3zM14 8h2M8 14v2"/>'
   };
   const kachel = (ziel, symbol, titel, klein, marke = '', art = '') => { const t = ziel.startsWith('href') ? 'a' : 'button type="button"'; return `<${t} class="mkachel ${art}" ${ziel}><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOL[symbol]}</svg>${marke}<b>${titel}</b><small>${klein}</small></${t.split(' ')[0]}>`; };
+  const kacheln = l => `<div class="mkacheln">${l.map(([h, s, t, k]) => kachel(`href="${h}"`, s, t, k)).join('')}</div>`;
   const zahl = (t, art = '') => t === '' ? '' : `<span class="badge ${art}">${t}</span>`;
+  // Startseite eines Moduls als Kacheln (Marco 29.12.2026, Handy und PC). Bereich mit id: eigene Seite #<name>/-<id>, sonst Ziel in href oder act.
+  // Der Strich unterscheidet Bereiche von Vorgängen (#gfb/<id>). marke: Anzahl oder [Text, Farbklasse], wenn: false blendet die Kachel aus.
+  async function seite(name, arg, titel, bereiche, kopf = '') {
+    const l = bereiche.filter(x => x.wenn !== false), b = l.find(x => x.id && '-' + x.id === arg);
+    if (b) return `<h2>${b.titel}</h2>${await b.html()}`;
+    return `<h2>${titel}</h2>${kopf}<div class="mkacheln">${l.map(x => kachel(x.act ? `data-act="${x.act}"` : `href="${x.href || `#${name}/-${x.id}`}"`, x.symbol, x.titel, x.klein || '', zahl(...[].concat(x.marke || '')), x.haupt ? 'haupt' : '')).join('')}</div>`;
+  }
+  // Seite „Kunde wählen“ in einem Modul: Suche und Kundenliste, ein Tipp öffnet href(k)
+  async function kundeWaehlen(ansicht, href, art) {
+    sucheFuer(ansicht);
+    const alle = (await DB.all('kunden')).filter(k => !art || k.typ === art), sicht = (await sichtbareKunden()).filter(k => !art || k.typ === art);
+    return `${Vorgang.kundenLeer(sicht, alle)}${suchfeld()}<div id="sNormal"></div>${trefferListe(sicht, k => zeile(href(k), api.e(k.name), unterzeile(k)))}`;
+  }
   async function baustellenAktiv() {
     const weg = await Desktop.entfernt('baustellen');
     return (await DB.all('baustellen')).filter(b => b.status === 'aktiv' && !weg.has(b.id)).length;
@@ -44,6 +63,12 @@ const Menue = (() => {
     const such = k => [k.name, k.nr, k.ort, k.bereiche, k.hauptId && (nach.get(k.hauptId) || {}).name].filter(Boolean).join(' ').toLowerCase();
     const gruppe = (titel, l) => `<div data-gruppe><h3 class="mg">${titel}</h3><div class="card mliste">${l.map(k => `<div data-such="${api.e(such(k))}">${zeileFn(k)}</div>`).join('')}</div></div>`;
     return `<div id="sTreffer" ${nurSuche ? 'data-nursuche hidden' : ''}>${gruppe('ASD-Kunden', kunden.filter(k => k.typ !== 'ind'))}${gruppe('Individual- und SVG-Kunden', kunden.filter(k => k.typ === 'ind'))}<p class="mut" id="sNichts" hidden>Kein Kunde gefunden. Entfernte Kunden stehen unter „Kunden“.</p></div>`;
+  }
+
+  // Suche über alle Kunden mit Inhalt darunter, der beim Suchen verschwindet (Seite „Kunden“)
+  async function kundenSuche(ansicht, inhalt) {
+    sucheFuer(ansicht);
+    return `${suchfeld()}${trefferListe(await sichtbareKunden(), kundeZeile, true)}<div id="sNormal">${inhalt}</div>`;
   }
 
   // Beim Öffnen einer Kundenseite merken, nur in diesem Gerät. Die Suche ist damit erledigt.
@@ -120,11 +145,10 @@ const Menue = (() => {
     async mehr() {
       const kunden = await DB.all('kunden');
       return `<h2>Mehr</h2>
-        <h3 class="mg">Übersichten über alle Kunden</h3>${liste([
-          zeile('#sig', 'SiGeKo', 'Baustellen, SiGe-Plan, Asbest, Angebot'), zeile('#gfb', 'GfB-Checklisten'), zeile('#pr', 'Regal- und Leiterprüfungen'), zeile('#bst', 'Regal- und Leiterbestand', 'Etikett scannen, Etiketten drucken'),
-          zeile('#kd', 'Kundendokumente', 'Alarmplan, Bestellungen u. a.'), zeile('#gef', 'Gefahrstoffe'), zeile('#asa', 'ASA-Sitzungen'), zeile('#lei', 'Leistung', 'Zeiten prüfen und freigeben')])}
-        <h3 class="mg">Stand</h3>${liste([zeile('#besuche', 'Besuche', 'Begehungen in diesem Gerät und in Drive'), zeile('#info', 'Infocenter', 'Entwürfe, Abgleich, Aufträge, Geräte')])}
-        <h3 class="mg">App</h3>${liste([zeile('#myasi', 'ASD-Kunden aus myASI aktualisieren'), zeile('#einstellungen', 'Einstellungen', 'Version ' + CONFIG.appVersion)])}
+        <h3 class="mg">Übersichten über alle Kunden</h3>${kacheln([
+          ['#sig', 'helm', 'SiGeKo', 'Baustellen, SiGe-Plan, Angebot'], ['#gfb', 'haken', 'GfB', 'Checklisten'], ['#pr', 'regal', 'Regale und Leitern', 'Prüfungen, Etiketten'], ['#kd', 'blatt', 'Kunden&shy;dokumente', 'Alarmplan, Bestellungen'],
+          ['#gef', 'flasche', 'Gefahrstoffe', 'Verzeichnisse'], ['#asa', 'gruppe', 'ASA-Sitzungen', 'Einladung, Protokoll'], ['#lei', 'uhr', 'Leistung', 'Zeiten prüfen']])}
+        <h3 class="mg">Stand und App</h3>${kacheln([['#besuche', 'beg', 'Besuche', 'Gerät und Drive'], ['#info', 'fach', 'Infocenter', 'Entwürfe, Abgleich, Aufträge'], ['#myasi', 'laden', 'ASD-Kunden aktualisieren', 'aus myASI'], ['#einstellungen', 'regler', 'Einstellungen', 'Version ' + CONFIG.appVersion]])}
         <div class="card"><div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual- und SVG-Kunden im Gerät</div><div class="mut" id="speicher"></div></div>`;
     }
   };
@@ -185,5 +209,5 @@ const Menue = (() => {
     document.addEventListener('toggle', ev => { if (ev.target.parentElement && ev.target.parentElement.matches('.mteile')) knoepfeZeichnen(); }, true);
   }
   function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
-  return { init, views, aktion, leiste, kachel, zahl, gemerkt, kundeSeite, nachRender: filtern };
+  return { init, views, aktion, leiste, kachel, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, nachRender: filtern };
 })();

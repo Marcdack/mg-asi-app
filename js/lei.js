@@ -227,7 +227,7 @@ const Lei = (() => {
   // ---------- Ansichten ----------
   const views = {
     async lei(arg) {
-      if (!arg) return uebersicht();
+      if (!arg || arg.startsWith('-')) return uebersicht(arg);
       if (arg.startsWith('neu~')) {
         const [, kid, ...rest] = arg.split('~');
         const L = await neu(kid, rest.join('~'));
@@ -248,7 +248,7 @@ const Lei = (() => {
   const quelleZeile = (q, mitKunde) => `<div class="lrow"><a href="#lei/neu~${e(q.kundeId)}~${encodeURIComponent(q.key)}"><span class="grow">${mitKunde ? e(q.kundeName) + '<br>' : ''}<span class="${mitKunde ? 'mut' : ''}">${e(q.text)} · ${api.datumDE(q.datum)} · ${q.von} bis ${q.bis} (${zahl(rund(blockMin(q)))} Std.)</span></span><span class="badge">vorbereiten</span></a>${Vorgang.wegKnopf('leiZeitWeg', q.key)}</div>`;
   const katalogHinweis = kat => kat ? '' : '<div class="hint">Der Leistungskatalog ist noch nicht im Gerät. Mit Netz einmal laden, danach geht die Prüfung auch offline.<br><button type="button" class="btn" data-act="leiKatalog" data-busy="Leistungskatalog wird geladen" style="margin-top:6px">Katalog laden</button></div>';
 
-  async function uebersicht() {
+  async function uebersicht(arg) {
     const ans = await DB.setting('ansicht'), a = (ans && ans.ausgeblendet) || {};
     const weg = new Set([...(a.kunden || []), ...(a.geloescht || []).map(x => x.key)]);
     const alleK = (await DB.all('kunden')).filter(k => k.typ === 'asd'), kunden = alleK.filter(k => !weg.has(api.kSchl(k))).sort((x, y) => x.name.localeCompare(y.name, 'de'));
@@ -262,17 +262,21 @@ const Lei = (() => {
       const frei = ls.filter(L => L.status !== 'entwurf'), summe = x => zahl(Math.round(x.reduce((s, L) => s + stunden(L), 0) * 100) / 100);
       bloecke.push(`<h3>${mName(m)} <span class="mut">${summe(frei)} Std. freigegeben${frei.length < ls.length ? `, ${summe(ls.filter(L => L.status === 'entwurf'))} Std. im Entwurf` : ''}</span></h3><div class="list card">${(await Promise.all(ls.map(L => zeile(L, true)))).join('')}</div>`);
     }
-    return `<h2>Leistung</h2>
-      <div class="hint">Tatsächliche Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben. Nach myASI trägt Claude eine Leistung erst nach deinem Ja im Chat ein.</div>
-      ${katalogHinweis(kat)}
+    const kopf = `<div class="hint">Tatsächliche Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben. Nach myASI trägt Claude eine Leistung erst nach deinem Ja im Chat ein.</div>`;
+    const neuHtml = () => `${kopf}${katalogHinweis(kat)}
       <div class="card"><label class="f"><span>ASD-Kunde</span><select id="leiKunde"><option value="">bitte wählen</option>${kunden.map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})</option>`).join('')}</select></label>${Vorgang.kundenLeer(kunden, alleK, 'ASD-Kunden')}
-        <p>${wahl ? `<a class="btn ye" href="#lei/neu~${e(wahl)}">Neue Leistung</a>` : '<button type="button" class="btn" data-act="leiErstKunde">Neue Leistung</button>'}</p></div>
-      ${offen.length ? `<h3>Erfasste Zeiten ohne Leistung (${offen.length})</h3><div class="list card">${offen.map(q => quelleZeile(q, true)).join('')}</div>
-        <p class="mut">Begehungen aller Geräte und Prüfungen dieses Geräts aus den letzten ${TAGE_OFFEN} Tagen. „Entfernen“, wenn die Zeit nicht oder schon direkt in myASI abgerechnet wurde.</p>` : ''}
-      ${bloecke.join('') || '<h3>Leistungen</h3><div class="list card"><span class="mut">keine</span></div>'}
-      <details class="card sec"><summary><b>Leistungskatalog${kat ? ` (${kat.leistungen.length})` : ''}</b></summary>
+        <p>${wahl ? `<a class="btn ye" href="#lei/neu~${e(wahl)}">Neue Leistung</a>` : '<button type="button" class="btn" data-act="leiErstKunde">Neue Leistung</button>'}</p></div>`;
+    const zeiten = () => `<div class="list card">${offen.map(q => quelleZeile(q, true)).join('') || '<span class="mut">keine</span>'}</div>
+        <p class="mut">Begehungen aller Geräte und Prüfungen dieses Geräts aus den letzten ${TAGE_OFFEN} Tagen. „Entfernen“, wenn die Zeit nicht oder schon direkt in myASI abgerechnet wurde.</p>`;
+    const liste = () => `${bloecke.join('') || '<div class="list card"><span class="mut">keine</span></div>'}`;
+    const katHtml = () => `<div class="card">
         ${kat ? `<p class="mut">Stand ${api.datumDE(kat.stand)}. ${e(kat.quelle || '')}</p><table class="kv"><tbody>${kat.leistungen.map(x => `<tr><td>${x.nr}</td><td>${e(x.name)}${x.regelText ? `<div class="mut">${e(x.regelText)}</div>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-        <p><button type="button" class="btn" data-act="leiKatalog" data-busy="Leistungskatalog wird geladen">Katalog neu laden</button></p></details>`;
+        <p><button type="button" class="btn" data-act="leiKatalog" data-busy="Leistungskatalog wird geladen">Katalog neu laden</button></p></div>`;
+    return Menue.seite('lei', arg, 'Leistung', [
+      { id: 'neu', symbol: 'plus', titel: 'Neue Leistung', klein: 'ASD-Kunde wählen', haupt: 1, html: neuHtml },
+      { id: 'zeiten', symbol: 'uhr', titel: 'Erfasste Zeiten', klein: 'noch ohne Leistung', marke: offen.length, html: zeiten },
+      { id: 'liste', symbol: 'liste', titel: 'Leistungen', klein: 'nach Monat', marke: l.length, html: liste },
+      { id: 'katalog', symbol: 'buch', titel: 'Leistungskatalog', klein: kat ? 'Stand ' + api.datumDE(kat.stand) : 'noch nicht geladen', html: katHtml }], kopf);
   }
 
   async function detail(id) {

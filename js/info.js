@@ -150,9 +150,8 @@ const Info = (() => {
     async info(nur) {
       const { e, datumDE } = api, d = await sammeln();
       // „claude“: Rückfragen, neue Ergebnisse und offene Aufträge zusammen (Kachel „Neu von Claude“ am Handy)
-      const teile = nur === 'claude' ? ['klaerung', 'ergebnisse', 'auftraege'] : STUFEN[nur] ? [nur] : null;
-      if (!teile) nur = '';
-      const sek = (key, inhalt, zusatz = '') => teile && !teile.includes(key) ? '' : `<h3>${STUFEN[key]} (${d[key].length})</h3>${zusatz}<div class="list card">${inhalt || '<span class="mut">keine</span>'}</div>`;
+      const teile = nur === 'claude' ? ['klaerung', 'ergebnisse', 'auftraege'] : STUFEN[nur] ? [nur] : [];
+      const sek = (key, inhalt, zusatz = '') => !teile.includes(key) ? '' : `<h3>${STUFEN[key]} (${d[key].length})</h3>${zusatz}<div class="list card">${inhalt || '<span class="mut">keine</span>'}</div>`;
       const vorgang = x => {
         const t = `<span class="grow">${e(x.kunde)}<br><span class="mut">${e(x.art)}${x.datum ? ' · ' + e(datumDE(x.datum)) : ''}</span></span><span class="badge ${x.hier ? 'ok' : ''}">${x.hier ? 'dieses Gerät' : e(x.geraet)}</span>`;
         return x.href ? `<div class="lrow"><a href="${e(x.href)}">${t}</a></div>` : `<div class="lrow fremd">${t}</div>`;
@@ -167,26 +166,28 @@ const Info = (() => {
       const zahl = (l, s) => (l || []).filter(x => x.stand === s).length;
       const doppelt = d.andere.some(x => x.name === d.g.name) || new Set(d.andere.map(x => x.name)).size < d.andere.length;
       const eig = [...d.entwuerfe, ...d.wartet].filter(x => x.hier);
-      return `<h2>${nur === 'claude' ? 'Neu von Claude' : nur ? STUFEN[nur] : 'Infocenter'}</h2>
-        ${nur ? '<p><a class="btn" href="#info">Alles anzeigen</a></p>' : ''}
-        ${await standZeile()}
+      const n = key => key === 'entwuerfe' || key === 'wartet' || d.geladen ? d[key].length : '?', k = (key, symbol, klein, art = '') => ({ href: '#info/' + key, symbol, titel: STUFEN[key], klein, marke: n(key) === '?' ? '?' : n(key) ? [n(key), art] : 0 });
+      const stand = await standZeile(), gemeldet = zeit(await DB.setting('geraetGemeldet'));
+      const kopf = `${stand}
         ${d.fehlerAuftraege ? `<div class="hint">${d.fehlerAuftraege} Datei(en) zu Aufträgen konnten nicht gelesen werden, die Zahlen können zu niedrig sein.</div>` : ''}
-        ${!d.geladen && (!nur || !['entwuerfe', 'wartet'].includes(nur)) ? '<div class="hint">Aufträge wurden auf diesem Gerät noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.</div>' : ''}
+        ${!d.geladen && !['entwuerfe', 'wartet'].includes(nur) ? '<div class="hint">Aufträge wurden auf diesem Gerät noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.</div>' : ''}`;
+      if (teile.length) return `<h2>${nur === 'claude' ? 'Neu von Claude' : STUFEN[nur]}</h2>${kopf}
         ${sek('klaerung', d.klaerung.map(auftrag).join(''))}
         ${sek('ergebnisse', d.ergebnisse.map(auftrag).join(''), d.ergebnisse.length > 1 ? '<p><button type="button" class="btn" data-act="infoGesehen" data-alle="1">Alle als gesehen markieren</button></p>' : '')}
         ${sek('auftraege', d.auftraege.map(auftrag).join(''), d.auftraege.length ? '<div class="hint">Claude bearbeitet Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>' : '')}
         ${sek('wartet', d.wartet.map(vorgang).join(''), d.wartet.length ? '<p class="mut">Abgeschlossen, aber noch nicht in Drive. Das genannte Gerät lädt sie beim nächsten Öffnen der App mit Netz und Google-Anmeldung selbst hoch.</p>' : '')}
         ${sek('entwuerfe', d.entwuerfe.map(vorgang).join(''), d.entwuerfe.some(x => !x.href) ? '<p class="mut">Entwürfe anderer Geräte lassen sich nur auf dem genannten Gerät öffnen.</p>' : '')}
-        <p class="d-only"><a class="btn" href="#auftraege">Alle Aufträge</a></p>
-        ${nur ? '' : `<h3>Geräte</h3>
-        <div class="list card">
+        <p class="d-only"><a class="btn" href="#auftraege">Alle Aufträge</a></p>`;
+      const geraete = () => `<div class="list card">
           <div class="lrow fremd"><label class="f grow"><span>Dieses Gerät (Name änderbar)</span><input type="text" data-infoname value="${e(d.g.name)}" maxlength="40"></label></div>
-          <p class="mut">${zahl(eig, 'entwurf')} Entwürfe, ${zahl(eig, 'wartet')} warten auf Abgleich · zuletzt nach Drive gemeldet: ${zeit(await DB.setting('geraetGemeldet'))}</p>
+          <p class="mut">${zahl(eig, 'entwurf')} Entwürfe, ${zahl(eig, 'wartet')} warten auf Abgleich · zuletzt nach Drive gemeldet: ${gemeldet}</p>
           ${d.andere.map(x => `<div class="lrow fremd"><span class="grow">${e(x.name)}<br><span class="mut">gemeldet ${zeit(x.gemeldet)} · Version ${e(x.app)} · ${zahl(x.eintraege, 'entwurf')} Entwürfe, ${zahl(x.eintraege, 'wartet')} warten auf Abgleich</span></span>
             ${Vorgang.wegKnopf('infoWeg', wegKey(x), 'Entfernen', `data-titel="${e(x.name)}"`)}</div>`).join('') || '<span class="mut">Noch kein anderes Gerät. Es erscheint nach seinem ersten Abgleich ab Version 0.6.39.</span>'}
         </div>
         ${doppelt ? '<div class="hint">Zwei Geräte haben denselben Namen. Bitte auf einem davon den Namen ändern, damit sie unterscheidbar sind.</div>' : ''}
-        <p class="mut">Jedes Gerät meldet beim Öffnen und Benutzen der App, wenn sich dort offene Vorgänge geändert haben.</p>`}`;
+        <p class="mut">Jedes Gerät meldet beim Öffnen und Benutzen der App, wenn sich dort offene Vorgänge geändert haben.</p>`;
+      return Menue.seite('info', nur, 'Infocenter', [k('klaerung', 'frage', 'Rückfragen von Claude', 'fr-d'), k('ergebnisse', 'haken', 'von Claude', 'ok'), k('auftraege', 'brief', 'an Claude'),
+        k('wartet', 'abgleich', 'noch nicht in Drive'), k('entwuerfe', 'stift', 'aller Geräte'), { id: 'geraete', symbol: 'geraet', titel: 'Geräte', klein: 'Namen und Meldungen', marke: doppelt ? ['Name doppelt', 'warn'] : d.andere.length + 1, html: geraete }], kopf);
     }
   };
 

@@ -125,7 +125,7 @@ const Sige = (() => {
       ${B().filterHtml()}<div class="list card">${B().gefiltert(l).map(b => { const s = staende(b)[0], n = da(b.vorgaenge).length, p = B().pflichten(b.stamm).sigeplan;
         return `<div class="lrow"><a href="#sige/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${B().fuerBadge(b)} ${e(b.kunde.name)} · ${n} Arbeitsabläufe${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>
           <span class="badge ${p === true && !s ? 'warn' : ''}">${p === true ? 'erforderlich' : p === false ? 'nicht erforderlich' : 'Pflicht offen'}</span></a></div>`; }).join('') || '<span class="mut">keine Baustelle angelegt</span>'}</div>
-      <p><a class="btn ye" href="#bau">Baustelle anlegen</a></p>`;
+      <p><a class="btn ye" href="#bau/-neu">Baustelle anlegen</a></p>`;
   }
   const txt = (attr, w, ph = '', rows = 2) => `<textarea rows="${rows}" ${attr} placeholder="${e(ph)}">${e(w || '')}</textarea>`;
   // Baukasten: Bausteine einer Bauphase ankreuzen und in einen neuen oder vorhandenen Arbeitsablauf übernehmen

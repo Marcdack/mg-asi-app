@@ -364,3 +364,5 @@ input[type=month]{width:100%;min-height:44px;padding:8px 10px;border:1px solid v
 .mkachel.haupt{background:var(--ye);border-color:var(--ye);color:#1d1a00}.mkachel.haupt svg{stroke:#1d1a00}.mkachel.haupt small{color:#4a3d00}
 button.mz{width:100%;border-width:0 0 1px;border-style:solid;border-color:var(--line);background:none;text-align:left;font:inherit;cursor:pointer}
 .desk .mkacheln{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.desk .mkachel{min-height:140px}
+.desk .mkacheln.breit{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}.mkachel{overflow-wrap:break-word;hyphens:manual}
+html:not(.desk) .mkacheln.breit small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

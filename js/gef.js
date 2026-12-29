@@ -350,7 +350,7 @@ const Gef = (() => {
   const VG = { neu: ['ok', 'neu'], aktualisiert: ['ok', 'aktualisiert'], aktuell: ['', 'unverändert aktuell'], aelter: ['', 'älter, nicht übernommen'], doppelt: ['', 'doppelt, nicht übernommen'], pruefen: ['warn', 'bitte prüfen'], abgelehnt: ['warn', 'abgelehnt'], aus: ['', 'nicht übernehmen'] };
   const badge = v => `<span class="badge ${VG[v][0]}">${VG[v][1]}</span>`;
   const auf = new Set();   // aufgeklappte SDB
-  const views = { async gef(arg) { return String(arg || '').startsWith('ba~') ? GefBa.ansicht(arg.slice(3)) : arg ? vorgang(arg) : uebersicht(); } };
+  const views = { async gef(arg) { return String(arg || '').startsWith('ba~') ? GefBa.ansicht(arg.slice(3)) : arg && !arg.startsWith('-') ? vorgang(arg) : uebersicht(arg); } };
   const zeile = (n, t) => `<div class="lrow"><a href="#gef/${e(n.id)}"><span class="grow">${t}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${Vorgang.wegKnopf('gefWeg', n.id)}</div>`;
   const zeileDrive = (x, t) => `<div class="lrow gefdr"><a href="https://drive.google.com/file/d/${e(x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${t}</span><span class="badge ok">in Drive ↗</span></a>
     <button type="button" class="btn" data-act="gefFort" data-id="${e(x.driveId)}" data-kunde="${e(x.kunde)}" data-busy="Verzeichnis wird geladen">Fortschreiben</button>${GefBa.knopf(x.driveId, x.kunde)}${Vorgang.wegKnopf('gefWeg', x.id)}</div>`;
@@ -361,20 +361,24 @@ const Gef = (() => {
       <div class="tiles kd-tiles">${k('lang')}${k('kurz')}
       ${kundeId ? `<label class="btn tile">Excel einlesen<small>vorhandenes Verzeichnis ergänzen</small><input type="file" accept=".xlsx" hidden data-gefexcel="${e(kundeId)}"></label>` : '<button type="button" class="btn tile" data-act="gefErstKunde">Excel einlesen<small>zuerst Kunde wählen</small></button>'}</div>`;
   }
-  async function uebersicht() {
+  async function uebersicht(arg) {
     const ans = await DB.setting('ansicht'), weg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alle = await DB.all('kunden'), kunden = alle.filter(k => !weg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de')), kn = Object.fromEntries(alle.map(k => [k.id, k.name]));
     const gem = await DB.setting('kdKunde'), wahl = kunden.some(k => k.id === gem) ? gem : '';
     const opt = (t, nr) => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)}${nr ? ` (${e(k.nr)})` : ''}</option>`).join('');
-    const eintr = await listeHtml(null, kn);
-    return `<h2>Gefahrstoffe</h2>
+    const eintr = await listeHtml(null, kn), karten = await start(wahl);
+    const neu = () => `
       <div class="card"><label class="f"><span>1. Kunde</span><select id="gefKunde"><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         <p class="mut">2. Gefahrstoffverzeichnis neu anlegen oder vorhandenes einlesen. 3. Sicherheitsdatenblätter (PDF) dazugeben, prüfen, speichern.</p></div>
-      ${await start(wahl)}
-      <h3>Gefahrstoffverzeichnisse</h3>
+      ${karten}`;
+    const liste = () => `
       <div class="list card">${eintr || '<span class="mut">keine</span>'}</div>
       ${eintr ? '<p class="mut">Entfernen nimmt den Eintrag nur aus der App. Dateien in Drive bleiben.</p>' : ''}`;
+    return Menue.seite('gef', arg, 'Gefahrstoffe', [
+      { id: 'neu', symbol: 'plus', titel: 'Neues Verzeichnis', klein: 'anlegen oder Excel einlesen', haupt: 1, html: neu },
+      { id: 'liste', symbol: 'flasche', titel: 'Verzeichnisse', klein: 'öffnen und fortschreiben', marke: (eintr.match(/class="lrow/g) || []).length, html: liste },
+      { href: '#ba', symbol: 'blatt', titel: 'Betriebs&shy;anweisungen', klein: 'je Gefahrstoff', wenn: Desktop.istDesk() }]);
   }
   async function listeHtml(k, kn) {
     const lokal = (await DB.all('gefahrstoffe')).filter(n => !k || n.kundeId === k.id), dr = (await eintraege()).filter(x => !k || x.kunde === api.kSchl(k));

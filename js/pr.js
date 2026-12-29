@@ -343,7 +343,7 @@ const Pr = (() => {
 
   const views = {
     async pr(arg) {
-      if (!arg) return liste();
+      if (!arg || arg.startsWith('-')) return liste(arg);
       if (arg.startsWith('neu~')) {
         const [, kid, teil] = arg.split('~');
         const p = await neu(kid, teil);
@@ -411,14 +411,20 @@ const Pr = (() => {
         </div>`;
     }
   };
-  async function liste() {
+  async function liste(arg) {
     const alle = (await DB.all('pruefungen')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
-    return `<h2>Regal- und Leiterprüfung</h2>
-      <p class="row"><a class="btn" href="#bst">Regal- und Leiterbestand</a><a class="btn" href="#bst/druck">Etiketten drucken</a></p>
-      <div class="hint">Neue Prüfung: Kunde öffnen (ASD oder Individual), dort „Neue Regalprüfung“ oder „Neue Leiterprüfung“. <a href="#kunden">Kunden</a></div>
+    const pruefungen = () => `
       <div class="list card">${alle.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
       <p class="mut">Grundlagen: Regal nach Vorlage Rev02 (DIN EN 15635, DGUV Information 208-043 und 208-061), Leiter nach DGUV Information 208-016 und TRBS 2121 Teil 2. Wissensbasis in Drive: myASI/_Module/06_Regal_und_Leiterpruefung.</p>`;
+    const waehlen = teil => () => Menue.kundeWaehlen('pr', k => `#pr/neu~${encodeURIComponent(k.id)}~${teil}`);
+    return Menue.seite('pr', arg, 'Regal- und Leiterprüfung', [
+      { id: 'regal', symbol: 'regal', titel: 'Neue Regalprüfung', klein: 'Kunde wählen', haupt: 1, html: waehlen('regal') },
+      { id: 'leiter', symbol: 'leiter', titel: 'Neue Leiterprüfung', klein: 'Kunde wählen', haupt: 1, html: waehlen('leiter') },
+      { id: 'liste', symbol: 'liste', titel: 'Prüfungen', klein: 'in diesem Gerät', marke: alle.length, html: pruefungen },
+      { href: '#bst', symbol: 'fach', titel: 'Bestand', klein: 'Regale und Leitern je Kunde' },
+      { act: 'bstFinden', symbol: 'code', titel: 'Etikett scannen', klein: 'Regal oder Leiter' },
+      { href: '#bst/druck', symbol: 'drucker', titel: 'Etiketten drucken', klein: 'freiwillig' }]);
   }
   // teil: 'regal' oder 'leiter' für einen eigenen Abschnitt (Handy), sonst beide zusammen (PC)
   async function kundenBlock(k, teil = '') {
