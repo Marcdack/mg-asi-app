@@ -273,6 +273,7 @@ const Bst = (() => {
     const zahl = (k, t, v, gr = '') => `<label class="f"><span>${t}</span><input type="text" inputmode="decimal" data-bstd="${k}" ${gr ? `data-gr="${gr}"` : ''} value="${e(String(v).replace('.', ','))}"></label>`;
     return `<h2>Etiketten drucken</h2>
       <div class="hint">Fortlaufende Nummern auf Vorrat. Vor Ort scannst du ein Etikett und ordnest es einem Regal oder einer Leiter zu. Im QR-Code steht nur die Nummer. Das Etikett ist keine Prüfplakette.</div>
+      <div class="hint" id="bstKauf"><b>Welche Etiketten kaufen?</b><br>Nimm den Laserdrucker mit <a href="https://www.avery-zweckform.com/produkt/wetterfeste-etiketten-l4778-20" target="_blank" rel="noopener">Avery Zweckform L4778</a>. Das ist wasserfeste Folie mit 48 Etiketten je Bogen und in der App schon voreingestellt. Kaufe nicht die Ausführung „REV“, die ist wieder ablösbar. Mach zuerst den Probedruck auf Normalpapier.</div>
       <div class="card"><label class="f"><span>Format</span><select data-bstd="format">${Object.entries(FORMATE).map(([k, f]) => `<option value="${k}" ${k === w.format ? 'selected' : ''}>${e(f.t)}</option>`).join('')}</select></label>
         ${MASSE[w.format] ? `<div class="bstmasse">${MASSE[w.format].map(([k, t]) => zahl(k, t + (['sp', 'ze'].includes(k) ? '' : ' (mm)'), m[k], w.format)).join('')}</div>` : ''}
         <label class="f"><span>Zusatzzeile auf dem Etikett (freiwillig, z. B. Telefon)</span><input type="text" maxlength="40" data-bstd="text" value="${e(w.text)}"></label>
