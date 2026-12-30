@@ -128,7 +128,7 @@ const Bau = (() => {
   const baustelle = (id, fn) => aendern('baustellen', id, x => { fn(x); x.offen = true; });
   const begehung = (id, fn) => aendern('baubegehungen', id, fn);
   // Neuer Individual-Kunde nur mit Firmennamen. Gibt es den Namen schon, wird der vorhandene Datensatz angeboten: gleicher Name hieße gleicher Ordner in Drive.
-  let neuName = '', neuFuer = 'svg';
+  let neuName = '', neuFuer = 'svg', neuKunde = '';
   // Für wen der Auftrag läuft, folgt aus dem Kunden. Ältere Baustellen ohne Angabe bleiben unverändert.
   const FUER = [['svg', 'SVG'], ['privat', 'privat']], fuerKunde = k => k.typ === 'asd' || k.svg ? 'svg' : 'privat', fuer = b => b.stamm.fuer || (b.kunde.typ === 'ind' ? 'privat' : ''), istSvg = b => b.stamm.fuer === 'svg';
   const fuerBadge = b => fuer(b) ? `<span class="badge ${fuer(b) === 'svg' ? 'ok' : 'ind'}">${fuer(b) === 'svg' ? 'SVG' : 'privat'}</span>` : '';
@@ -150,6 +150,15 @@ const Bau = (() => {
     }
     if ((ans.geloescht || []).some(x => /^ind/.test(x.key) && gleich(x))) { api.toast('Ein Kunde mit diesem Namen wurde endgültig gelöscht. Bitte einen abweichenden Namen verwenden, z. B. mit Ort.', 7000); return null; }
     const k = api.indNeu(name, svg ? { svg: true } : {}); await DB.put('kunden', k); return k.id;
+  }
+  // Kunde aus kundeFormular(), ein neuer Kunde wird dabei angelegt. Liefert die ID oder null, der Hinweis steht dann schon da.
+  async function kundeAusFormular() {
+    const name = api.sauber(neuName).replace(/\s+/g, ' '); let k = document.getElementById('bauKunde').value;
+    if (k && name) { api.toast('Bitte entweder einen Kunden wählen oder einen neuen Firmennamen eintragen.', 5000); return null; }
+    if (!k && !name) { api.toast('Bitte einen Kunden wählen oder den Firmennamen eines neuen Kunden eintragen.', 5000); return null; }
+    if (name) k = await neuerKunde(name, neuFuer === 'svg');
+    if (k) neuName = neuKunde = '';
+    return k;
   }
   async function neueBaustelle(kundeId) {
     const k = await DB.get('kunden', kundeId); if (!k) throw new Error('Kunde nicht gefunden.');
@@ -209,16 +218,20 @@ const Bau = (() => {
     }
   };
 
-  async function liste(arg) {
+  // Auftrag, Kunde wählen oder neu anlegen: gleicher Formularteil in „Neue Baustelle“ und „Kundendaten einlesen“ (js/unt.js)
+  async function kundeFormular(titel = 'Neue Baustelle für Kunde') {
     const ans = await DB.setting('ansicht'), kWeg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alleK = await DB.all('kunden'), kunden = alleK.filter(k => !kWeg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    const opt = f => kunden.filter(f).map(k => `<option value="${e(k.id)}">${e(k.name)}</option>`).join('');
+    const opt = f => kunden.filter(f).map(k => `<option value="${e(k.id)}" ${k.id === neuKunde ? 'selected' : ''}>${e(k.name)}</option>`).join('');
+    return `<label class="f"><span>Auftrag für</span>${wahlHtml([['svg', 'SVG'], ['privat', 'privat (optional)']], neuFuer, 'id="bauFuer"', '', null)}</label>
+        <label class="f"><span>${titel}</span><select id="bauKunde"><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
+        <label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als ${neuFuer === 'svg' ? 'SVG-Kunde' : 'Individual-Kunde'} angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p>
+        <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>`;
+  }
+  async function liste(arg) {
     const aus = await Desktop.entfernt('baustellen'), zeige = await Desktop.zeigeWeg('baustellen'), alle = sortiert(await DB.all('baustellen'));
     const entwuerfe = (await DB.all('baubegehungen')).filter(g => g.status !== 'synchronisiert'), nach = Object.fromEntries(alle.map(b => [b.id, b]));
-    const neu = () => `<div class="card"><label class="f"><span>Auftrag für</span>${wahlHtml([['svg', 'SVG'], ['privat', 'privat (optional)']], neuFuer, 'id="bauFuer"', '', null)}</label>
-        <label class="f"><span>Neue Baustelle für Kunde</span><select id="bauKunde"><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
-        <label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als ${neuFuer === 'svg' ? 'SVG-Kunde' : 'Individual-Kunde'} angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p>
-        <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>
+    const neu = async () => `<div class="card">${await kundeFormular()}
         <p><button type="button" class="btn ye" data-act="bauNeu">Baustelle anlegen</button></p></div>`;
     const offene = () => `<div class="list card">${entwuerfe.map(g => `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${e(nach[g.baustelleId] ? nach[g.baustelleId].stamm.name : '?')}<br><span class="mut">${api.datumDE(g.datum)}</span></span><span class="badge">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
     const fuss = `<p class="mut">Entfernen nimmt die Baustelle nur aus der App, Dateien in Drive bleiben.${Desktop.entferntHtml('baustellen', alle.filter(b => aus.has(b.id)).length, zeige)}</p>`;
@@ -401,13 +414,7 @@ const Bau = (() => {
   async function aktion(t) {
     const id = api.aktuell().arg, x = t.dataset.id;
     switch (t.dataset.act) {
-      case 'bauNeu': {
-        const name = api.sauber(neuName).replace(/\s+/g, ' '); let k = document.getElementById('bauKunde').value;
-        if (k && name) { api.toast('Bitte entweder einen Kunden wählen oder einen neuen Firmennamen eintragen.', 5000); return true; }
-        if (!k && !name) { api.toast('Bitte einen Kunden wählen oder den Firmennamen eines neuen Kunden eintragen.', 5000); return true; }
-        if (name) { k = await neuerKunde(name, neuFuer === 'svg'); if (!k) return true; neuName = ''; }
-        location.hash = 'bau/neu~' + k; return true;
-      }
+      case 'bauNeu': { const k = await kundeAusFormular(); if (k) location.hash = 'bau/neu~' + k; return true; }
       case 'bauFirmaNeu': await baustelle(id, b => b.firmen.push({ id: DB.id('f'), name: '', gewerk: '', ansprech: '', telefon: '', g: jetzt() })); await api.render(); { const l = document.querySelectorAll('#bauFirmen input'); if (l.length) l[l.length - 4].focus(); } return true;
       case 'bauFirmaWeg':
         if (!confirm('Firma aus der Baustelle entfernen? Bereits erfasste Mängel behalten den Firmennamen.')) return true;
@@ -680,12 +687,12 @@ const Bau = (() => {
       if (el.matches(FELDER)) { clearTimeout(warte.get(el)); eingabe(el).catch(fehler); }
     });
     // Texte schon während der Eingabe sichern, damit nichts verloren geht
-    document.addEventListener('change', ev => { if (ev.target.id === 'bauFuer') neuFuer = ev.target.value; else return; api.render(); });
+    document.addEventListener('change', ev => { if (ev.target.id === 'bauFuer') { neuFuer = ev.target.value; neuKunde = ''; } else if (ev.target.id === 'bauKunde') neuKunde = ev.target.value; else return; api.render(); });
     document.addEventListener('input', ev => { if (ev.target.id === 'bauKundeNeu') neuName = ev.target.value; });
     document.addEventListener('input', ev => {
       const el = ev.target; if (!el.matches || !el.matches(FELDER) || !el.matches('input:not([type=checkbox]):not([type=date]):not([type=time]),textarea')) return;
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();
