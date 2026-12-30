@@ -315,7 +315,7 @@ const Unt = (() => {
     for (const f of einl.dateien) { const g = await sperre(f); if (g) { api.toast(`${g} Bitte aus der Liste entfernen und neu wählen.`, 8000); return; } }   // seit der Auswahl verschoben oder geändert
     const ziel = einl.ziel, kunde = await B().kundeAusFormular(); if (!kunde) return;
     let id = ziel;
-    if (!id) { id = (await B().neueBaustelle(kunde)).id; await B().baustelle(id, b => { b.stamm.name = name; b.stammG = jetzt(); }); }
+    if (!id) { id = (await B().neueBaustelle(kunde, B().auftragFuer())).id; await B().baustelle(id, b => { b.stamm.name = name; b.stammG = jetzt(); }); }
     const l = einl.dateien; einl = { dateien: [], name: '', ziel: '' };
     await dateienDazu(id, l).catch(err => api.toast(`Nicht alle Dateien gespeichert: ${err.message || err}`, 8000)); location.replace('#unt/' + id);
   }
