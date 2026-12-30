@@ -186,7 +186,7 @@ const Sige = (() => {
           <label class="f"><span>Dauer, Anforderungen, Hinweise</span>${txt(`data-ple="${e(x.id)}.hinweis"`, x.hinweis)}</label><p><button type="button" class="btn del" data-act="plEinWeg" data-id="${e(x.id)}">Einrichtung entfernen</button></p></div>`).join('')}
         <label class="f"><span>Einrichtung hinzufügen</span>${wahlHtml([...EINRICHTUNGEN.filter(t => !ein.some(x => x.t === t)), 'eigene Einrichtung'].map(t => [t, t]), '', 'id="plEinrichtung"', '', 'bitte wählen')}</label><p><button type="button" class="btn" data-act="plEinNeu">+ Einrichtung</button></p></details>
       <details class="card" id="plAngaben"><summary><b>Allgemeine Angaben zum Plan</b></summary><label class="f"><span>Plan-Nr. oder Projekt-Nr.</span><input type="text" data-plk="nummer" value="${e(p.nummer || '')}"></label>${ANGABEN.map(([kk, t, ph]) => `<label class="f"><span>${t}</span>${txt(`data-plk="${kk}"`, p[kk], ph, 3)}</label>${Unt.herkunft(b, 'p.' + kk, p[kk])}`).join('')}${(await BFoto.ansicht(b))('plan', FOTOS)}</details>
-      <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, p.logo, 'data-plk="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
+      <div class="card"><h3>Stand ausgeben</h3>${Kopf.wahl(p.kopf, 'data-plk="kopf"', '', B().kopfOpt(b))}${k ? await Logo.wahl(k, p.logo, 'data-plk="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="plHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-plk="anlass" value="${e(p.anlass || '')}" placeholder="${st.length ? 'z. B. geänderter Bauablauf' : 'Erstfassung'}"></label>
         ${await Uf.sifaZeile()}${Uf.feldFrei('sige', b.id, p.sig, abdruck(b), p.sigName, 'data-plk="sigName"')}
@@ -311,7 +311,7 @@ const Sige = (() => {
     const sigK = stand && stand.sig;
     if (sigK) O.push(titel('Unterschriften'), await Uf.block(DD, [{ titel: 'Koordinator', sig: v.sifa, unter: `${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}` }, { titel: 'Auftraggeber (Exemplar erhalten)', sig: sigK, unter: Uf.unter(sigK, stand.sigName, api.datumDE) }]));
     else O.push(titel('Unterschrift'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), T(`${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}`));
-    return fertig(O, `SiGe-Plan ${s.name}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: true });
+    return fertig(O, `SiGe-Plan ${s.name}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: true, kopf: [Kopf.art(p.kopf), 'Baustellenkoordination (SiGeKo) | SiGe-Plan'] });
   }
 
   // Ausstehende Stände einer Baustelle ablegen. Aufruf aus Bau.abgleich vor dem Hochladen der Baustelle.

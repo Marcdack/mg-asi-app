@@ -34,7 +34,7 @@ const Word = (() => {
       return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${nr}" name="${x(name)}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${nr}" name="${x(name)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
     };
     const masse = async b => { const m = await createImageBitmap(b); const r = { w: m.width, h: m.height }; if (m.close) m.close(); return r; };
-    async function fertig(B, fusszeile, o = {}) {   // o.quer: A4 quer, nutzbare Breite 14570. o.sz: Grundschrift in halben Punkt. o.formular: Seite im Stil der Formulare (siehe Formular)
+    async function fertig(B, fusszeile, o = {}) {   // o.quer: A4 quer, nutzbare Breite 14570. o.sz: Grundschrift in halben Punkt. o.formular: Seite im Stil der Formulare (siehe Formular). o.kopf: [Art, „Bereich | Dokument“] (js/kopf.js)
       const fz = '<w:rPr><w:color w:val="566A6C"/><w:sz w:val="16"/></w:rPr>', feld = c => `<w:r>${fz}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${fz}<w:instrText xml:space="preserve"> ${c} </w:instrText></w:r><w:r>${fz}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${fz}<w:t>1</w:t></w:r><w:r>${fz}<w:fldChar w:fldCharType="end"/></w:r>`;
       const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
       const fuss = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run(`${fusszeile} · Seite `, { sz: 16, c: '566A6C' })}${feld('PAGE')}${o.formular ? run(' von ', { sz: 16, c: '566A6C' }) + feld('NUMPAGES') : ''}</w:p></w:ftr>`;
@@ -46,6 +46,7 @@ const Word = (() => {
       const ein = [{ name: '[Content_Types].xml', data: ct }, { name: '_rels/.rels', data: root }, { name: 'word/_rels/document.xml.rels', data: rels },
         { name: 'word/document.xml', data: doc }, { name: 'word/styles.xml', data: styles }, { name: 'word/footer1.xml', data: fuss }];
       for (const b of bilder) ein.push({ name: 'word/' + b.datei, data: new Uint8Array(await b.blob.arrayBuffer()) });
+      if (o.kopf) await Kopf.einsetzen(ein, ...o.kopf);
       return Zip.schreiben(ein);
     }
     return { bild, masse, fertig, bilder };
