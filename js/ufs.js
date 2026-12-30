@@ -6,7 +6,7 @@ const Ufs = (() => {
   const text = (liste, w) => (liste.find(x => x[0] === w) || ['', 'nicht geklärt'])[1];
   const z = (...l) => l.filter(Boolean).join('\n');
   const teile = {
-    blatt: { pflicht: 1, kopf: d => [d.teil, d.arbeit].filter(Boolean).join(': '), felder: [
+    blatt: { neu: '+ Spätere Arbeit', pflicht: 1, kopf: d => [d.teil, d.arbeit].filter(Boolean).join(': '), felder: [
       { k: 'teil', t: 'Teil der baulichen Anlage, genaue Lage', art: 'z', pflicht: 1, ph: 'z. B. Flachdach Halle 3, Achse A bis D' }, { k: 'arbeit', t: 'Art der späteren Arbeit', art: 'z', pflicht: 1, ph: 'z. B. Dachabläufe reinigen, Lüftungsgerät warten' },
       { k: 'wann', t: 'Häufigkeit oder Anlass', art: 'z', ph: 'z. B. zweimal jährlich, nach Bedarf' }, { k: 'gef', t: 'Erkennbare Gefährdungen', pflicht: 1, ph: 'Absturz, Elektrizität, Verkehr, Gefahrstoffe, enge Räume' },
       { k: 'technik', t: 'Bauliche und technische Schutzeinrichtungen mit Lage', ph: 'feste Zugänge, Geländer, Anschlageinrichtungen' }, { k: 'lage', t: 'Stand dieser Einrichtungen', art: 'w', opt: LAGE },
