@@ -363,3 +363,4 @@ html:not(.desk) .klein .mkachel.voll{grid-column:1/-1;flex-direction:row;align-i
 .mteile>details>summary.btn{display:block;border:0;padding:0 0 8px;min-height:0;background:none;font-size:17px;text-align:left}
 .brnote{flex-wrap:wrap}.brnote input[type=text]{flex:1 1 170px;min-width:0}
 .prnote+.f{margin-top:8px}
+@media (hover:none){.nurmaus{display:none}}

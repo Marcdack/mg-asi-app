@@ -262,8 +262,55 @@ const Unt = (() => {
     const c = await kalk();
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
     return Menue.seite('unt', arg, 'Kundenunterlagen und Kalkulation', [{ href: '#bau/-neu', symbol: 'plus', titel: 'Baustelle anlegen', klein: 'Kunde wählen oder anlegen', haupt: 1 },
+      { id: 'neu', symbol: 'laden', titel: 'Kundendaten einlesen', klein: 'Dateien von der Festplatte', html: einlesenHtml },
       ...B().nachAuftrag(l, t => t.map(b => { const n = da(b.unterlagen).length, r = rechne(b, misch(b, c)); return `<a href="#unt/${e(b.id)}"><span class="grow">${e(b.stamm.name || 'ohne Bezeichnung')}<br><span class="mut">${B().fuerBadge(b)} ${e(b.kunde.name)} · ${n === 1 ? '1 Unterlage' : n + ' Unterlagen'}${r.l.length ? ` · ${de(r.summe)} h${r.netto === null ? '' : `, ${eur(r.netto)}${r.klein ? '' : ' netto'}`}${r.offen ? `, ${r.offen} offen` : ''}` : ''}</span></span></a>`; }).join(''), undefined, 'Unterlagen und Preis'),
       { href: '#unt/kalk', symbol: 'euro', titel: 'Kalkulations&shy;ansätze', klein: 'Stundensatz, Fahrtkosten, Firma' }], '<p class="mut">Unterlagen des Kunden zur Baustelle ablegen, auswerten lassen und daraus Aufwand und Preis für ein Angebot ableiten.</p>');
+  }
+  // „Kundendaten einlesen“ (#unt/-neu, Marco 30.12.2026): erst die Dateien, dann der Kunde, die Baustelle entsteht dabei.
+  // Die Auswahl bleibt bis zum Neuladen der Seite im Speicher, gespeichert wird erst mit „Einlesen“.
+  let einl = { dateien: [], name: '', ziel: '' };
+  const auswahl = titel => `<label class="btn ye">${titel}<input type="file" id="untDatei" multiple hidden></label>`;
+  const ablegen = '<p class="mut nurmaus">Am PC kannst du die Dateien auch aus dem Explorer auf diese Seite ziehen.</p>';
+  async function einlesenHtml() {
+    const l = einl.dateien, kid = B().kundeGewaehlt(), k = kid && await DB.get('kunden', kid), aus = await Desktop.entfernt('baustellen');
+    const vor = k ? (await DB.all('baustellen')).filter(b => (b.kundeId === k.id || b.kunde.key === api.kSchl(k)) && b.status !== 'beendet' && !aus.has(b.id)) : [];
+    if (!vor.some(b => b.id === einl.ziel)) einl.ziel = '';
+    return `<h3>1. Dateien</h3>
+      <div class="card">${l.map((f, i) => `<div class="lrow"><span class="grow">${e(f.name)} <span class="mut">${mb(f.size)}, ${e(artName(artRaten(f.name)) || 'Art noch offen')}</span></span>${Vorgang.wegKnopf('untEinlWeg', String(i))}</div>`).join('') || '<p class="mut">Noch keine Datei gewählt.</p>'}
+        <p>${auswahl(l.length ? 'Weitere Dateien wählen' : 'Dateien von der Festplatte wählen')}</p>${ablegen}
+        <p class="mut">Mehrere Dateien auf einmal sind möglich, die Originale bleiben unverändert. Zeichnungen bitte als PDF, denn DWG und DXF können nicht ausgewertet werden.</p></div>
+      <h3>2. Kunde</h3>
+      <div class="card">${await B().kundeFormular('Kunde')}</div>
+      <h3>3. Baustelle</h3>
+      <div class="card">${vor.length ? `<label class="f"><span>Dateien ablegen bei</span>${B().wahlHtml(vor.map(b => [b.id, b.stamm.name || 'ohne Bezeichnung']), einl.ziel, 'id="untEinlZiel"', '', 'neue Baustelle anlegen')}</label>` : ''}
+        ${einl.ziel ? '' : `<label class="f"><span>Bezeichnung der neuen Baustelle</span><input type="text" id="untEinlName" autocomplete="off" value="${e(einl.name)}" placeholder="z. B. Neubau Lagerhalle, Ort"></label>`}
+        <p><button type="button" class="btn ye" data-act="untEinlesen">Einlesen</button></p>
+        <p class="mut">Danach öffnet sich die Baustelle mit den Dateien. Dort „Auswertung anfordern“ und „Speichern &amp; abgleichen“ wählen. Nichts geht nach myASI.</p></div>`;
+  }
+  // Nur lesbare Dateien annehmen: Ordner und nicht erreichbare Dateien fallen beim Probelesen auf
+  async function vormerken(files) {
+    const nein = [];
+    for (const f of files) {
+      if (einl.dateien.some(x => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified)) continue;
+      const grund = await sperre(f); if (grund) nein.push(grund); else einl.dateien.push(f);
+    }
+    if (nein.length) api.toast(nein.join(' '), 8000);
+  }
+  async function sperre(f) {
+    if (f.size > MAX) return `${f.name} ist größer als ${MAX / 1e6} MB, bitte direkt in den Drive-Ordner legen.`;
+    try { await f.slice(0, 1).arrayBuffer(); } catch (_) { return `${f.name} lässt sich nicht lesen. Ordner bitte öffnen und die Dateien darin wählen.`; }
+    return f.size ? '' : `${f.name} ist leer.`;
+  }
+  async function einlesen() {
+    if (!einl.dateien.length) { api.toast('Bitte zuerst die Dateien wählen.', 5000); return; }
+    const name = einl.name.trim();
+    if (!einl.ziel && !name) { api.toast('Bitte die Bezeichnung der Baustelle eintragen.', 5000); return; }
+    for (const f of einl.dateien) { const g = await sperre(f); if (g) { api.toast(`${g} Bitte aus der Liste entfernen und neu wählen.`, 8000); return; } }   // seit der Auswahl verschoben oder geändert
+    const ziel = einl.ziel, kunde = await B().kundeAusFormular(); if (!kunde) return;
+    let id = ziel;
+    if (!id) { id = (await B().neueBaustelle(kunde)).id; await B().baustelle(id, b => { b.stamm.name = name; b.stammG = jetzt(); }); }
+    const l = einl.dateien; einl = { dateien: [], name: '', ziel: '' };
+    await dateienDazu(id, l).catch(err => api.toast(`Nicht alle Dateien gespeichert: ${err.message || err}`, 8000)); location.replace('#unt/' + id);
   }
   const quelle = x => `${x.fund ? `<span class="mut">Fundstelle: ${e(x.fund)}</span>` : '<span class="mut">ohne Fundstelle</span>'}${x.beleg ? '' : ' <span class="badge warn">Annahme</span>'}${x.hin ? `<br><span class="mut">${e(x.hin)}</span>` : ''}`;
   const ENT = { auto: 'selbst übernommen', gleich: 'stand schon so da', ja: 'übernommen', nein: 'nicht übernommen' };
@@ -357,8 +404,8 @@ const Unt = (() => {
           <div class="row"><label class="f grow"><span>Art</span>${B().wahlHtml(ARTEN, x.art, `data-untd="${e(x.id)}.art"`, '', 'bitte wählen')}</label><label class="f grow"><span>Stand, Index</span><input type="text" data-untd="${e(x.id)}.stand" value="${e(x.stand || '')}" placeholder="z. B. 12.11.2026, Index B"></label></div>
           <p>${Vorgang.wegKnopf('untWeg', x.id)}</p></div>`).join('') || '<p class="mut">Noch keine Unterlage.</p>'}
         ${l.length && ohne.length ? `<p class="mut">Noch nicht dabei: ${ohne.map(artName).join(', ')}. Eine Auswertung ist trotzdem möglich.</p>` : ''}
-        <p><label class="btn ye">Dateien auswählen<input type="file" id="untDatei" multiple hidden></label> <button type="button" class="btn" data-act="untOrdner">Aus dem Drive-Ordner übernehmen</button></p>
-        <p class="mut">Ablage im Kundenordner unter ${B().ORDNER}/Baustelle/${ORDNER}. Dateien, die du dort selbst ablegst, holt „Aus dem Drive-Ordner übernehmen“. Zeichnungen als PDF, DWG und DXF können nicht ausgewertet werden.</p></div>
+        <p>${auswahl('Dateien von der Festplatte wählen')} <button type="button" class="btn" data-act="untOrdner">Aus dem Drive-Ordner übernehmen</button></p>${ablegen}
+        <p class="mut">Ablage im Kundenordner unter ${B().ORDNER}/Baustelle/${ORDNER}. Dateien, die du dort selbst ablegst, holt „Aus dem Drive-Ordner übernehmen“. Zeichnungen bitte als PDF, denn DWG und DXF können nicht ausgewertet werden.</p></div>
       <h3>Auswertung</h3>
       <div class="card">${u ? `<p><span class="badge ${st === 'erledigt' ? 'ok' : st === 'klaerung' ? 'warn' : ''}">${e({ offen: 'angefordert', 'in-arbeit': 'in Arbeit', klaerung: 'Klärung nötig' }[st] || st)}</span> vom ${api.datumDE(u.erstellt.slice(0, 10))}, ${(u.dok || []).length} Unterlagen${offenV ? ` <span class="badge">${offenV} Vorschläge offen</span>` : ''}</p>
           ${a && a.ergebnis && a.ergebnis.text ? `<p>${e(a.ergebnis.text)}</p>` : ''}${a && a.ergebnis && /^https:\/\//.test(a.ergebnis.link || '') ? `<p><a class="btn" href="${e(a.ergebnis.link)}" target="_blank" rel="noopener">${e(a.ergebnis.titel || 'Auswertung öffnen')}</a></p>` : ''}
@@ -388,8 +435,7 @@ const Unt = (() => {
   async function dateienDazu(id, files) {
     const nein = []; let n = 0;
     for (const f of files) {
-      if (f.size > MAX) { nein.push(`${f.name} ist größer als ${MAX / 1e6} MB, bitte direkt in den Drive-Ordner legen`); continue; }
-      if (!f.size) { nein.push(`${f.name} ist leer`); continue; }
+      const grund = await sperre(f); if (grund) { nein.push(grund); continue; }
       const x = { id: DB.id('u'), art: artRaten(f.name), stand: '', mime: f.type || 'application/octet-stream', groesse: f.size, driveId: null, erstellt: jetzt(), g: jetzt() };
       await DB.put('dateien', { id: 'bu_' + x.id, besuchId: id, art: 'bauunterlage', blob: new Blob([await f.arrayBuffer()], { type: x.mime }) });   // Inhalt jetzt lesen, die Auswahl gilt nur bis zum Neuladen
       await B().baustelle(id, b => { (b.unterlagen = b.unterlagen || []).push({ ...x, name: freierName(b, f.name) }); }); n++;
@@ -409,6 +455,8 @@ const Unt = (() => {
 
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id; if (!act || !act.startsWith('unt')) return false;
+    if (act === 'untEinlesen') { await einlesen(); return true; }
+    if (act === 'untEinlWeg') { einl.dateien.splice(Number(t.dataset.id), 1); await api.render(); return true; }
     if (act === 'untKalk') { await Vorgang.abschliessen({ was: 'Kalkulationsansätze', sync: () => api.sync({ art: 'baustelle', id: 'kalk' }), render: api.render, toast: api.toast, angekommen: async () => !(await kalk()).offen }); await api.render(); return true; }
     if (act === 'untFirmaNeu') { await kalkAendern(c => { const i = DB.id('f'); c.firmen = { ...c.firmen, [i]: { name: '', form: '', ust: 'n' } }; }); await api.render(); return true; }
     if (act === 'untFirmaWeg') { if (!confirm('Auftragnehmer entfernen? Angebote, in denen er ausgewählt ist, behalten ihn.')) return true; await kalkAendern(c => { c.firmen[x].weg = true; for (const q of ['firma', 'firmaP']) if (c[q] === x) c[q] = ''; }); kFuer = ''; await api.render(); return true; }
@@ -506,16 +554,26 @@ const Unt = (() => {
     api = a;
     const F = '[data-untd],[data-unta],[data-untang],[data-untk],[data-untname],[data-unts],[data-untc]', warte = new WeakMap(); let lauf = Promise.resolve(), neu = false;
     const zeichnen = () => { neu = false; lauf.then(() => B().ruhigZeichnen()); };
+    const annehmen = l => {
+      if (!l.length) return; const id = hier(), aus = Busy.an(id === '-neu' ? 'Dateien werden geprüft …' : 'Unterlagen werden gespeichert …');
+      lauf = lauf.then(() => id === '-neu' ? vormerken(l) : dateienDazu(id, l)).catch(err => api.toast(err.message || String(err), 7000)).then(() => { aus(); return api.render(); });
+    };
+    // Ziehen aus dem Explorer: ohne preventDefault würde der Browser die Datei anstelle der App öffnen
+    const zieht = ev => api.aktuell().name === 'unt' && ev.dataTransfer && [...ev.dataTransfer.types].includes('Files');
+    document.addEventListener('dragover', ev => { if (zieht(ev)) { ev.preventDefault(); ev.dataTransfer.dropEffect = document.getElementById('untDatei') ? 'copy' : 'none'; } });
+    document.addEventListener('drop', ev => { if (!zieht(ev)) return; ev.preventDefault(); if (document.getElementById('untDatei')) annehmen([...ev.dataTransfer.files]); });
     document.addEventListener('change', ev => {
       const el = ev.target; if (!el.matches) return;
-      if (el.id === 'untDatei') { const l = [...el.files], id = hier(); el.value = ''; if (!l.length) return; const aus = Busy.an('Unterlagen werden gespeichert …'); lauf = dateienDazu(id, l).catch(err => api.toast(err.message || String(err), 7000)).then(() => { aus(); return api.render(); }); return; }
+      if (el.id === 'untDatei') { const l = [...el.files]; el.value = ''; annehmen(l); return; }
+      if (el.id === 'untEinlZiel') { einl.ziel = el.value; api.render(); return; }
       if (el.matches('[data-untkf]')) { kFuer = el.value; api.render(); return; }
       if (!el.matches(F)) return;
       clearTimeout(warte.get(el)); lauf = eingabe(el).catch(err => api.toast(err.message || String(err), 6000)); neu = true; if (el.matches('select') || document.activeElement !== el) zeichnen();
     });
     document.addEventListener('focusout', ev => { if (neu && ev.target.matches && ev.target.matches(F)) zeichnen(); });
     document.addEventListener('input', ev => {   // Texte schon während der Eingabe sichern
-      const el = ev.target; if (!el.matches || !el.matches(F) || !el.matches('input,textarea')) return;
+      const el = ev.target; if (el.id === 'untEinlName') einl.name = el.value;
+      if (!el.matches || !el.matches(F) || !el.matches('input,textarea')) return;
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el).catch(() => {}); }, 600));
     });
   }
