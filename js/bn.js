@@ -108,14 +108,20 @@ const Bn = (() => {
     await DB.put('nachweise', n);
     return n;
   }
+  // Was der Kunde unterschreibt. Ändert es sich danach, gilt die Unterschrift nicht mehr (wie js/unterschrift.js). Der Name zählt nicht dazu.
+  const inhalt = n => JSON.stringify([n.datum, n.beginn, !!n.erstbesuch, n.f, Object.keys(n.cb).filter(k => n.cb[k]).sort(), n.frei, n.notiz]);
   // Änderungen nacheinander speichern (schnelle Eingaben würden sich sonst gegenseitig überschreiben)
   let kette = Promise.resolve();
   function aendern(id, fn) {
     const lauf = kette.then(async () => {
       const n = await DB.get('nachweise', id);
       if (!n) throw new Error('Betreuungsnachweis nicht gefunden.');
+      const vorher = inhalt(n), sig = n.sig;
       fn(n); n.geaendert = new Date().toISOString();
+      const weg = sig && n.sig === sig && n.status === 'entwurf' && inhalt(n) !== vorher;
+      if (weg) { n.sig = null; n.sigAm = null; }
       await DB.put('nachweise', n);
+      if (weg) { api.toast('Inhalt geändert: Die Unterschrift des Kunden wurde verworfen, bitte neu einholen.', 6000); setTimeout(() => api.render(), 0); }
       return n;
     });
     kette = lauf.catch(() => {});
@@ -173,7 +179,7 @@ const Bn = (() => {
           ${n.status === 'entwurf' ? `${n.sig ? `<p><button type="button" class="btn" data-act="bnSig" data-id="${e(n.id)}">Unterschrift neu einholen</button> <button type="button" class="btn" data-act="bnSigWeg" data-id="${e(n.id)}">Unterschrift verwerfen</button></p>`
               : `<p><button type="button" class="btn ye" data-act="bnSig" data-id="${e(n.id)}">1. Kunde unterschreiben lassen</button></p>`}
             <p><button type="button" class="btn ${n.sig ? 'ye' : ''}" data-act="bnUnterschrift" data-id="${e(n.id)}">${n.sig ? '2. ' : ''}Speichern &amp; abgleichen</button></p>
-            <p class="mut">Ablauf: zuerst die Unterschrift des Kunden einholen, danach „Speichern &amp; abgleichen“. Hochgeladen wird nur dieser Nachweis. Nach dem Speichern ist der Inhalt gesperrt; ändert sich vorher noch etwas, die Unterschrift bitte neu einholen.</p>`
+            <p class="mut">Ablauf: zuerst die Unterschrift des Kunden einholen, danach „Speichern &amp; abgleichen“. Hochgeladen wird nur dieser Nachweis. Nach dem Speichern ist der Inhalt gesperrt; ändert sich vorher noch etwas, wird die Unterschrift verworfen und muss neu eingeholt werden.</p>`
             : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>
               ${n.status === 'synchronisiert' ? `<p><button type="button" class="btn" data-act="bnNeu" data-id="${e(n.id)}">Word und PDF neu erzeugen (gleicher Inhalt, aktuelle Vorlage)</button></p>` : ''}`}
         </div>
@@ -526,6 +532,7 @@ const Bn = (() => {
       await aendern(id, x => { x.frei[el.dataset.bnfrei] = el.value; });
     } else if (el.dataset.bnd) {
       const k = el.dataset.bnd;
+      if (k === 'datum' && !el.value) { api.toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); api.render(); return; }
       await aendern(id, x => { x[k] = el.type === 'checkbox' ? el.checked : el.value; });
     }
   }

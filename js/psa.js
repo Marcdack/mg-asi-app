@@ -239,6 +239,7 @@ const Psa = (() => {
   const NEUTRAL = new Set(['kundeName', 'logo']);   // ändern nichts an dem, was der Kunde unterschreibt
   async function eingabe(el, still) {
     const pfad = el.dataset.psaf, t = pfad.split('.'), f = t.pop(), w = el.type === 'checkbox' ? el.checked : el.value;
+    if (pfad === 'datum' && !w) { api.toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); await api.render(); return; }
     if ((el.type === 'date' || el.type === 'month') && ((!w && el.validity.badInput) || (w && w < '1980'))) return;   // Jahr wird noch getippt
     const fn = v => { const z = ziel(v, t); if (!z || (z[f] ?? '') === w) return false; z[f] = w; if (v.art === 'pruefung') Psag.nachEingabe(v, t, f); };
     await (NEUTRAL.has(pfad) ? aendern : inhaltAendern)(hier(), fn);
@@ -345,7 +346,7 @@ const Psa = (() => {
     O.push(F.titel('Übersicht'), F.raster([5.4, 1.3, 1.4, 1.4, 1.4, 1.3, 1.7, 1.5, 1.6], ['Tätigkeit', ...sp.map(s => ({ t: s[1], jc: 'center' }))], v.taet.map((t, i) => [`T${i + 1}  ${t.name}`, ...sp.map(s => ({ t: t.p.some(x => x.sp === s[0]) ? 'X' : '', jc: 'center' }))]), 400));
     O.push(F.klein(`X = Tragepflicht. ${atem.length ? `Atemschutz ist festgelegt bei ${atem.join(', ')}, siehe unten.` : 'Atemschutz ist nach den erfassten Angaben bei keiner dieser Tätigkeiten vorgesehen.'}`));
     const art = v.taet.flatMap((t, i) => { const m = t.m.filter(q => str(q.t) && q.st);
-      return [`T${i + 1}  ${t.name}. Vorher geprüft: ${m.map(q => `${q.t} (${q.art}) ${q.st}`).join(', ') || 'noch nicht beurteilt, siehe offene Punkte'}`, ...(t.p.length ? t.p.map(x => [{ t: x.name, b: 1 }, x.norm, x.gegen, x.grund, wertTxt(x.ueb)]) : [[{ t: 'keine PSA erforderlich', span: 5 }]])]; });
+      return [`T${i + 1}  ${t.name}. Vorher geprüft: ${m.map(q => `${q.t} (${q.art}) ${q.st}`).join(', ') || `noch nicht beurteilt${v.offen.some(o => o.t === t.id) ? ', siehe offene Punkte' : ''}`}`, ...(t.p.length ? t.p.map(x => [{ t: x.name, b: 1 }, x.norm, x.gegen, x.grund, wertTxt(x.ueb)]) : [[{ t: 'keine PSA erforderlich', span: 5 }]])]; });
     O.push(F.titel('Festlegung je Tätigkeit'), F.raster([3.2, 4.9, 3.9, 3.6, 1.4], ['PSA', 'Mindestanforderung', 'Schutz gegen', 'Grundlage', 'Übung'], art, 370));
     O.push(F.klein('S = Substitution, T = technisch, O = organisatorisch. „Übung: ja“ = Unterweisung mit praktischer Übung nach § 31 DGUV Vorschrift 1 vor der ersten Benutzung und danach mindestens jährlich. Maßgeblich ist die Normausgabe auf der Kennzeichnung.'));
     O.push(F.titel('Offene Punkte'), v.offen.length ? F.raster([0.8, 1.6, 4.2, 5.6, 2.8, 2.0], ['Nr.', 'Tätigkeit', 'Festgestellt', 'Maßnahme', 'Verantwortlich', 'Frist'], v.offen.map((o, i) => [String(i + 1), tn(o.t), o.fest, o.mass, o.wer, o.frist ? api.datumDE(o.frist) : 'sofort']), 400) : Word.txt('Keine.'));

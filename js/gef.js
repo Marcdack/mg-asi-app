@@ -398,7 +398,7 @@ const Gef = (() => {
   }
   async function kundenBlock(k) {
     if (!k) return '';
-    const h = await listeHtml(k), n = (h.match(/class="lrow"/g) || []).length;
+    const h = await listeHtml(k), n = (h.match(/class="lrow/g) || []).length;
     return `<details class="card" id="kGef"><summary class="btn"><b>Gefahrstoffe (${n})</b></summary><div class="list card">${h || '<span class="mut">keine</span>'}</div>${await start(k.id)}</details>`;
   }
 

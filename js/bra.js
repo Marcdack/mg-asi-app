@@ -282,6 +282,7 @@ const Bra = (() => {
   const NEUTRAL = new Set(['kundeName', 'logo', 'fotoBereich']);
   async function eingabe(el) {
     const pfad = el.dataset.braf, t = pfad.split('.'), f = t.pop(), w = el.type === 'checkbox' ? el.checked : f === 'titel' ? el.value.slice(0, 80) : el.value;
+    if (pfad === 'datum' && !w) { api.toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); await api.render(); return; }
     if ((el.type === 'date' || el.type === 'month') && ((!w && el.validity.badInput) || (w && w < '1980'))) return;   // Jahr wird noch getippt
     const id = hier(), v = await (NEUTRAL.has(pfad) ? aendern : inhaltAendern)(id, x => { const z = ziel(x, t); if (!z || (z[f] ?? '') === w) return false; z[f] = w; });
     // Nur Berechnetes neu schreiben, die Seite bleibt ruhig

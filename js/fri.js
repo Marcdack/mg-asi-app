@@ -106,7 +106,7 @@ const Fri = (() => {
       frist.push(bis(l.plaketteBis));
       for (const p of l.punkte || []) if (p.w === 'mangel') dazu('l' + i, txt(`Leiter ${l.nr || i + 1}`, l.standort), p, 'mangel');
     });
-    return { id: f.id, g: f.modifiedTime, teil: regal ? 'regal' : 'leiter', datum: j.datum, kunde: kundeAus(j), faellig: frist.sort()[0] || null, maengel: m };
+    return { id: f.id, g: f.modifiedTime, teil: regal ? 'regal' : 'leiter', datum: j.datum, beginn: j.beginn || null, ende: j.ende || null, leistungNr: +((j.leistung || {}).nr) || 0, kunde: kundeAus(j), faellig: frist.sort()[0] || null, maengel: m };
   }
   const kundeAus = j => ({ typ: j.kunde.typ, nr: j.kunde.nr || null, name: j.kunde.name, ordner: (j.ablage && j.ablage.kundenordnerId) || null });
   async function lesen(name, vorher, umsetzen, fehler) {
@@ -125,7 +125,7 @@ const Fri = (() => {
     const b = await DB.setting('driveBegehungen');
     if (!b || b.liste.some(x => !x.maengel)) await Desktop.begehungenLaden(true);   // Stand von vor 0.6.69 kennt die Mängel noch nicht
     const pr = (f, j) => j.format === 'mg-asi-pruefung/1' ? ausPruefung(f, j) : null;
-    const pruefungen = [...await lesen('Regalpruefung_', (c.pruefungen || []).filter(x => x.teil === 'regal'), pr, fehler), ...await lesen('Leiterpruefung_', (c.pruefungen || []).filter(x => x.teil === 'leiter'), pr, fehler)];
+    const pruefungen = [...await lesen('Regalpruefung_', (c.pruefungen || []).filter(x => x.teil === 'regal' && 'beginn' in x), pr, fehler), ...await lesen('Leiterpruefung_', (c.pruefungen || []).filter(x => x.teil === 'leiter' && 'beginn' in x), pr, fehler)];
     const feststellungen = await lesen('Feststellungen_', c.feststellungen, (f, j) => j.format === 'mg-asi-feststellungen/1' && j.begehung ? { id: f.id, g: f.modifiedTime, begehung: j.begehung.fileId, liste: j.liste || [] } : null, fehler);
     await DB.setting('friQuellen', { geladen: jetzt(), pruefungen, feststellungen, fehler });
     return n;
