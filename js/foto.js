@@ -6,7 +6,7 @@
 const Foto = (() => {
   let api = { render: () => {}, toast: () => {} };
   const werkzeuge = [];             // Module können Knöpfe ergänzen: async fn(foto) -> [{ id, text, tun }] oder [{ id, wahl, wert, tun }]
-  const MARKIERBAR = ['foto', 'prfoto', 'baufoto', 'psafoto'];
+  const MARKIERBAR = ['foto', 'prfoto', 'baufoto', 'psafoto', 'brfoto'];
   const nachLoeschen = [];          // Module können aufräumen (z. B. Verknüpfungen in Checklisten)
 
   async function zeigen(id, opt = {}) {
