@@ -420,6 +420,7 @@
   Info.init({ e, toast, datumDE, render: () => render() });
   Menue.init({ e, datumDE, kSchl, navLink });
   Einst.init({ e, kSchl, istInstalliert });
+  Anordnen.init({ toast });
 
   // ---------- Router ----------
   let aktuell = { name: 'start', arg: '' };
@@ -432,9 +433,10 @@
     const y = window.scrollY;
     aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
     const ausR = Busy.an('Lädt …');
-    try { $view.innerHTML = await views[aktuell.name](aktuell.arg); }
+    try { await Anordnen.laden(); $view.innerHTML = await views[aktuell.name](aktuell.arg); }
     catch (err) { console.error(err); $view.innerHTML = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
     finally { ausR(); }
+    Anordnen.zeichnen(aktuell.name);   // eigene Reihenfolge der Kacheln
     if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
     if (gleich) for (const id of auf) { const d = document.getElementById(id); if (d) d.open = true; }
     document.querySelectorAll('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
@@ -651,6 +653,7 @@
           if (!(await Drive.weiterleiten({ einrichten: true }))) toast('Google ist gerade nicht erreichbar.', 5000);
           return;
         case 'bleibenAus': Drive.bleibenAus(); toast('Angemeldet bleiben: aus.'); return render();
+        case 'kachelnZurueck': await Anordnen.alleZurueck(); await render(); toast('Überall gilt wieder die Ausgangsreihenfolge.'); break;
         case 'persist': {
           const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
           toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
