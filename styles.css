@@ -62,6 +62,7 @@ details.sec .body{padding:0 14px 12px}
 .nav .plan{align-items:center;gap:6px;white-space:nowrap;font-size:14px;color:var(--mut);opacity:.6}.nav .plan small{font-size:11px;margin-left:auto}
 .desk .nav a.sep{border-top:1px solid var(--line)}
 .desk .nav a[aria-current=page]{box-shadow:inset 4px 0 0 var(--ye)}
+.desk .nav a.ext2{color:var(--pe);font-weight:600;gap:4px;cursor:pointer;padding-right:5px;white-space:nowrap}.nav a.ext2 .badge{margin-left:auto;padding:1px 6px;font-size:11.5px}.nav a.ext2 .badge[hidden]{display:none}
 .desk .nav a.ext{color:var(--pe);font-weight:600;margin-top:12px;border-top:1px solid var(--line)}
 .desk main{margin-left:200px;max-width:1200px;padding:20px 28px 40px}
 .desk .top{z-index:5}
