@@ -119,6 +119,36 @@ const Desktop = (() => {
     return out;
   }
 
+  // Seitenleiste am PC, „Aufträge abarbeiten“ (Marco 30.12.2026): kopiert den Text und öffnet den Projektchat. Absenden muss Marco selbst.
+  // Die Adresse legt Claude in Drive ab (myASI/_app/claude_link.json), die App liest sie nur.
+  const CHAT_TEXT = 'Aufträge abarbeiten';
+  async function claudeLinkLaden(app) {
+    const id = await Drive.findFile(CONFIG.claudeLinkDatei, app), url = id ? String((await Drive.readJson(id.id || id)).url || '') : '';
+    await DB.setting('claudeLink', { url: /^https:\/\/claude\.ai\//.test(url) ? url : '' });
+  }
+  // Anzahl wie im Infocenter: auch aus der Liste entfernte Aufträge zählen, solange sie nicht erledigt sind
+  async function claudeLinkZeigen() {
+    const a = document.getElementById('claudeLink'), m = a.querySelector('.badge');
+    const l = await DB.setting('claudeLink'), c = await DB.setting('driveAuftraege');
+    const n = c ? c.liste.filter(x => !['erledigt', 'klaerung', 'zurueckgezogen'].includes(x.status)).length : '?';
+    if (l && l.url) a.href = l.url; else a.removeAttribute('href');
+    m.textContent = n; m.hidden = n === 0;
+    const t = c ? `${n} offene${n === 1 ? 'r Auftrag' : ' Aufträge'}, Stand ${new Date(c.geladen).toLocaleString('de-DE')}` : 'Aufträge noch nicht geladen';
+    a.title = t; a.setAttribute('aria-label', `${CHAT_TEXT}, ${t}`);
+  }
+  // Sofort im Klick kopieren: Nach dem Öffnen des neuen Fensters hat die App keinen Zugriff auf die Zwischenablage mehr
+  function kopieren(text) {
+    const t = document.createElement('textarea');
+    t.value = text; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    t.remove(); return ok;
+  }
+  function claudeLinkKlick(ev) {
+    if (!ev.currentTarget.hasAttribute('href')) { api.toast('Die Adresse des Projektchats ist noch nicht geladen. Bitte einmal „Alles abgleichen“.', 6000); return; }
+    api.toast(kopieren(CHAT_TEXT) ? `„${CHAT_TEXT}“ ist kopiert. Im Chat mit Strg+V einfügen und absenden.` : `Kopieren nicht möglich. Im Chat bitte „${CHAT_TEXT}“ schreiben.`, 10000);
+  }
+
   // Ausblenden: reine Ansichtssache, Drive-Dateien und Stammdaten bleiben unverändert.
   // Gespeichert geräteübergreifend in myASI/_app/ansicht.json {ausgeblendet:{begehungen:[fileId]}}.
   // aendern(j): weitere Änderung am frisch gelesenen Stand. Hat ein anderes Gerät dazwischen geschrieben, läuft alles noch einmal.
@@ -425,6 +455,7 @@ const Desktop = (() => {
   function init(a) {
     api = a;
     Fst.init(a);
+    document.getElementById('claudeLink').addEventListener('click', claudeLinkKlick);
     const desk = () => document.documentElement.classList.toggle('desk', window.innerWidth >= 900);
     desk(); window.addEventListener('resize', desk);
     document.addEventListener('click', ev => {
@@ -434,5 +465,5 @@ const Desktop = (() => {
   }
 
   const auftragName = typ => (AUFTRAGSTYPEN[typ] || WEITERE_TYPEN[typ] || {}).name || '';
-  return { views, aktion, init, module: MODULE, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
+  return { views, aktion, init, module: MODULE, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, claudeLinkLaden, claudeLinkZeigen, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
 })();

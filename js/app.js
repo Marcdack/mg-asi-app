@@ -842,6 +842,7 @@
 
   // Anzeige rechts im Kopf: Stand, wartende Vorgänge, offline oder „Anmelden“
   async function updSync() {
+    Desktop.claudeLinkZeigen().catch(err => console.warn('Link zu Claude', err));
     const nr = ++standNr, setze = (text, act, titel) => {
       if (nr !== standNr) return;
       $sync.textContent = text; $sync.title = titel; $sync.setAttribute('aria-label', titel);
@@ -882,6 +883,7 @@
     { name: 'PSA', re: /^psa\.json$/, laden: () => inApp(Psa.uebersicht) },
     { name: 'Brandschutz', re: /^brandschutz\.json$/, laden: () => inApp(Bra.uebersicht) },
     { name: 'Fristen und Mängel', re: /^(fristen|Feststellungen_.*|(Regal|Leiter)pruefung_.*)\.json$/, eigene: true, laden: () => inApp(Fri.laden), fehlt: () => Fri.fehlt() },
+    { name: 'Link zu Claude', re: /^claude_link\.json$/, laden: () => inApp(Desktop.claudeLinkLaden), nurGeaendert: true, fehlt: async () => Desktop.istDesk() && !(await DB.setting('claudeLink')) },
     { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
   ];
   // Aufträge und Ergebnisse von Claude: Auftrag_*.json bzw. <auftrag-id>.json, also jede JSON-Datei ohne bekannten anderen Namen
@@ -998,6 +1000,7 @@
     ['Begehungen aus Drive', null, () => Desktop.begehungenLaden(true)],
     ['Fristen und Mängel', 'fristen', () => Fri.laden(c.appDir)],
     ['Aufträge', null, () => Desktop.auftraegeLaden(true)],
+    ['Link zu Claude', null, () => Desktop.claudeLinkLaden(c.appDir)],
     ['Entfernte Einträge', null, () => Desktop.ansichtLaden()]
   ];
 

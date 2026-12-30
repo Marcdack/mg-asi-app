@@ -2,7 +2,7 @@
 // Die OAuth-Client-ID ist kein Geheimnis (sie steht in jeder Web-App öffentlich). Ein Client-Secret wird nicht verwendet.
 // Eine abweichende ID kann in der App unter „Einstellungen“ eingetragen werden.
 const CONFIG = {
-  appVersion: '0.6.94',
+  appVersion: '0.6.95',
   lesezeichenStand: '0.6.11',
   gfbLesezeichenStand: '0.6.11',
   clientId: '120776164540-l46im83416396sk99e5bo814livlcokt.apps.googleusercontent.com',
@@ -15,6 +15,7 @@ const CONFIG = {
   svgFolder: 'SVG_SiGeKo',           // SiGeKo-Aufträge der SVG, getrennt von ASD_Kunden und Individual_Kunden (Marco 24.12.2026)
   appDataFolder: '_app',            // myASI/_app: Kundenliste aus myASI (von Claude bereitgestellt)
   asdKundenDatei: 'kunden_asd.json',
+  claudeLinkDatei: 'claude_link.json',   // myASI/_app: Adresse des Projektchats {url}. Steht nicht hier, weil das Repository öffentlich ist.
   // Unterordner je Kunde (festgelegtes Schema)
   unterordner: [
     '000_Stammdaten', '010_Verträge_und_Bestellungen', '020_Betreuungsnachweise', '030_ASA-Sitzungen',
