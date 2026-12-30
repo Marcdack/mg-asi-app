@@ -157,13 +157,31 @@ const BA = (() => {
     await DB.setting('driveBA', out);
     return out;
   }
+  // Inhalt ohne Hilfsfelder; _basis und _mod: Stand in Drive, auf dem die Bearbeitung beruht
+  const blank = ({ _vorhanden, _open, _mod, _basis, ...daten }) => daten;
+  const vergleich = b => { const { fileId, ...x } = blank(b); return x; };
+  const LABEL = { gegenstand: 'Gegenstand', arbeitsplatz: 'Arbeitsplatz', taetigkeit: 'Tätigkeit', hersteller: 'Hersteller', unterlagen: 'Unterlagen', notiz: 'Beschreibung', status: 'Status', offen: 'Offene Punkte', vorlage: 'Farbvorlage', vw: 'Begründung der Farbe', pk: 'Piktogramme', kunde: 'Kunde', kundeId: 'Kunde (Kennung)', auftragId: 'Auftrag' };
+  const label = p => p[0] === 's' ? (p.length > 1 ? `Abschnitt ${p[1] + 1}` : 'Abschnitte') : LABEL[p[p.length - 1]];
   async function speichern(b = cur) {
-    b.geaendert = new Date().toISOString();
-    const { _vorhanden, _open, _mod, ...daten } = b;
     const dir = await baOrdner();
-    b.fileId = await Drive.upload(`BA_${b.id}.json`, 'application/json', new Blob([JSON.stringify({ ...daten, fileId: undefined }, null, 2)], { type: 'application/json' }), dir, b.fileId || undefined);
+    if (b.fileId) {   // auf einem anderen Gerät inzwischen gespeichert: zusammenführen, bei demselben Feld fragen
+      const mod = (await Drive.meta(b.fileId, 'id,modifiedTime')).modifiedTime;
+      if (mod !== b._mod) {
+        const r = Schutz.mischen(b._basis, vergleich(b), vergleich(await Drive.readJson(b.fileId)), ['vw', 'pk', 'stoff', 'kunde']);
+        if (r.konflikte.length) {
+          const wahl = await Schutz.fragen('Diese Betriebsanweisung', r.konflikte, label);
+          if (!wahl) throw new Error('Nicht gespeichert. Deine Eingaben stehen noch hier.');
+          r.wert = Schutz.waehlen(r.wert, r.konflikte, wahl);
+        }
+        Object.assign(b, r.wert, { _mod: mod });
+      }
+    }
+    b.geaendert = new Date().toISOString();
+    const daten = blank(b);
+    b.fileId = await Drive.upload(`BA_${b.id}.json`, 'application/json', new Blob([JSON.stringify({ ...daten, fileId: undefined }, null, 2)], { type: 'application/json' }), dir, b.fileId || undefined, b.fileId ? b._mod : null);
+    b._mod = Drive.standNach(b.fileId); b._basis = Schutz.kopie(vergleich(b));
     const c = (await DB.setting('driveBA')) || { geladen: new Date().toISOString(), liste: [] };
-    c.liste = [{ ...daten, fileId: b.fileId }, ...c.liste.filter(x => x.id !== b.id)];
+    c.liste = [{ ...daten, fileId: b.fileId, _mod: b._mod }, ...c.liste.filter(x => x.id !== b.id)];
     await DB.setting('driveBA', c);
     if ((await Desktop.entfernt('ba')).has(b.id)) await Desktop.entfernen('ba', b.id, false);   // auf einem anderen Gerät entfernt, hier weiterbearbeitet
   }
@@ -252,10 +270,11 @@ const BA = (() => {
 
   async function editor(id) {
     const { e } = api;
+    const c = await DB.setting('driveBA'), x = c && c.liste.find(y => y.id === id);
+    // Neuerer Stand aus Drive und hier nichts geändert: neu übernehmen
+    if (cur && cur.id === id && x && x._mod && cur._mod !== x._mod && Schutz.gleich(vergleich(cur), cur._basis)) cur = null;
     if (!cur || cur.id !== id) {
-      const c = await DB.setting('driveBA');
-      const x = c && c.liste.find(y => y.id === id);
-      if (x) cur = JSON.parse(JSON.stringify(x));
+      if (x) { cur = JSON.parse(JSON.stringify(x)); cur._basis = Schutz.kopie(vergleich(x)); }
       else if (id === 'neu') cur = leer(); else return '<p>Betriebsanweisung nicht gefunden. <a href="#ba">Zur Liste</a></p>';
     }
     const b = cur;
@@ -347,7 +366,7 @@ const BA = (() => {
     // Früher automatisch gesetzter Hinweis zur alten Gefahrstoffvorlage, erledigt mit der Fassung vom 23.12.2026.
     b.offen = (b.offen || '').split('\n').filter(z => !z.startsWith('Gefahrstoffvorlage liegt nur als Archivfassung')).join('\n').trim();
     b.status = 'Word angefordert'; b.auftragId = DB.id('a');
-    await speichern(b);
+    try { await speichern(b); } catch (err) { Object.assign(b, vorher); throw err; }
     try { await auftragAnlegen(b, t, sdbText); }
     catch (err) { Object.assign(b, vorher); try { await speichern(b); } catch (_) { /* ohne Netz bleibt der Stand in Drive */ } throw err; }
   }

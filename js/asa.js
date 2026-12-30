@@ -259,10 +259,10 @@ const Asa = (() => {
     n.dateien.jsonId = n.jsonId;
     await DB.put('sitzungen', n);
   }
-  async function uebersicht(appDir, fertig = []) {
+  const uebersicht = (appDir, fertig = []) => Drive.wiederholen(() => uebersichtEinmal(appDir, fertig));
+  async function uebersichtEinmal(appDir, fertig) {
     Busy.text('Abgleich: Übersicht ASA-Sitzungen …');
-    const f = (await Drive.list(`name='${LISTE}' and '${appDir}' in parents and trashed=false`, 'files(id,modifiedTime)', 'modifiedTime desc'))[0];
-    const l = f ? await Drive.readJson(f.id) : leer();
+    const x0 = await Drive.listeLesen(LISTE, appDir, leer()), l = x0.l;
     if (l.format !== FORMAT) throw new Error('Übersicht ASA-Sitzungen hat ein unbekanntes Format.');
     const weg = { ...((await DB.setting('asaWeg')) || {}) }, erl = { ...((await DB.setting('asaErl')) || {}) };
     let anders = fertig.length > 0;
@@ -272,7 +272,7 @@ const Asa = (() => {
     if (anders) {
       const ids = new Set(fertig.map(x => x.id));
       l.eintraege = [...l.eintraege.filter(x => !ids.has(x.id)), ...fertig]; l.geaendert = new Date().toISOString();
-      await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined);
+      await Drive.listeSchreiben(LISTE, appDir, l, x0);
     }
     await DB.setting('asaListe', l);
     for (const [key, da, gleich] of [['asaWeg', weg, (a, b) => a === b], ['asaErl', erl, (a, b) => a.am === b.am]]) {

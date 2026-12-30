@@ -190,10 +190,21 @@ const Drive = (() => {
   }
 
   // Legt eine Datei an oder ersetzt den Inhalt einer vorhandenen (fileId).
-  async function upload(name, mime, blob, parentId, fileId) {
-    const meta = fileId ? (name ? { name } : {}) : { name, parents: [parentId] };
+  // stand: Änderungszeit der gelesenen Fassung. Liegt in Drive inzwischen eine andere, wird nichts ersetzt (err.konflikt, js/schutz.js).
+  // Word-Dateien tragen den Prüfwert ihres Inhalts. Passt er vor dem Ersetzen nicht mehr, wurde die Datei von Hand geändert:
+  // Dann bleibt diese Fassung als Kopie daneben liegen.
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  async function upload(name, mime, blob, parentId, fileId, stand) {
+    const angaben = fileId ? (name ? { name } : {}) : { name, parents: [parentId] };
+    if (mime === DOCX) angaben.appProperties = { mgasiSha: [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('') };
+    if (fileId && (stand || mime === DOCX)) {
+      const da = await meta(fileId, 'id,name,modifiedTime,appProperties,sha256Checksum');
+      if (stand && da.modifiedTime !== stand) throw standFehler();
+      const sha = mime === DOCX && da.appProperties && da.appProperties.mgasiSha;
+      if (sha && da.sha256Checksum && da.sha256Checksum !== sha) await handSichern(da);
+    }
     const body = new FormData();
-    body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+    body.append('metadata', new Blob([JSON.stringify(angaben)], { type: 'application/json' }));
     body.append('file', blob, name || 'datei');
     const url = fileId
       ? `${UP}/files/${fileId}?uploadType=multipart&supportsAllDrives=true&fields=id,modifiedTime`
@@ -203,6 +214,33 @@ const Drive = (() => {
     selbst.set(j.id, j.modifiedTime);
     return j.id;
   }
+
+  const standFehler = () => Object.assign(new Error('Wurde gerade auf einem anderen Gerät geändert, bitte noch einmal versuchen'), { konflikt: true });
+  async function handSichern(da) {
+    const name = `${da.name.replace(/\.docx$/i, '')}_von_Hand_geaendert_${new Date().toLocaleString('sv-SE').slice(0, 16).replace(' ', '_').replace(':', '')}.docx`;
+    await call(`${API}/files/${da.id}/copy?supportsAllDrives=true`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+    await Schutz.hinweis(`Word-Datei „${da.name}“`, [`Die Datei war in Drive von Hand geändert. Die App hat sie neu erzeugt, deine Fassung liegt daneben als „${name}“`]);
+  }
+
+  // Gemeinsame Listen (eine JSON-Datei in _app für alle Geräte): lesen, ändern, zurückschreiben. Hat ein anderes Gerät dazwischen
+  // geschrieben, läuft fn noch einmal auf dem neuen Stand. Zwischen Prüfung und Schreiben bleibt nur der Bruchteil einer Sekunde.
+  let frisch = 0;   // beim erneuten Versuch die Änderungszeit direkt an der Datei lesen, die Dateisuche kann einige Sekunden nachhängen
+  async function wiederholen(fn) {
+    for (let i = 0; ; i++) {
+      if (i) frisch++;
+      try { return await fn(); }
+      catch (err) { if (!err.konflikt || i >= 4) throw err; }
+      finally { if (i) frisch--; }
+      await new Promise(r => setTimeout(r, 300 * (i + 1) + Math.random() * 400));
+    }
+  }
+  async function listeLesen(name, dir, leer) {
+    const f = (await list(`name='${esc(name)}' and '${esc(dir)}' in parents and trashed=false`, 'files(id,modifiedTime)', 'modifiedTime desc'))[0];
+    if (!f) return { l: leer, id: null, stand: null };
+    const stand = frisch ? (await meta(f.id, 'id,modifiedTime')).modifiedTime : f.modifiedTime;   // vor dem Inhalt
+    return { l: await readJson(f.id), id: f.id, stand };
+  }
+  const listeSchreiben = (name, dir, l, x) => upload(name, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), dir, x.id || undefined, x.stand);
 
   // Große Dateien (Pläne, Gutachten): fortsetzbarer Upload. Die einfache Übertragung ist laut Google nur bis 5 MB vorgesehen.
   async function uploadGross(name, mime, blob, parentId) {
@@ -268,6 +306,6 @@ const Drive = (() => {
     }
   }
   function cacheLeeren() { cache.clear(); }
-  return { bleibt, bleibenAus, weiterleiten, rueckAdresse, get rueckkehr() { return rueckkehr; }, aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, uploadGross, readJson, blob, esc,
+  return { bleibt, bleibenAus, weiterleiten, rueckAdresse, get rueckkehr() { return rueckkehr; }, aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, uploadGross, wiederholen, listeLesen, listeSchreiben, standNach: id => selbst.get(id), readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();

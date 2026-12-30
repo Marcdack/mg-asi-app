@@ -264,15 +264,16 @@ const Gef = (() => {
   const liste = async () => (await DB.setting('gefListe')) || { format: FORMAT, eintraege: [] };
   const istWeg = (x, am) => !!am && am >= (x.uebertragen || '');
   async function eintraege() { const weg = (await DB.setting('gefWeg')) || {}; return (await liste()).eintraege.filter(x => !istWeg(x, x.entfernt) && !istWeg(x, weg[x.id])); }
-  async function uebersichtAbgleichen(appDir, neu = []) {
-    const f = await Drive.findFile(LISTE, appDir), l = f ? await Drive.readJson(f.id) : { format: FORMAT, eintraege: [] };
+  const uebersichtAbgleichen = (appDir, neu = []) => Drive.wiederholen(() => uebersichtEinmal(appDir, neu));
+  async function uebersichtEinmal(appDir, neu) {
+    const x0 = await Drive.listeLesen(LISTE, appDir, { format: FORMAT, eintraege: [] }), l = x0.l;
     if (l.format !== FORMAT) throw new Error(`${LISTE}: unbekanntes Format.`);
     const weg = { ...((await DB.setting('gefWeg')) || {}) };
     let anders = neu.length > 0;
     for (const x of l.eintraege) if (weg[x.id] && istWeg(x, weg[x.id]) && x.entfernt !== weg[x.id]) { x.entfernt = weg[x.id]; anders = true; }
     if (anders) {
       const ids = new Set(neu.map(x => x.id)); l.eintraege = [...l.eintraege.filter(x => !ids.has(x.id)), ...neu]; l.geaendert = new Date().toISOString();
-      await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined);
+      await Drive.listeSchreiben(LISTE, appDir, l, x0);
     }
     await DB.setting('gefListe', l);
     const jetzt = (await DB.setting('gefWeg')) || {}; for (const [id, am] of Object.entries(weg)) if (jetzt[id] === am) delete jetzt[id];

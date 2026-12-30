@@ -484,18 +484,18 @@ const Bn = (() => {
     return anzahl;
   }
   // Gemeinsame Übersicht lesen, eigene Einträge und „Erstbesuch vor der App“ ergänzen, zurückschreiben
-  async function uebersicht(appDir, neuEintraege = []) {
+  const uebersicht = (appDir, neuEintraege = []) => Drive.wiederholen(() => uebersichtEinmal(appDir, neuEintraege));
+  async function uebersichtEinmal(appDir, neuEintraege) {
     Busy.text('Abgleich: Übersicht Betreuungsnachweise …');
     const merk = (await DB.setting('bnAltNeu')) || [];
-    const f = (await Drive.list(`name='${LISTE}' and '${appDir}' in parents and trashed=false`, 'files(id,modifiedTime)', 'modifiedTime desc'))[0];
-    let l = f ? await Drive.readJson(f.id) : { format: FORMAT, eintraege: [], altbestand: [] };
+    const x0 = await Drive.listeLesen(LISTE, appDir, { format: FORMAT, eintraege: [], altbestand: [] }), l = x0.l;
     if (l.format !== FORMAT) throw new Error('Übersicht Betreuungsnachweise hat ein unbekanntes Format.');
     if (neuEintraege.length || merk.some(x => !l.altbestand.includes(x))) {
       const ids = new Set(neuEintraege.map(x => x.id));
       l.eintraege = [...l.eintraege.filter(x => !ids.has(x.id)), ...neuEintraege];
       l.altbestand = [...new Set([...l.altbestand, ...merk])];
       l.geaendert = new Date().toISOString();
-      await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined);
+      await Drive.listeSchreiben(LISTE, appDir, l, x0);
     }
     await DB.setting('bnAltNeu', []);
     await DB.setting('bnListe', l);

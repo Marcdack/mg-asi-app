@@ -168,13 +168,15 @@ const Bau = (() => {
   const neuerMangel = (punkt, datum) => ({ id: DB.id('m'), punkt: punkt || '', text: '', ort: '', firmaId: '', stufe: 'mangel', massnahme: '', frist: plusTage(datum, 7) });
   async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'baufoto').sort((a, b) => a.nr - b.nr); }
 
-  // Zwei Stände derselben Baustelle zusammenführen: je Eintrag gilt der neuere Zeitstempel
+  // Zwei Stände derselben Baustelle zusammenführen. a.basis = zuletzt gemeinsamer Stand: Verschiedene Felder werden vereint, bei
+  // demselben Feld gilt der neuere Eintrag und die ersetzte Angabe steht im Infocenter (hin). Ohne basis gilt je Eintrag der neuere.
   const LISTEN = ['firmen', 'vorgaenge', 'einrichtungen', 'ueber', 'staende', 'fach', 'fachteile', 'fachstaende', 'unterlagen', 'auswertungen', 'aufwand', 'herkunft', 'angebote', 'fotos'];
-  function mischen(a, b) {
-    const liste = (x, y) => { const m = new Map((x || []).map(q => [q.id, q])); for (const q of y || []) { const v = m.get(q.id); if (!v || String(v.g) < String(q.g)) m.set(q.id, q); } return [...m.values()]; };
-    const planN = String(a.planG || '') >= String(b.planG || '') ? a : b;   // Angaben zum SiGe-Plan (js/sige.js)
-    const neuer = String(a.stammG) >= String(b.stammG) ? a : b;
-    return { ...a, kunde: neuer.kunde, stamm: neuer.stamm, status: neuer.status, stammG: neuer.stammG, plan: planN.plan, planG: planN.planG, ...Object.fromEntries(LISTEN.map(k => [k, liste(a[k], b[k])])), maengel: liste(a.maengel, b.maengel), begehungen: liste(a.begehungen, b.begehungen) };
+  function mischen(a, b, hin = []) {
+    const bs = a.basis, eins = (z, x, y, was) => { const r = Schutz.eintrag(z, x, y, false); if (r.konflikte.length) hin.push([was, r]); return r.wert; };
+    const liste = (n, was) => { const m = new Map((a[n] || []).map(q => [q.id, q])), z = new Map(((bs && bs[n]) || []).map(q => [q.id, q])); for (const q of b[n] || []) { const v = m.get(q.id); m.set(q.id, v ? eins(z.get(q.id), v, q, was) : q); } return [...m.values()]; };
+    const teil = (n, was) => { const h = x => x && { ...n(x) }, r = eins(bs && h(bs), h(a), h(b), was); return r; };
+    const plan = teil(x => ({ w: x.plan, g: x.planG }), 'Angaben zum SiGe-Plan'), st = teil(x => ({ stamm: x.stamm, kunde: x.kunde, status: x.status, g: x.stammG }), 'Stammdaten');
+    return { ...a, kunde: st.kunde, stamm: st.stamm, status: st.status, stammG: st.g, plan: plan.w, planG: plan.g, ...Object.fromEntries(LISTEN.map(k => [k, liste(k, k === 'firmen' ? 'Firma' : k === 'fotos' ? 'Foto' : 'Eintrag')])), maengel: liste('maengel', 'Mangel'), begehungen: liste('begehungen', 'Begehung') };
   }
   const inhalt = b => ({ format: 'mg-asi-baustelle/1', id: b.id, kunde: b.kunde, status: b.status, stamm: b.stamm, stammG: b.stammG, plan: b.plan, planG: b.planG, ...Object.fromEntries(LISTEN.map(k => [k, b[k] || []])), maengel: b.maengel, begehungen: b.begehungen, erstellt: b.erstellt });
   const abdruck = b => JSON.stringify([b.status, b.kunde, b.stamm, b.plan || null, ...[...LISTEN, 'maengel', 'begehungen'].map(k => [...(b[k] || [])].sort((x, y) => x.id.localeCompare(y.id)))]);
@@ -582,16 +584,22 @@ const Bau = (() => {
       const j = await Drive.readJson(f.id);
       if (j.format !== 'mg-asi-baustelle/1' || j.id !== id) throw new Error(`${f.name}: unbekanntes Format.`);
       const k = kunden.find(q => api.kSchl(q) === j.kunde.key);
-      if (!vor) { await DB.put('baustellen', { ...j, kundeId: k ? k.id : null, driveId: f.id, driveMod: f.modifiedTime, offen: false, geaendert: jetzt() }); continue; }
-      await aendern('baustellen', id, b => { const m = mischen(b, j); Object.assign(b, m, { kundeId: k ? k.id : b.kundeId, driveId: f.id, driveMod: f.modifiedTime, offen: abdruck(m) !== abdruck(j) }); });
+      if (!vor) { await DB.put('baustellen', { ...j, kundeId: k ? k.id : null, driveId: f.id, driveMod: f.modifiedTime, basis: Schutz.kopie(inhalt(j)), offen: false, geaendert: jetzt() }); continue; }
+      let hin = [];
+      const b2 = await aendern('baustellen', id, b => { hin = []; const m = mischen(b, j, hin); Object.assign(b, m, { kundeId: k ? k.id : b.kundeId, driveId: f.id, driveMod: f.modifiedTime, basis: Schutz.kopie(inhalt(j)), offen: abdruck(m) !== abdruck(j) }); });
+      for (const [was, r] of hin) await Schutz.ersetzt(`Baustelle ${b2.stamm.name || ''}: ${was}`, r, p => (STAMM.find(s => s.k === p[p.length - 1]) || {}).t, '#bau/' + id);
     }
   }
-  async function baustelleHochladen(id, dir) {
-    const b = await DB.get('baustellen', id), stand = b.geaendert;
-    const fid = await Drive.upload(`Baustelle_${id}.json`, 'application/json', new Blob([JSON.stringify(inhalt(b), null, 2)], { type: 'application/json' }), dir, b.driveId || undefined);
-    const mod = (await Drive.meta(fid, 'id,modifiedTime')).modifiedTime;
+  // Zwischen Laden und Hochladen liegen Fotos und Dokumente. Hat ein anderes Gerät in dieser Zeit geschrieben: neu laden, zusammenführen
+  const baustelleHochladen = (id, dir, appDir) => Drive.wiederholen(async () => {
+    try { return await baustelleEinmal(id, dir); } catch (err) { if (err.konflikt) await laden(appDir); throw err; }
+  });
+  async function baustelleEinmal(id, dir) {
+    const b = await DB.get('baustellen', id), stand = b.geaendert, daten = inhalt(b);
+    const fid = await Drive.upload(`Baustelle_${id}.json`, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, b.driveId || undefined, b.driveId ? b.driveMod : null);
+    const mod = Drive.standNach(fid);
     // Während des Hochladens geändert: bleibt offen
-    await aendern('baustellen', id, x => { x.driveId = fid; x.driveMod = mod; if (x.geaendert === stand) x.offen = false; });
+    await aendern('baustellen', id, x => { x.driveId = fid; x.driveMod = mod; x.basis = Schutz.kopie(daten); if (x.geaendert === stand) x.offen = false; });
   }
   async function abgleich(kundenOrdner, appDir, nur) {
     await laden(appDir); await Unt.kalkAbgleich(appDir);
@@ -605,7 +613,7 @@ const Bau = (() => {
         // Kunde erst nach der Baustelle angelegt: Ordner anlegen und Schlüssel nachziehen, sonst findet ihn kein anderes Gerät
         const k = await kundeVon(b); if (k && k.typ === 'ind' && !k.driveFolderId) await kundenOrdner(k);
         const key = k && api.kSchl(await DB.get('kunden', k.id)); if (key && key !== b.kunde.key) await baustelle(b.id, x => { x.kunde = { ...x.kunde, key }; x.stammG = jetzt(); });
-        n += await BFoto.hochladen(await DB.get('baustellen', b.id), kundenOrdner); n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Unt.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Ang.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir); n++;
+        n += await BFoto.hochladen(await DB.get('baustellen', b.id), kundenOrdner); n += await Sige.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Fach.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Unt.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); n += await Ang.hochladen(await DB.get('baustellen', b.id), kundenOrdner, appDir); await baustelleHochladen(b.id, dir, appDir); n++;
       } catch (err) { console.error('Baustelle', err); fehler.push(`${b.stamm.name}: ${err.message || err}`); }
     }
     if (!nur && (await DB.all('baustellen')).length) try { await Mpl.laden(); } catch (err) { console.error('Mutterplan', err); fehler.push(err.message || String(err)); }

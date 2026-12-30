@@ -187,35 +187,53 @@ const Fst = (() => {
     c.geprueft = Date.now();
     try {
       const a = await auswertungLesen(c.begId, j); c.fotoFehler = '';
-      if (a && (!c.foto || a.fileId !== c.foto.fileId || a.stand !== c.foto.stand)) { const z = zusammen(c.liste, j, a.punkte); c.liste = z.liste; c.foto = a; }
+      if (a && (!c.foto || a.fileId !== c.foto.fileId || a.stand !== c.foto.stand)) { const z = zusammen(c.liste, j, a.punkte); c.liste = z.liste; if (c.basis) c.basis = Schutz.kopie(zusammen(c.basis, j, a.punkte).liste); c.foto = a; }
     } catch (err) { console.warn('Fotoauswertung nicht gelesen', err); c.fotoFehler = err.message || String(err); }
     return c;
   }
   async function laden(begId, j, sofort) {
+    // Hier nichts geändert, aber auf einem anderen Gerät gespeichert: neu aus Drive lesen (höchstens einmal je Minute nachsehen)
+    if (cur && cur.begId === begId && !cur.geaendert && cur.fileId && (sofort || Date.now() - cur.gesehen > 60000)) {
+      try { cur.gesehen = Date.now(); if ((await Drive.meta(cur.fileId, 'id,modifiedTime')).modifiedTime !== cur.mod) cur = null; } catch (err) { console.warn('Feststellungen nicht geprüft', err); }
+    }
     if (cur && cur.begId === begId) return auswertungHolen(cur, j, sofort);
     const entwurf = await DB.setting('fst_' + begId);
-    let gesp = null, fileId = null, gespeichert = null;
-    if (entwurf && entwurf.geaendert) { gesp = entwurf.liste; fileId = entwurf.fileId || null; gespeichert = entwurf.gespeichert || null; }
+    let gesp = null, fileId = null, gespeichert = null, mod = null, basis = null;
+    if (entwurf && entwurf.geaendert) { gesp = entwurf.liste; fileId = entwurf.fileId || null; gespeichert = entwurf.gespeichert || null; mod = entwurf.mod || null; basis = entwurf.basis || null; }
     else {
       try {
         const dir = await ordnerVon(begId, j), f = await Drive.findFile(dateiName(j), dir);
-        if (f) { const d = await Drive.readJson(f.id); gesp = d.liste || []; fileId = f.id; gespeichert = d.stand || null; }
+        if (f) { mod = (await Drive.meta(f.id, 'id,modifiedTime')).modifiedTime; const d = await Drive.readJson(f.id); gesp = d.liste || []; fileId = f.id; gespeichert = d.stand || null; }
       } catch (err) { console.warn('Feststellungen nicht gelesen', err); }
     }
     const z = zusammen(gesp, j);
-    cur = { begId, liste: z.liste, weg: z.weg, fileId, gespeichert, geaendert: !!(entwurf && entwurf.geaendert) };
+    cur = { begId, liste: z.liste, weg: z.weg, fileId, gespeichert, geaendert: !!(entwurf && entwurf.geaendert), mod, gesehen: Date.now(), basis: basis || (entwurf && entwurf.geaendert ? null : Schutz.kopie(z.liste)) };
     return auswertungHolen(cur, j, true);
   }
-  const entwurfSichern = () => cur && DB.setting('fst_' + cur.begId, { liste: cur.liste, fileId: cur.fileId, gespeichert: cur.gespeichert, geaendert: cur.geaendert });
+  const entwurfSichern = () => cur && DB.setting('fst_' + cur.begId, { liste: cur.liste, fileId: cur.fileId, gespeichert: cur.gespeichert, geaendert: cur.geaendert, mod: cur.mod, basis: cur.basis });
 
+  const LABEL = { titel: 'Titel', feststellung: 'Feststellung', code: 'Priorität', massnahmen: 'Maßnahmen', faktor: 'GfB-Faktor', ew: 'EW', es: 'ES', ba: 'Betriebsanweisung', aktiv: 'übernehmen', wer: 'Zuständig', frist: 'Frist', bestaetigt: 'bestätigt' };
   async function speichern(begId, j) {
     const c = await laden(begId, j);
     const dir = await ordnerVon(begId, j);
+    // Inzwischen auf einem anderen Gerät gespeichert: zusammenführen, bei demselben Feld fragen
+    if (!c.fileId) c.fileId = ((await Drive.findFile(dateiName(j), dir)) || {}).id || null;
+    if (c.fileId) {
+      const mod = (await Drive.meta(c.fileId, 'id,modifiedTime')).modifiedTime;
+      if (mod !== c.mod) {
+        const dort = zusammen((await Drive.readJson(c.fileId)).liste || [], j, c.foto ? c.foto.punkte : null).liste, r = Schutz.mischen(c.basis, c.liste, dort, ['ausFoto']);
+        if (r.konflikte.length) {
+          const alle = [...c.liste, ...dort], wahl = await Schutz.fragen('Die Liste der Feststellungen', r.konflikte, p => { const x = p[0] && alle.find(y => y.key === p[0].key); return `${(x && x.titel) || 'Feststellung'}, ${LABEL[p[1]] || p[1] || 'Eintrag'}`; });
+          if (!wahl) throw new Error('Abgebrochen, es wurde nichts ersetzt');
+          r.wert = Schutz.waehlen(r.wert, r.konflikte, wahl);
+        }
+        c.liste = r.wert; c.basis = Schutz.kopie(dort); c.mod = mod; c.geaendert = true; await entwurfSichern();
+      }
+    }
     const stand = new Date().toISOString();
     const daten = { format: 'mg-asi-feststellungen/1', begehung: { fileId: begId, datum: j.datum }, kunde: j.kunde, stand, liste: c.liste };
-    c.fileId = await Drive.upload(dateiName(j), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir,
-      c.fileId || ((await Drive.findFile(dateiName(j), dir)) || {}).id || undefined);
-    c.gespeichert = stand; c.geaendert = false;
+    c.fileId = await Drive.upload(dateiName(j), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, c.fileId || undefined, c.fileId ? c.mod : null);
+    c.gespeichert = stand; c.geaendert = false; c.mod = Drive.standNach(c.fileId); c.gesehen = Date.now(); c.basis = Schutz.kopie(c.liste);
     await DB.setting('fst_' + begId, null);
     return c;
   }
