@@ -2,6 +2,7 @@
 // Neuer Unterpunkt = neuer Eintrag in PUNKTE, symbol aus SYMBOL in js/menue.js.
 const Sig = (() => {
   const PUNKTE = [
+    { id: 'einl', name: 'Kundendaten einlesen', kurz: 'Dateien von der Festplatte wählen, Kunde und Baustelle dazu anlegen.', symbol: 'laden', href: '#unt/-neu' },
     { id: 'betr', name: 'Baustellen&shy;betreuung allgemein', kurz: 'Baustelle anlegen, begehen, Mängel verfolgen, Protokoll mit Fotos.', symbol: 'helm', href: '#bau' },
     { id: 'unt', name: 'Kundenunterlagen und Kalkulation', kurz: 'Unterlagen des Kunden auswerten lassen, Aufwand und Preis für ein Angebot ableiten.', symbol: 'brief', href: '#unt' },
     { id: 'plp', name: 'Prüfliste Planungsphase', kurz: 'Grundsätze des Arbeitsschutzes in Planung und Ausschreibung prüfen, nach RAB 33.', symbol: 'haken', href: '#plp' },
