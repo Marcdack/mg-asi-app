@@ -1,7 +1,7 @@
 // Feststellungen aus den Mängeln der Checklisten (Desktop, Begehung im Detail).
 // In den myASI-Checklisten markierte Mängel werden hier zu Feststellungen: Titel, Code P1–P4/NV, Maßnahmen (T/O/P/S, mehrere),
 // vorgeschlagener GfB-Faktor (myASI-Matrix 1.1–11.10) und BA-Vorschlag mit Farbe nach Masterregelwerk V3 (BA.farbe).
-// Ablage: Feststellungen_<Datum>_<HHMM>.json neben der Begehungsdatei. Eigene Datei, damit ein erneuter Abgleich vom Handy
+// Ablage: Feststellungen_<Datum>_<Kennung>.json (Kennung = HHMM, bei gleicher Uhrzeit HHMM-2, siehe app.js) neben der Begehungsdatei. Eigene Datei, damit ein erneuter Abgleich vom Handy
 // (überschreibt Begehung_*.json) die Bearbeitung am Desktop nicht löscht. Die Aufträge Bericht, GfB und Betriebsanweisungen
 // bekommen die Liste mit (Format mg-asi-feststellungen/1) und zusätzlich fertig umgesetzt in das jeweilige Zielformat.
 // Vor Ort erfasste Feststellungen (js/vof.js, quelle 'vorort') stehen am Anfang der Liste, mit Zuständigem und Frist.
@@ -178,7 +178,7 @@ const Fst = (() => {
     return { liste, weg };
   }
 
-  const dateiName = j => `Feststellungen_${j.datum}_${j.beginn ? new Date(j.beginn).toTimeString().slice(0, 5).replace(':', '') : 'ohneZeit'}.json`;
+  const dateiName = j => `Feststellungen_${j.datum}_${j.kennung ? j.kennung : j.beginn ? new Date(j.beginn).toTimeString().slice(0, 5).replace(':', '') : 'ohneZeit'}.json`;
   async function ordnerVon(begId, j) { return (j.ablage && j.ablage.begehung && j.ablage.begehung.ordnerId) || Drive.parents(begId); }
 
   // Eine neue Fotoauswertung kann eintreffen, während die Begehung offen ist: höchstens einmal je Minute nachsehen, vor Aufträgen immer

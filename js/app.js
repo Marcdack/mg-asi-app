@@ -272,14 +272,14 @@
       const hier = new Set(bs.map(b => b.jsonId).filter(Boolean));
       const fremd = dc ? dc.liste.filter(x => !hier.has(x.id) && !aus.has(x.id)) : [];
       const geraet = () => `<div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}">
-        <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)}</span></span>
+        <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)} ${uhr(b.beginn)}</span></span>
         <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>
         <button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}" >Entfernen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
         <p class="mut">Entfernen nimmt den Besuch mit Fotos und SDB nur aus diesem Gerät. Originale in Galerie/Download und bereits nach Drive übertragene Dateien bleiben erhalten.</p>`;
       const drive = () => `<div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
-          <span class="grow">${e(x.kunde.name)}<br><span class="mut">${datumDE(x.datum)} · ${x.fotos} Fotos</span></span>
+          <span class="grow">${e(x.kunde.name)}<br><span class="mut">${datumDE(x.datum)} ${uhr(x.beginn)} · ${x.fotos} Fotos</span></span>
           <span class="badge ok">in Drive</span></a>
-          ${Desktop.entfKnopf('begehungen', x.id, false, `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.'}</span>`}</div>
+          ${Desktop.entfKnopf('begehungen', x.id, false, `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}, ${uhr(x.beginn)} Uhr`)}</div>`).join('') || `<span class="mut">${dc ? 'keine' : 'Noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.'}</span>`}</div>
         ${dc ? `<p class="mut">Stand ${new Date(dc.geladen).toLocaleString('de-DE')}. Laufende Erfassungen bleiben auf dem Gerät, auf dem sie erfasst werden.</p>` : ''}`;
       return Menue.seite('besuche', arg, 'Besuche', [
         { href: '#begneu', symbol: 'plus', titel: 'Neue Begehung', klein: 'Kunde wählen', haupt: 1 },
@@ -531,7 +531,7 @@
           const k = await DB.get('kunden', b.kundeId);
           const dateien = await DB.byIndex('dateien', 'besuch', b.id);
           const imDrive = b.status === 'synchronisiert' || dateien.some(d => d.driveId);
-          if (!Vorgang.entfernenOk({ was: `Besuch ${k ? k.name : ''} vom ${datumDE(b.datum)} mit ${dateien.length} Foto(s)/SDB`, imDrive,
+          if (!Vorgang.entfernenOk({ was: `Besuch ${k ? k.name : ''} vom ${datumDE(b.datum)}, ${uhr(b.beginn)} Uhr, mit ${dateien.length} Foto(s)/SDB`, imDrive,
             zusatz: b.status === 'synchronisiert' ? 'Die Begehung steht danach weiter unter „Von anderen Geräten (Drive)“ und am PC.' : imDrive ? 'Noch nicht übertragene Teile gehen verloren.' : '' })) return;
           for (const d of dateien) await DB.del('dateien', d.id);
           await DB.del('besuche', b.id);
@@ -1157,6 +1157,21 @@
     await besuchAendern(x => { if (x.status !== 'synchronisiert' || x.ckGeaendert) return; x.checkliste = ckAus(j); x.ckBasis = ckAus(j); x.jsonMod = mod; x.docxId = (j.ablage && j.ablage.checklisteDocx) || x.docxId; }, false, b.id);
   }
 
+  // Kennung der Begehung für alle Dateinamen: Uhrzeit des Beginns (HHMM), bei gleicher Uhrzeit HHMM-2, HHMM-3 …
+  // So bekommen zwei Begehungen am selben Tag beim selben Kunden nie gleichnamige Fotos, Checklisten oder SDB.
+  // Sie wird vor der ersten Datei vergeben und bleibt dann. Schon übertragene Begehungen ohne Kennung behalten ihre alten Namen.
+  async function kennungVergeben(b, begDir) {
+    const aus = `${b.datum}|${b.beginn || ''}`;
+    if (b.jsonId || (b.kennung && b.kennungAus === aus)) return;
+    const eigene = new Set([b.docxId, ...Object.values(b.cklDocx || {})].filter(Boolean));
+    const belegt = new Set((await Drive.list(`'${Drive.esc(begDir)}' in parents and trashed=false`, 'files(id,name)')).filter(f => !eigene.has(f.id))
+      .map(f => (f.name.match(/^(?:Begehung|Checkliste|Feststellungen|Fotoauswertung)_\d{4}-\d\d-\d\d_(.+)\.(?:json|docx)$/) || [])[1]).filter(Boolean));
+    for (const x of await DB.all('besuche')) if (x.id !== b.id && x.kundeId === b.kundeId && x.datum === b.datum && x.kennung) belegt.add(x.kennung);
+    const zeit = uhr(b.beginn).replace(':', '') || 'ohneZeit';
+    let kz = zeit; for (let i = 2; belegt.has(kz); i++) kz = `${zeit}-${i}`;
+    b.kennung = kz; b.kennungAus = aus; await DB.put('besuche', b);
+  }
+
   // Einen abgeschlossenen Besuch nach Drive übertragen (Fotos, SDB, Checklisten, Word, JSON); liefert Anzahl Dateien
   async function besuchHochladen(b, ids, bNr, bAnz) {
     let n = 0;
@@ -1165,6 +1180,8 @@
     const stand = b.jsonId ? await ckZusammen(b) : null;
     const kid = await kundenOrdner(k, ids, true);
     const begDir = await Drive.ensureFolder(b.datum, await Drive.ensureFolder('040_Begehungen', kid));
+    await kennungVergeben(b, begDir);
+    const kz = b.kennung ? '_' + b.kennung : '';
     const dateien = await DB.byIndex('dateien', 'besuch', b.id);
     const fotos = dateien.filter(d => d.art === 'foto' && d.auswahl);
     if (fotos.length) {
@@ -1175,7 +1192,7 @@
         fNr++;
         if (f.driveId) continue;
         Busy.text(`Abgleich: Besuch ${bNr} von ${bAnz}, Foto ${fNr} von ${fotos.length} …`);
-        f.dateiname = `${b.datum}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
+        f.dateiname = `${b.datum}${kz}_${sauber(f.bereich)}_${String(f.nr).padStart(3, '0')}.jpg`;
         f.driveId = await Drive.upload(f.dateiname, 'image/jpeg', f.blob, bildDir); f.driveParent = bildDir; delete f.original;   // übertragen, unmarkierte Fassung wird nicht mehr gebraucht
         await DB.put('dateien', f); n++;
       }
@@ -1186,7 +1203,9 @@
       for (const s of sdbs) {
         if (s.driveId) continue;
         const ext = s.mime === 'application/pdf' ? 'pdf' : 'jpg';
-        s.driveName = `SDB_${sauber(s.produkt || 'unbenannt')}_${b.datum}.${ext}`;
+        const sName = `SDB_${sauber(s.produkt || 'unbenannt')}_${b.datum}${kz}`;   // mehrere Seiten oder Blätter zum selben Produkt: _2, _3 …
+        s.driveName = `${sName}.${ext}`;
+        for (let i = 2; sdbs.some(x => x !== s && x.driveId && x.driveName === s.driveName); i++) s.driveName = `${sName}_${i}.${ext}`;
         s.driveId = await Drive.upload(s.driveName, s.mime, s.blob, gDir);
         await DB.put('dateien', s); n++;
       }
@@ -1198,7 +1217,7 @@
     const daten = {
       format: 'mg-asi-begehung/1', app: CONFIG.appVersion, checklisteVersion: CHECKLISTE.version,
       kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
-      datum: b.datum, beginn: b.beginn, ende: b.ende, anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
+      datum: b.datum, beginn: b.beginn, ende: b.ende, ...(b.kennung ? { kennung: b.kennung } : {}), anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
       bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
       fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })),
       feststellungen: Vof.daten(b, fotos),
@@ -1207,7 +1226,7 @@
       status: 'erfasst', uebertragen: new Date().toISOString()
     };
     // Checkliste zusätzlich als Word-Datei neben der Begehungsdatei
-    const hhmm = uhr(b.beginn).replace(':', '') || 'ohneZeit';
+    const hhmm = b.kennung || uhr(b.beginn).replace(':', '') || 'ohneZeit';
     b.docxId = await Drive.upload(`Checkliste_${b.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(daten), begDir, b.docxId || undefined);
     const kPfad = await Dateien.kundenPfad(k);
     daten.ablage = {
@@ -1231,7 +1250,7 @@
     let n = 0, i = 0;
     for (const b of besuche) {
       try { n += await besuchHochladen(b, ids, ++i, besuche.length); }
-      catch (err) { console.error(err); fehler.push(`Begehung vom ${datumDE(b.datum)}: ${err.message || err}`); if (!navigator.onLine) break; }
+      catch (err) { console.error(err); fehler.push(`Begehung vom ${datumDE(b.datum)} ${uhr(b.beginn)}: ${err.message || err}`); if (!navigator.onLine) break; }
     }
     if (fehler.length) throw new Error(fehler.join('; '));
     return n;

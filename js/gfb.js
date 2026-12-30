@@ -381,7 +381,7 @@ const GfB = (() => {
         ? await Ckl.wordFuellen(ck._kat, { w: v.w, t: v.t, f: v.f || {}, n: v.n, m: {}, fotos: {} },
           { kunde: p.kunde.name, nr: p.kunde.nr, sifa: p.kopf.sifa, beratungMit: p.kopf.beratungMit, betriebsteil: p.kopf.betriebsteil || p.bereich, datum: p.kopf.datum ? api.datumDE(p.kopf.datum) : '' }, {})
         : await wordFuellen(ck, v, p);
-      const name = `Checkliste-GfB_${san(kurz(ck.vorlage))}_${p.kopf.datum}.docx`;
+      const name = `Checkliste-GfB_${san(kurz(ck.vorlage))}_${p.kopf.datum}${p.erstellt ? '_' + new Date(p.erstellt).toTimeString().slice(0, 5).replace(':', '') : ''}.docx`;
       const alt = p.drive.docx[v.id];
       p.drive.docx[v.id] = await Drive.upload(alt ? name : name, DOCX, blob, dir, alt || undefined);
     }
@@ -458,7 +458,7 @@ const GfB = (() => {
     await Drive.signIn(true);
     const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
     const auf = await Drive.ensureFolder('auftraege', app);
-    await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_vorlage-anfordern_${san(x.name).slice(0, 60)}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
+    await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_vorlage-anfordern_${san(x.name).slice(0, 60)}_${auftrag.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
     if (!cur.anfordern.some(a => gleich(a, id))) cur.anfordern.push(id);
     await sichern(cur);
   }

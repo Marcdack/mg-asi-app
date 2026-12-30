@@ -239,7 +239,7 @@ const Desktop = (() => {
             <td>${datumDE(x.datum)}</td>
             <td>${e(x.kunde.name)} <span class="badge ${x.kunde.typ === 'ind' ? 'ind' : ''}">${x.kunde.typ === 'ind' ? 'Individual' : e(x.kunde.nr || 'ASD')}</span></td>
             <td>${e(x.anlass || '')}</td><td>${uhr(x.beginn)}–${uhr(x.ende) || '?'}</td><td>${x.fotos}</td><td>${x.sdb}</td>
-            <td>${entfKnopf('begehungen', x.id, aus.has(x.id), `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}`)}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">keine</td></tr>'}
+            <td>${entfKnopf('begehungen', x.id, aus.has(x.id), `Begehung ${x.kunde.name} vom ${datumDE(x.datum)}, ${uhr(x.beginn)} Uhr`)}</td></tr>`).join('') || '<tr><td colspan="7" class="mut">keine</td></tr>'}
         </tbody></table>
         <p class="mut">Entfernen ändert nur diese Liste, auf allen Geräten. Dateien in Drive und Stammdaten bleiben unverändert.</p>` : ''}`;
       const besuche = await DB.all('besuche'), offen = besuche.filter(b => b.status === 'erfassung').length, warten = besuche.filter(b => b.status === 'abgeschlossen' || b.ckGeaendert).length;
@@ -352,7 +352,7 @@ const Desktop = (() => {
     const jetzt = new Date().toISOString();
     const auftrag = {
       format: 'mg-asi-auftrag/1', id: DB.id('a'), typ, erstellt: jetzt, status: 'offen',
-      kunde: j.kunde, begehung: { fileId: begId, datum: j.datum },
+      kunde: j.kunde, begehung: { fileId: begId, datum: j.datum, beginn: j.beginn || null, ...(j.kennung ? { kennung: j.kennung } : {}) },
       hinweis: hinweis.trim(),
       regeln: j.kunde.typ === 'ind'
         ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.'
@@ -361,7 +361,7 @@ const Desktop = (() => {
       ...(await Fst.fuerAuftrag(typ, begId, j))
     };
     const o = await ordner();
-    const name = `Auftrag_${jetzt.slice(0, 10)}_${typ}_${(j.kunde.nr || j.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}.json`;
+    const name = `Auftrag_${jetzt.slice(0, 10)}_${typ}_${(j.kunde.nr || j.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}_${auftrag.id}.json`;
     await Drive.upload(name, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), o.auf);
     await auftraegeLaden(true);
     api.toast(`Auftrag „${t.name}“ angelegt.`);
@@ -403,7 +403,7 @@ const Desktop = (() => {
           for (const p of j.checkliste.flatMap(a => a.punkte)) Object.assign(p, { antwort: '', notiz: '' }, r.wert[p.id]);
           j.geaendert = new Date().toISOString();
           const dir = (j.ablage && j.ablage.begehung && j.ablage.begehung.ordnerId) || await Drive.parents(id);
-          const hhmm = j.beginn ? new Date(j.beginn).toTimeString().slice(0, 5).replace(':', '') : 'ohneZeit';
+          const hhmm = j.kennung ? j.kennung : j.beginn ? new Date(j.beginn).toTimeString().slice(0, 5).replace(':', '') : 'ohneZeit';
           const docxId = await Drive.upload(`Checkliste_${j.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(j), dir,
             (j.ablage && j.ablage.checklisteDocx) || ((await Drive.findFile(`Checkliste_${j.datum}_${hhmm}.docx`, dir)) || {}).id || undefined);
           const pfad = `myASI/${j.kunde.typ === 'ind' ? CONFIG.indFolder + '/' + j.kunde.name : CONFIG.asdFolder + '/' + j.kunde.nr + '_' + j.kunde.name}/040_Begehungen/${j.datum}`;

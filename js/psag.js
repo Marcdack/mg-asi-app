@@ -322,7 +322,7 @@ const Psag = (() => {
   async function fotosHochladen(v, dir) {
     let n = 0, fDir = null; const l = await fotosVon(v.id);
     for (const [i, f] of l.entries()) {
-      const t = f.ref.split('.'), gi = v.geraete.findIndex(g => g.id === t[1]), g = v.geraete[gi], name = `Foto_${String(f.nr).padStart(3, '0')}_${san(g ? `Nr${gi + 1}_${g.name}${t[3] ? '_' + t[3].replace('_', '-') : ''}` : 'PSAgA')}.jpg`; if (f.driveId && f.dateiname === name) continue;
+      const t = f.ref.split('.'), gi = v.geraete.findIndex(g => g.id === t[1]), g = v.geraete[gi], name = `Foto_${String(f.nr).padStart(3, '0')}_${v.datum}_${v.zeit.replace(':', '')}_${san(g ? `Nr${gi + 1}_${g.name}${t[3] ? '_' + t[3].replace('_', '-') : ''}` : 'PSAgA')}.jpg`; if (f.driveId && f.dateiname === name) continue;
       Busy.text(`Abgleich: Prüfung PSAgA, Foto ${i + 1} von ${l.length} …`); fDir = fDir || await Drive.ensureFolder('Fotos', dir);
       f.driveId = await Drive.upload(name, 'image/jpeg', f.blob, fDir, f.driveId || undefined); f.dateiname = name; await DB.put('dateien', f); n++;
     }

@@ -483,7 +483,7 @@ const Bra = (() => {
           const am = jetzt(), a = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'brandschutzbericht', erstellt: am, status: 'offen', kunde, brandschutz: { id: v.id, fileId: jsonId, datum: v.datum, ordnerId: dir, prueflisteDocx: docxId },
             hinweis: 'Vorgehen nach ANWEISUNG_brandschutzbericht.md (_Module/11_Brandschutz/00_Anweisung): Bericht im Layout V5 mit brandschutz_bericht.py aus der JSON-Datei erzeugen. JEDES Foto der JSON-Datei ansehen und auswerten, auch Fotos ohne Mangel (art „pruefpunkt“ und „weitere“). Prioritäten und Feststellungen von Marco nicht ändern, weitere auf Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Zuerst Entwurf ohne Unterschrift, Endfassung erst nach Freigabe.',
             regeln: ['Nichts nach myASI übertragen.', 'Nichts erfinden, Unsicheres als nicht verifiziert kennzeichnen.'], ergebnis: null };
-          await Drive.upload(`Auftrag_${am.slice(0, 10)}_brandschutzbericht_${san(k.nr || k.name)}.json`, 'application/json', new Blob([JSON.stringify(a, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir)); auftrag = am;
+          await Drive.upload(`Auftrag_${am.slice(0, 10)}_brandschutzbericht_${san(k.nr || k.name)}_${a.id}.json`, 'application/json', new Blob([JSON.stringify(a, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir)); auftrag = am;
           await aendern(v.id, x => { x.auftragAngelegt = auftrag; });
         }
         await merken(v.id, { kundeId: k.id, kunde: api.kSchl(k), kundeName: k.name, datum: v.datum, docxId, pdfId, jsonId, ordnerId: dir, ...eintrag(v) });
