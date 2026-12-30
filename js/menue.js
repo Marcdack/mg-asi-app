@@ -32,7 +32,7 @@ const Menue = (() => {
     beg: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7"/>', stift: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
     uhr: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>', fach: '<path d="M4 6h16v12H4zM4 13h5l1 2h4l1-2h5"/>',
     euro: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5a4.5 4.5 0 1 0 0 7M7 11h6M7 13.5h6"/>', route: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/>', telefon: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3q0 3-3 3C10 21 3 14 3 6q0-3 3-3z"/>', bild: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/><path d="M15.5 9h.01"/>',
-    schild: '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6zM8.5 12l2.5 2.5 4.5-5"/>', gurt: '<path d="M8 3l4 6 4-6M12 9v5M6 14h12M8 14l-1 7M16 14l1 7M10 14v3h4v-3"/>',
+    feuer: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2.5 1.5-4 2.5-5 .3 1.6 1 2.4 2 3C10 8.5 10.5 5.5 12 3z"/>', schild: '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6zM8.5 12l2.5 2.5 4.5-5"/>', gurt: '<path d="M8 3l4 6 4-6M12 9v5M6 14h12M8 14l-1 7M16 14l1 7M10 14v3h4v-3"/>',
     helm: '<path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/>', code: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3zM14 8h2M8 14v2"/>'
   };
   const kachel = (ziel, symbol, titel, klein, marke = '', art = '') => { const t = ziel.startsWith('href') ? 'a' : ziel === 'label' ? 'label' : 'button type="button"'; return `<${t} class="mkachel ${art}" ${ziel}><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOL[symbol]}</svg>${marke}<b>${titel}</b>${klein ? `<small>${klein}</small>` : ''}</${t.split(' ')[0]}>`; };
@@ -167,7 +167,7 @@ const Menue = (() => {
     const dr = (kopf(fri).match(/(\d+) dringend/) || [])[1], bald = (kopf(fri).match(/(\d+) bald/) || [])[1];
     const logoFehlt = (kopf(logo).match(/\((.*?)\)<\/b>/) || [])[1] === 'keins';
     const begBlock = block('kBeg', `Begehungen (${nBeg})`, beg);
-    const vor = [[await gfb(), 'haken', 'GfB'], [await Pr.kundenBlock(k, 'regal'), 'regal', 'Regal&shy;prüfungen'], [await Pr.kundenBlock(k, 'leiter'), 'leiter', 'Leiter&shy;prüfungen'], [await Psa.kundenBlock(k), 'schild', 'PSA'], [await Gef.kundenBlock(k), 'flasche', 'Gefahr&shy;stoffe'],
+    const vor = [[await gfb(), 'haken', 'GfB'], [await Pr.kundenBlock(k, 'regal'), 'regal', 'Regal&shy;prüfungen'], [await Pr.kundenBlock(k, 'leiter'), 'leiter', 'Leiter&shy;prüfungen'], [await Psa.kundenBlock(k), 'schild', 'PSA'], [await Bra.kundenBlock(k), 'feuer', 'Brandschutz'], [await Gef.kundenBlock(k), 'flasche', 'Gefahr&shy;stoffe'],
       [await Bn.kundenBlock(k), 'stift', 'Betreuungs&shy;nachweise'], [await Kd.kundenBlock(k), 'blatt', 'Kunden&shy;dokumente'], [await Asa.kundenBlock(k), 'gruppe', 'ASA-Sitzungen'], [await Bau.kundenBlock(k), 'helm', 'Baustellen'], [await Lei.kundenBlock(k), 'euro', 'Leistungen']].filter(x => x[0]).map(([h, ...r]) => [zu(h), ...r]);
     const vKachel = ([h, symbol, t]) => auf(ziel(h), symbol, t, '', /Erstbesuch: fehlt/.test(kopf(h)) ? zahl('fehlt', 'fr-d') : zahl(anzahl(h) || '', /badge warn/.test(kopf(h)) ? 'fr-d' : ''));
     return `${await kundeKopf(k)}
@@ -191,7 +191,7 @@ const Menue = (() => {
       ${anruf || weg ? `<div class="${anruf && weg ? 'mzwei' : 'mzwei eins'}">${anruf}${weg}</div>` : ''}
       ${klein([kachel(`data-act="neuerBesuch" data-id="${e(k.id)}"`, 'beg', 'Neue Begehung', '', '', 'haupt voll'),
         direkt('gfb/neu~' + id, 'haken', 'GfB-Checkliste'), direkt(`pr/neu~${id}~regal`, 'regal', 'Regal&shy;prüfung'), direkt(`pr/neu~${id}~leiter`, 'leiter', 'Leiter&shy;prüfung'),
-        ab('kPsa', 'schild', 'PSA'), ab('kGef', 'flasche', 'Gefahr&shy;stoffe'), asd && direkt('bn/neu~' + id, 'stift', 'Betreuungs&shy;nachweis'), ab('kKd', 'blatt', 'Kunden&shy;dokumente'),
+        ab('kPsa', 'schild', 'PSA'), ab('kBra', 'feuer', 'Brandschutz'), ab('kGef', 'flasche', 'Gefahr&shy;stoffe'), asd && direkt('bn/neu~' + id, 'stift', 'Betreuungs&shy;nachweis'), ab('kKd', 'blatt', 'Kunden&shy;dokumente'),
         direkt('asa/neu~' + id, 'gruppe', 'ASA-Sitzung'), ab('kBau', 'helm', 'Baustellen'), asd && direkt('lei/neu~' + id, 'euro', 'Leistung')])}
       ${ent.length ? `<h3 class="mg">Weiterarbeiten</h3>${liste(ent.map(x => entwurfZeile(x, false)))}` : ''}
       <h3 class="mg">Zu diesem Kunden</h3>`;

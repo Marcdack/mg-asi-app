@@ -16,6 +16,7 @@ const Desktop = (() => {
     { id: 'sig', name: 'SiGeKo', kurz: 'Baustellenbetreuung, SiGe-Plan, Arbeits- und Sicherheitsplan, Asbest.', c: '#b86e00', href: '#sig' },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' },
     { id: 'psa', name: 'PSA und PSA gegen Absturz', kurz: 'PSA-Plan, Prüfung PSAgA mit Protokoll, Bestand.', c: '#3f6b2a', href: '#psa' },
+    { id: 'bra', name: 'Brandschutz', kurz: 'Begehung, Löscherbedarf, Fristen, Brandschutzordnung.', c: '#9c2b12', href: '#bra' },
     { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Basis-Checkliste aus myASI ausfüllen, Freigabepaket an Claude.', c: '#c62f22', href: '#gfb' },
     { id: 'kd', name: 'Kundendokumente', kurz: 'Alarmplan und weitere Vorlagen mit Kundendaten füllen und übergeben.', c: '#7a3e9d', href: '#kd' },
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', href: '#asa' },
@@ -29,13 +30,14 @@ const Desktop = (() => {
     ['sig', 'helm', 'SiGeKo', 'Baustellen, SiGe-Plan, Angebot'],
     ['pr', 'regal', 'Regale und Leitern', 'Prüfungen, Bestand, Etiketten'],
     ['psa', 'schild', 'PSA', 'PSA-Plan, Prüfung PSAgA'],
+    ['bra', 'feuer', 'Brandschutz', 'Begehung, Brandschutzordnung'],
     ['gfb', 'haken', 'Gefährdungs&shy;beurteilung', 'Checklisten, GfB aus myASI'],
     ['kd', 'blatt', 'Kunden&shy;dokumente', 'Alarmplan, Bestellungen'],
     ['asa', 'gruppe', 'ASA-Sitzung', 'Einladung, Protokoll'],
     ['gef', 'flasche', 'Gefahrstoffe', 'Verzeichnisse'],
     ['lei', 'euro', 'Leistung', 'Zeiten prüfen, freigeben']
   ];
-  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' }, 'unterlagen-auswertung': { name: 'Kundenunterlagen auswerten' } };
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' }, 'brandschutzbericht': { name: 'Begehungsbericht Brandschutz' }, 'unterlagen-auswertung': { name: 'Kundenunterlagen auswerten' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig', zurueckgezogen: 'zurückgezogen' };
 
   let api;                 // Hilfsfunktionen aus app.js

@@ -10,11 +10,13 @@
 const Fri = (() => {
   let api;
   const LISTE = 'fristen.json', FORMAT = 'mg-asi-fristen/1';
-  const START = { gfbJahre: 3, begehungAsd: 24, begehungInd: 12, vorlaufTage: 60 };
-  const WERTE = [['gfbJahre', 'GfB prüfen nach (Jahre)', 1, 10], ['begehungAsd', 'Nächste Begehung bei ASD-Kunden nach (Monate)', 1, 60], ['begehungInd', 'Nächste Begehung bei Individual-Kunden nach (Monate)', 1, 60], ['vorlaufTage', 'Als „bald fällig“ anzeigen (Tage vorher)', 7, 180]];
+  const START = { gfbJahre: 3, begehungAsd: 24, begehungInd: 12, vorlaufTage: 60, brLoescher: 24, brUnterw: 12, brHelfer: 36, brUebung: 24, brBso: 24, brBeg: 12 };
+  const WERTE = [['gfbJahre', 'GfB prüfen nach (Jahre)', 1, 10], ['begehungAsd', 'Nächste Begehung bei ASD-Kunden nach (Monate)', 1, 60], ['begehungInd', 'Nächste Begehung bei Individual-Kunden nach (Monate)', 1, 60], ['vorlaufTage', 'Als „bald fällig“ anzeigen (Tage vorher)', 7, 180],
+    ['brLoescher', 'Brandschutz: Feuerlöscher warten nach (Monate)', 1, 60], ['brUnterw', 'Brandschutz: Unterweisung nach (Monate)', 1, 12], ['brHelfer', 'Brandschutz: Brandschutzhelfer wiederholen nach (Monate)', 1, 60],
+    ['brUebung', 'Brandschutz: Evakuierungsübung nach (Monate)', 1, 60], ['brBso', 'Brandschutz: Brandschutzordnung überprüfen nach (Monate)', 1, 60], ['brBeg', 'Brandschutz: nächste Brandschutzbegehung nach (Monate)', 1, 60]];
   // Dringlichkeit: d dringend, b bald fällig oder zu klären, f Angabe fehlt, o in Ordnung, n nichts erfasst
   const RANG = { d: 0, b: 1, f: 2, o: 3, n: 4 };
-  const THEMEN = [['gfb', 'GfB'], ['beg', 'Begehung'], ['asa', 'ASA-Sitzung'], ['regal', 'Regalprüfung'], ['leiter', 'Leiterprüfung'], ['psa', 'PSA-Plan'], ['psaga', 'Prüfung PSAgA'], ['mangel', 'Mängel'], ['wv', 'Wiedervorlagen'], ['std', 'Stundenkonto']];
+  const THEMEN = [['gfb', 'GfB'], ['beg', 'Begehung'], ['asa', 'ASA-Sitzung'], ['regal', 'Regalprüfung'], ['leiter', 'Leiterprüfung'], ['psa', 'PSA-Plan'], ['psaga', 'Prüfung PSAgA'], ['brand', 'Brandschutz'], ['mangel', 'Mängel'], ['wv', 'Wiedervorlagen'], ['std', 'Stundenkonto']];
   const TNAME = Object.fromEntries(THEMEN);
   const BEGEHUNG_NR = new Set([1501, 1502]), VOR_ORT = new Set([1201, 1401, 1501, 1502, 1601, 1602]);   // Leistungsnummern der ASD
 
@@ -135,6 +137,7 @@ const Fri = (() => {
 
   // ---------- Auswertung ----------
   // Alles einmal laden, danach je Kunde rechnen
+  const werte = async () => ({ ...START, ...((await eintraege()).e || {}) });
   async function basis() {
     const H = heute(), ein = await eintraege(), w = { ...START, ...(ein.e || {}) };
     const ans = (await DB.setting('ansicht')) || { ausgeblendet: {} }, aus = ans.ausgeblendet || {};
@@ -164,7 +167,7 @@ const Fri = (() => {
     }
     const eigene = Object.entries(ein).filter(([k, x]) => k.startsWith('t|') && !x.weg).map(([key, x]) => ({ key, ...x }));
     return { H, bald: plusTage(H, w.vorlaufTage), w, ein, kunden, fuer, ohneKunde, eigene, fehler: q.fehler || [], geladen: q.geladen,
-      bestand: await Bst.alle(), psa: await Psa.stand(), asa: await Asa.stand(), gfb: await GfBM.stand(), gfbListen: Object.values(await GfB.alle()), historie: await DB.setting('leiHistorie'), vorgemerkt: await Lei.vorgemerkt(),
+      bestand: await Bst.alle(), psa: await Psa.stand(), brand: await Bra.stand(), asa: await Asa.stand(), gfb: await GfBM.stand(), gfbListen: Object.values(await GfB.alle()), historie: await DB.setting('leiHistorie'), vorgemerkt: await Lei.vorgemerkt(),
       baustellen: (await DB.all('baustellen')).filter(b => !(aus.baustellen || []).includes(b.id) && !kWeg.has(b.kunde.key)) };
   }
   const rangVon = (faellig, B) => !faellig ? 'o' : faellig < B.H ? 'd' : faellig <= B.bald ? 'b' : 'o';
@@ -236,6 +239,14 @@ const Fri = (() => {
     if (!faellig) return { ...t, r: 'd', text: `${nie} Stück ohne gültigen Prüfnachweis`, mehr };
     const r = rangVon(faellig, B); return { ...t, r: nie ? 'd' : r, faellig, text: `${seit(faellig, B)}${nie ? `, ${nie} Stück ohne gültigen Prüfnachweis` : ''}`, mehr };
   }
+  // Brandschutz: Termine aus der jüngsten Brandschutzbegehung, der früheste zählt
+  function fBrand(k, B) {
+    const x = B.brand(k)[0], t = { art: 'brand', href: `#kunde/${k.id}`, fakt: x ? x.id + x.g : '' };
+    if (!x) return { ...t, r: 'n', text: 'keine Brandschutzbegehung erfasst', mehr: '' };
+    const l = x.fristen || [], mit = l.filter(f => f.bis).sort((a, b) => a.bis.localeCompare(b.bis)), ohne = l.filter(f => !f.bis), erste = mit[0], r = erste ? rangVon(erste.bis, B) : 'b';
+    const mehr = [`Aus der Brandschutzbegehung vom ${de(x.datum)}.`, ...mit.slice(1).filter(f => f.bis <= B.bald).map(f => `${f.t}: ${seit(f.bis, B)}.`), ohne.length ? `Kein Nachweis bekannt: ${ohne.map(f => f.t).join(', ')}.` : ''].filter(Boolean).join(' ');
+    return { ...t, r: r === 'o' && ohne.length ? 'b' : r, faellig: erste ? erste.bis : '', text: `${erste ? `${erste.t}, ${seit(erste.bis, B)}` : ''}${ohne.length ? `${erste ? '; ' : ''}${ohne.length} ohne Nachweis` : ''}`, mehr };
+  }
   // Wiedervorlage ersetzt die berechnete Fälligkeit, solange sich der zugrunde liegende Sachverhalt (fakt) nicht geändert hat
   function mitWv(f, k, B) {
     const w = [api.kSchl(k), k.id].map(s => B.ein[`w|${s}|${f.art}`]).filter(Boolean).sort((a, b) => b.g.localeCompare(a.g))[0];
@@ -259,12 +270,18 @@ const Fri = (() => {
       for (const o of p.org || []) if (!da.has('o' + o.nr)) { da.add('o' + o.nr); if (o.w === 'mangel') dazu({ key: `psag|${p.id}|o${o.nr}`, titel: o.text || `offen: ${o.q}`, text: o.mass, stufe: '', frist: o.frist, wer: o.wer }, { ...q, sofort: !o.frist }); }
     }
     for (const m of B.asa(k).offen) out.push({ key: m.id, titel: m.text, text: '', stufe: '', quelle: 'ASA-Sitzung', datum: m.seit, frist: m.bis || '', wer: m.wer || '', erledigt: '', asa: true });
+    // Brandschutz: Je Prüfpunkt zählt die jüngste Begehung, die ihn beurteilt hat. Als Zusatz zur normalen Begehung erfasste Mängel stehen schon dort.
+    const bp = new Set();
+    for (const x of B.brand(k)) {
+      for (const m of x.maengel || []) if (!bp.has(m.ref) && !x.inBegehung) dazu({ key: `br|${x.id}|${m.ref}`, titel: m.titel, text: [m.text, m.mass].filter(Boolean).join('; '), stufe: m.code, frist: m.frist, wer: m.wer }, { quelle: 'Brandschutzbegehung', datum: x.datum, sofort: m.code === 'P1' || !m.frist });
+      for (const [p, w] of Object.entries(x.p || {})) if (w && w !== 'offen') bp.add(p);
+    }
     for (const m of out) m.r = m.erledigt ? 'o' : m.frist ? (m.frist < B.H ? 'd' : m.frist <= B.bald ? 'b' : 'o') : m.sofort ? 'd' : 'b';
     return out.sort((a, b) => !!a.erledigt - !!b.erledigt || RANG[a.r] - RANG[b.r] || (a.frist || '9').localeCompare(b.frist || '9') || b.datum.localeCompare(a.datum));
   }
   function kundeRechnen(k, B) {
     const ml = maengel(k, B), offen = ml.filter(m => !m.erledigt), ueber = offen.filter(m => m.r === 'd'), schl = [api.kSchl(k), k.id];
-    const fr = [fGfb(k, B), fBegehung(k, B), fAsa(k, B), fPruefung(k, B, 'regal'), fPruefung(k, B, 'leiter'), fPsaPlan(k, B), fPsaga(k, B)].map(f => mitWv(f, k, B));
+    const fr = [fGfb(k, B), fBegehung(k, B), fAsa(k, B), fPruefung(k, B, 'regal'), fPruefung(k, B, 'leiter'), fPsaPlan(k, B), fPsaga(k, B), fBrand(k, B)].map(f => mitWv(f, k, B));
     const ohne = offen.filter(m => !m.frist && !m.sofort).length;
     if (offen.length) fr.push({ art: 'mangel', r: offen.reduce((r, m) => RANG[m.r] < RANG[r] ? m.r : r, 'o'), faellig: offen.map(m => m.frist).filter(Boolean).sort()[0], text: `${mz(offen.length, 'offener Mangel', 'offene Mängel')}${ueber.length ? `, ${ueber.length} überfällig oder sofort` : ''}${ohne ? `, ${ohne} ohne Frist` : ''}`, mehr: '' });
     const eigene = B.eigene.filter(x => schl.includes(x.kunde)).sort((a, b) => !!a.erledigt - !!b.erledigt || a.datum.localeCompare(b.datum));
@@ -427,5 +444,5 @@ const Fri = (() => {
       eingabe(ev.target).catch(err => { console.error(err); api.toast(err.message || String(err), 6000); });
     });
   }
-  return { views, init, aktion, kundenBlock, laden, fehlt, offenAnzahl, dringend, _test: { plusMonate, monatsEnde, folgeQuartalEnde, ausPruefung, basis, kundeRechnen } };
+  return { werte, views, init, aktion, kundenBlock, laden, fehlt, offenAnzahl, dringend, _test: { plusMonate, monatsEnde, folgeQuartalEnde, ausPruefung, basis, kundeRechnen } };
 })();

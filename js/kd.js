@@ -36,6 +36,7 @@ const Kd = (() => {
     'Firma': { aus: k => k.name }, 'Firma Anschrift': { aus: adresse }, 'Firma Telefon': { aus: k => k.telefon }, 'Kundennummer': { aus: k => k.typ === 'asd' ? k.nr : '' },
     'Stand': { aus: heute, typ: 'date' }, 'Datum': { aus: heute, typ: 'date' },
     'SiFa Name': { allg: true }, 'SiFa Telefon': { allg: true },
+    'Nächste Überprüfung': { start: () => { const d = new Date(); return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 2}`; } },   // Brandschutzordnung: mindestens alle 2 Jahre (DGUV Information 205-001 9.4.2)
     'Rettungsleitstelle': { start: () => '112' }, 'Gebäude': { start: adresse },
     'Betriebsarzt Name': { start: k => k.betriebsarzt }, 'Berufsgenossenschaft': { start: k => k.bg }
   };
@@ -95,6 +96,7 @@ const Kd = (() => {
   // Kundenlogo: in Word oben rechts auf Seite 1 (schwebend, verschiebt keinen Text), in PDF nur auf bekannten freien Flächen.
   // Maße in Punkt von unten links; Aushänge ohne Eintrag (z. B. Erste Hilfe) haben keinen Platz für ein Logo.
   const LOGO_PDF = [
+    { muster: /^Brandschutzordnung Teil A \(ohne Hausalarm\)/i, platz: [330, 72, 205, 52], rechts: true },
     { muster: /^Brandschutzordnung Teil A/i, platz: [395, 744, 140, 40], rechts: true },
     { muster: /^Brände verhüten/i, platz: [45, 38, 190, 44] }
   ];
