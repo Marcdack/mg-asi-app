@@ -60,10 +60,10 @@ details.sec .body{padding:0 14px 12px}
 .desk .nav{top:0;bottom:0;right:auto;width:200px;grid-template-columns:1fr;grid-auto-rows:min-content;padding-top:64px;border-top:0;border-right:1px solid var(--line);z-index:4;overflow-y:auto}
 .desk .nav a,.desk .nav .plan{justify-content:flex-start;padding:0 18px;min-height:40px}
 .nav .plan{align-items:center;gap:6px;white-space:nowrap;font-size:14px;color:var(--mut);opacity:.6}.nav .plan small{font-size:11px;margin-left:auto}
-.desk .nav a.sep{border-top:1px solid var(--line)}
+.desk .nav a.trenn1{border-top:1px solid var(--line)}
 .desk .nav a[aria-current=page]{box-shadow:inset 4px 0 0 var(--ye)}
 .desk .nav a.ext2{color:var(--pe);font-weight:600;gap:4px;cursor:pointer;padding-right:5px;white-space:nowrap}.nav a.ext2 .badge{margin-left:auto;padding:1px 6px;font-size:11.5px}.nav a.ext2 .badge[hidden]{display:none}
-.desk .nav a.ext{color:var(--pe);font-weight:600;margin-top:12px;border-top:1px solid var(--line)}
+.desk .nav a.ext{color:var(--pe);font-weight:600}.desk .nav a.trenn2{margin-top:12px;border-top:1px solid var(--line)}
 .desk main{margin-left:200px;max-width:1200px;padding:20px 28px 40px}
 .desk .top{z-index:5}
 .dtiles{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
@@ -350,7 +350,7 @@ input[type=month]{width:100%;min-height:44px;padding:8px 10px;border:1px solid v
 .mkachel svg{width:32px;height:32px;margin-bottom:auto;fill:none;stroke:var(--ye);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .mkachel b{margin-top:8px;font-size:17px;line-height:1.2}.mkachel small{color:var(--mut);font-size:13px;line-height:1.35;margin-top:2px}
 .mkachel .badge{position:absolute;top:14px;right:12px;font-size:13px}
-.mkachel.haupt{background:var(--ye);border-color:var(--ye);color:#1d1a00}.mkachel.haupt svg{stroke:#1d1a00}.mkachel.haupt small{color:#4a3d00}
+.mkachel.haupt{border:2px solid var(--ye);padding:13px}.klein .mkachel.haupt{padding:8px}.desk .klein .mkachel.haupt{padding:13px}
 button.mz{width:100%;border-width:0 0 1px;border-style:solid;border-color:var(--line);background:none;text-align:left;font:inherit;cursor:pointer}
 .desk .mkacheln{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}.desk .mkachel{min-height:140px}
 .desk .mkacheln.breit{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}.mkachel{overflow-wrap:break-word;hyphens:manual}
@@ -377,8 +377,9 @@ html:not(.desk) .klein .mkachel.voll{grid-column:1/-1;flex-direction:row;align-i
 @keyframes dikp{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.dikp{animation:none}}
 body:has(.dikb) #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 /* Kacheln frei anordnen (js/anordnen.js) */
-.mkachel,.dtile{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.ordnen .mkachel,.ordnen .dtile{outline:2px dashed var(--ye);outline-offset:2px;cursor:grab}
+.mkachel,.dtile,.kpi{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ordnen .mkachel,.ordnen .dtile,.ordnen .kpi{outline:2px dashed var(--ye);outline-offset:2px;cursor:grab}
+.desk .nav a{user-select:none;-webkit-user-select:none}.desk.desk .ordnen .nav a:not([data-nav=desk]){outline:1px dashed var(--ye);outline-offset:-3px;cursor:grab}.nav a.gezogen{position:relative;background:var(--card)}
 .gezogen{z-index:7;pointer-events:none;opacity:.92;box-shadow:0 8px 24px #000a}
 .ordb{position:fixed;left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card);border:2px solid var(--ye);box-shadow:0 4px 18px #0008;font-size:14px}
 .desk .ordb{left:216px;right:16px;bottom:16px;font-size:16px}

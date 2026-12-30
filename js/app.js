@@ -134,7 +134,8 @@
   async function kundenStart() {
     const ans = await DB.setting('ansicht'), aus = new Set(((ans || {}).ausgeblendet || {}).kunden || []), gel = geloeschtSet(ans);
     const sicht = (await DB.all('kunden')).filter(k => !aus.has(kSchl(k)) && !gel.has(kSchl(k))), n = typ => sicht.filter(k => k.typ === typ).length;
-    return `<h2>Kunden</h2>${await Menue.kundenSuche('kunden', `<div class="mkacheln">
+    // Leeres Gerät erklären, sonst sieht „0“ nach verlorenen Kunden aus (Marco 30.12.2026)
+    return `<h2>Kunden</h2>${(await DB.all('kunden')).length ? '' : Vorgang.kundenLeer([], [])}${await Menue.kundenSuche('kunden', `<div class="mkacheln">
       ${Menue.kachel('href="#kunden/asd"', 'firma', 'ASD-Kunden', 'aus myASI', Menue.zahl(n('asd')))}
       ${Menue.kachel('href="#kunden/ind"', 'person', 'Individual-Kunden', 'eigene und SVG-Kunden', Menue.zahl(n('ind')))}
       ${Menue.kachel('href="#neuer-individual"', 'plus', 'Neukunde', 'Individual-Kunden anlegen', '', 'haupt')}</div>`)}`;
