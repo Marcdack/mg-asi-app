@@ -132,6 +132,19 @@ const Kd = (() => {
     const l = await logoVon(n); if (l) logoWord(ein, l);
     return Zip.schreiben(ein);
   }
+  // Unterschriften: Spalten der Unterschriftentabelle in der Word-Vorlage. Am Handy unterschreibt, wer dort steht, Marco nur in Spalten der Fachkraft.
+  // Ausgabenachweis (Marco 30.12.2026): bleibt leeres Formular, keine Personendaten in der App.
+  const EIGEN = /Fachkraft für Arbeitssicherheit|Prüferin|Prüfer/, sigSpalten = async (n, v) => n.art === 'pdf' || !v || v.fehler || /Ausgabenachweis/i.test(n.name) ? [] : Uf.felderVon(v.blob);
+  // Dokument mit Unterschriften (nur Endfassung, nicht die Vorschau eines Entwurfs)
+  async function wordFertig(n, v) {
+    const ein = await Zip.lesen(await word(n, v)), sigs = {}, s = await Uf.sifa(true);
+    for (const t of await sigSpalten(n, v)) { const x = (n.sigs || {})[t]; if (x) sigs[t] = { sig: x, unter: Uf.unter(x, (n.sigName || {})[t], api.datumDE) }; else if (EIGEN.test(t) && s) sigs[t] = { sig: s, unter: `${api.datumDE(n.f.Stand || n.datum)}, Marco Guddack` }; }
+    await Uf.einsetzen(ein, sigs); return Zip.schreiben(ein);
+  }
+  async function sigHtml(n, v, zu) {
+    const l = await sigSpalten(n, v); if (!l.length) return /Ausgabenachweis/i.test(n.name) ? '<p class="mut">Unterschriften auf Papier: Der ausgefüllte Nachweis enthält Daten der Beschäftigten und bleibt beim Unternehmen.</p>' : '';
+    return (await Promise.all(l.map(async (t, i) => EIGEN.test(t) ? Uf.sifaZeile() : `<div class="ck"><b>${e(t)}</b><label class="f"><span>Name in Druckschrift (freiwillig)</span><input type="text" data-kdsig="${e(t)}" value="${e((n.sigName || {})[t] || '')}" ${zu ? 'disabled' : ''}></label>${Uf.feld('kd', n.id + '|' + i, (n.sigs || {})[t], { wer: t.replace(/\s*\(.*$/, ''), dis: zu })}</div>`))).join('');
+  }
   const fuellePdf = async (n, v) => KdPdf.fuellen(v.blob, roh => { const { name } = feldTeile(roh); return wertText(name, n.f[name]); }, await logoVon(n));
   // Seitenzahl des von Google erzeugten PDF (Seitenobjekte stehen dort unkomprimiert); 0 = nicht ermittelbar
   async function pdfSeiten(blob) {
@@ -340,6 +353,7 @@ const Kd = (() => {
       <h3>Abschluss</h3>
       <div class="card">
         ${logoPlatz(n) ? await Logo.wahl(k, n.logo, 'data-kdlogo', dis) : '<p class="mut">Auf diesem Aushang ist kein Platz für ein Kundenlogo.</p>'}
+        ${await sigHtml(n, v, zu)}
         ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="kdAbschluss" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button></p>
           <p class="mut">Hochgeladen wird nur dieses Dokument, ${n.art === 'pdf' ? 'als PDF' : 'als Word und PDF'} nach ${e(ordner)}.</p>`
           : `<p><button type="button" class="btn" data-act="kdOeffnen" data-id="${e(n.id)}">Wieder öffnen und bearbeiten</button></p>`}
@@ -389,7 +403,7 @@ const Kd = (() => {
         const r = await fuellePdf(n, v);
         n.pdfId = await Drive.upload(dateiname(n), 'application/pdf', r.blob, dir, n.pdfId || undefined); n.eng = r.eng;
       } else {
-        n.driveId = await Drive.upload(dateiname(n), DOCX, await word(n, v), dir, n.driveId || undefined);
+        n.driveId = await Drive.upload(dateiname(n), DOCX, await wordFertig(n, v), dir, n.driveId || undefined);
         Busy.text(`Abgleich: Kundendokument ${i} von ${offen.length}, PDF erzeugen …`);
         try {
           const pdf = await Drive.pdfAusWord(n.driveId, appDir);
@@ -457,7 +471,8 @@ const Kd = (() => {
   // ---------- Eingaben und Knöpfe ----------
   async function eingabe(el) {
     const id = api.aktuell().arg, name = el.dataset.kdf;
-    const n = await aendern(id, x => { x.f[name] = el.value; });
+    let weg = false; const n = await aendern(id, x => { if ((x.f[name] || '') !== el.value && x.sigs) { weg = true; delete x.sigs; } x.f[name] = el.value; });
+    if (weg) { api.toast('Inhalt geändert: Unterschriften wurden verworfen und sind neu einzuholen.', 6000); await api.render(); return; }
     const b = el.closest('label').querySelector('[data-kdfehlt]');
     if (b) b.hidden = !!wertText(name, el.value);
     if (UEBERNEHMEN.test(name)) {   // Anschrift und Telefon derselben Einrichtung ergänzen, wenn leer
@@ -493,8 +508,8 @@ const Kd = (() => {
       }
       case 'kdOeffnen': {
         const n = await DB.get('dokumente', t.dataset.id);
-        if (n.status === 'synchronisiert' && !confirm('Beim nächsten „Speichern & abgleichen“ ersetzt die neue Fassung die Dateien in Drive. Der Stand wird auf heute gesetzt.\n\nSoll die alte Fassung erhalten bleiben, stattdessen beim Kunden ein neues Dokument anlegen. Fortfahren?')) return true;
-        await aendern(n.id, x => { x.status = 'entwurf'; if ('Stand' in x.f) x.f.Stand = heute(); });
+        if (n.status === 'synchronisiert' && !confirm('Beim nächsten „Speichern & abgleichen“ ersetzt die neue Fassung die Dateien in Drive. Der Stand wird auf heute gesetzt, am Handy geleistete Unterschriften werden verworfen.\n\nSoll die alte Fassung erhalten bleiben, stattdessen beim Kunden ein neues Dokument anlegen. Fortfahren?')) return true;
+        await aendern(n.id, x => { x.status = 'entwurf'; delete x.sigs; if ('Stand' in x.f) x.f.Stand = heute(); });
         api.render(); return true;
       }
       case 'kdNeu': {
@@ -507,7 +522,7 @@ const Kd = (() => {
         const v = await vorlage(n.vorlage);
         let blob;
         if (n.art === 'pdf') { const r = await fuellePdf(n, v); blob = r.blob; if (r.eng.length) api.toast('Zu lang für das Feld: ' + r.eng.join('; '), 7000); }
-        else blob = await word(n, v);
+        else blob = n.status === 'entwurf' ? await word(n, v) : await wordFertig(n, v);
         api.speichern(blob, (n.status === 'entwurf' ? 'ENTWURF_' : '') + dateiname(n));
         return true;
       }
@@ -530,8 +545,13 @@ const Kd = (() => {
   }
   function init(a) {
     api = a;
+    Uf.quelle('kd', {
+      async kopf(key) { await kette; const [id, i] = key.split('|'), n = await DB.get('dokumente', id), k = await DB.get('kunden', n.kundeId) || {}, t = (await sigSpalten(n, await vorlage(n.vorlage)))[+i]; return [`<b>${e(n.name)}</b> · ${e(k.name || '')} · ${api.datumDE(n.f.Stand || n.datum)}<br><span>${e(t)}</span>`, `Unterschrift${(n.sigName || {})[t] ? ': ' + e(n.sigName[t]) : ''}`]; },
+      async setzen(key, sig) { const [id, i] = key.split('|'), n = await DB.get('dokumente', id), t = (await sigSpalten(n, await vorlage(n.vorlage)))[+i]; await aendern(id, x => { x.sigs = { ...x.sigs }; if (sig) x.sigs[t] = sig; else delete x.sigs[t]; if (!Object.keys(x.sigs).length) delete x.sigs; }); }
+    });
     document.addEventListener('change', ev => {
       const el = ev.target;
+      if (el.matches && el.matches('[data-kdsig]')) { aendern(api.aktuell().arg, x => { x.sigName = { ...x.sigName, [el.dataset.kdsig]: el.value }; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.id === 'kdKunde') { DB.setting('kdKunde', el.value).then(() => api.render()); return; }
       if (el.matches && el.matches('[data-kdlogo]')) { aendern(api.aktuell().arg, x => { x.logo = el.checked; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));

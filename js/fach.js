@@ -90,12 +90,15 @@ const Fach = (() => {
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, f.d.logo, 'data-fa="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="fachHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-fa="anlass" value="${e(f.d.anlass || '')}" placeholder="${st.length ? 'z. B. neuer Befund' : 'Erstfassung'}"></label>
+        ${T.unterschrift ? '' : await Uf.sifaZeile()}${Uf.feldFrei('fach', b.id + '~' + f.id, f.d.sig, abdruck(b, f), f.d.sigName, 'data-fa="sigName"', { wer: T.unterschrift ? 'Bauherr oder beauftragter Dritter' : 'Auftraggeber' })}
         <p><button type="button" class="btn ye" data-act="fachStand">Neuen Stand speichern &amp; abgleichen</button> <button type="button" class="btn" data-act="fachWord">Vorschau (Word) herunterladen</button></p>
         <p class="mut">Hochgeladen wird nur diese Baustelle mit der Unterlage als Word und PDF (ENTWURF). Die App sendet nichts an Behörden oder Firmen. Frühere Stände bleiben erhalten.</p>
         ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a>${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
         <p><button type="button" class="btn" data-act="fachSpeichern">Nur Zwischenstand abgleichen</button> ${T.sigeGef ? '<button type="button" class="btn" data-act="fachSige">In den SiGe-Plan übernehmen</button>' : ''} ${Vorgang.wegKnopf('fachWeg', f.id)}</p></div>`;
   }
 
+  // Unterschrift Auftraggeber bzw. Dritter am Handy, gilt nur für den unterschriebenen Inhalt
+  const abdruck = (b, f) => Uf.abdruck([Uf.ohneMeta(b.stamm), Uf.ohneMeta(f.d), da(b.fachteile).filter(t => t.fid === f.id && !t.weg).map(t => t.d), BFoto.von(b, f.id).map(x => x.id)]);
   // ---------- Eingaben ----------
   const hier = () => { const [bid, fid] = api.aktuell().arg.split('~'); return { bid, fid }; };
   async function eingabe(el) {
@@ -155,15 +158,16 @@ const Fach = (() => {
     }
     await Vorgang.abschliessen({ was: mitStand ? T.name : 'Zwischenstand', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen,
       setzen: async () => { if (!mitStand) return; await B().baustelle(id, q => { const u = q.fach.find(y => y.id === f.id), pend = staende(q, u).find(s => !s.docxId), g = jetzt(), anlass = (u.d.anlass || '').trim() || (naechsterStand(q, u.id, pend && pend.id) > 1 ? 'Fortschreibung' : 'Erstfassung');
-        if (pend) Object.assign(pend, { datum: heute(), anlass, g, g0: g }); else (q.fachstaende = q.fachstaende || []).push({ id: DB.id('s'), fid: u.id, nr: naechsterStand(q, u.id), datum: heute(), anlass, g, g0: g });
-        u.d = { ...u.d, anlass: '' }; u.g = g; }); } });
+        const sig = Uf.gilt(u.d.sig, abdruck(q, u)), unter = { sig, sigName: sig ? u.d.sigName || '' : '' };
+        if (pend) Object.assign(pend, { datum: heute(), anlass, g, g0: g, ...unter }); else (q.fachstaende = q.fachstaende || []).push({ id: DB.id('s'), fid: u.id, nr: naechsterStand(q, u.id), datum: heute(), anlass, g, g0: g, ...unter });
+        u.d = { ...u.d, anlass: '', sig: null }; u.g = g; }); } });
     return true;
   }
 
   // ---------- Dokument (Word) ----------
   const dateiname = (T, f, s, ext) => `${B().san(`${T.datei}_${f.d.titel || 'ohne Bezeichnung'}`)}_${s.datum}_Stand${s.nr}_ENTWURF.${ext}`;
   async function dokument(b, f, k, stand) {
-    const T = TYPEN[f.typ], { par, run, txt, titel, tabelle } = Word, { bild, masse, fertig } = Word.dokument(), CM = 360000, O = [], s = b.stamm, { adresse, PERSON } = B(), BR = T.quer ? 14570 : 9638, W1 = T.quer ? 4200 : 3400;
+    const T = TYPEN[f.typ], { par, run, txt, titel, tabelle } = Word, DD = Word.dokument(), { bild, masse, fertig } = DD, sigK = stand && stand.sig, CM = 360000, O = [], s = b.stamm, { adresse, PERSON } = B(), BR = T.quer ? 14570 : 9638, W1 = T.quer ? 4200 : 3400;
     const nr = stand ? stand.nr : naechsterStand(b, f.id), datum = stand ? stand.datum : heute();
     const kv = z => tabelle([W1, BR - W1], null, z.map(([a, c]) => [{ t: a, b: 1, fill: 'EEF3F3' }, c || { t: 'noch offen', b: 1 }]));
     if (f.d.logo && k.id) { const l = await Logo.bild(k); if (l) O.push(par(bild(l.blob, l.w, l.h, 4.5 * CM, 1.6 * CM, 'Kundenlogo'), { after: 40, jc: 'right' })); }
@@ -179,13 +183,15 @@ const Fach = (() => {
       if (z.length || a.doc || fotos.length) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z)); O.push(...fotos);
     }
     // Unterschrift eines Dritten steht direkt unter den Angaben, die er unterschreibt
-    if (T.unterschrift) O.push(titel(T.unterschrift[0]), par(run(' '), { after: 360, keep: 1 }), par(run('_'.repeat(60)), { after: 0, keep: 1 }), txt(T.unterschrift[1], { sz: 18 }));
+    if (T.unterschrift && sigK) O.push(...await Uf.absaetze(DD, sigK, stand.sigName, T.unterschrift[0], api.datumDE));
+    else if (T.unterschrift) O.push(titel(T.unterschrift[0]), par(run(' '), { after: 360, keep: 1 }), par(run('_'.repeat(60)), { after: 0, keep: 1 }), txt(T.unterschrift[1], { sz: 18 }));
     O.push(titel('Rechtsgrundlagen'), txt(jeDaten(T.quellen, f.d)));
     const alle = [...staende(b, f).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
     O.push(titel('Änderungsverzeichnis'), Word.verzeichnis([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
     if (T.unterschrift) return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer });
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
-    O.push(titel('Unterschrift des Verfassers'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(datum)}, ${PERSON}, ${s.rolle}`));
+    if (sigK) O.push(titel('Unterschriften'), await Uf.block(DD, [{ titel: 'Verfasser', sig: v.sifa, unter: `${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}` }, { titel: 'Auftraggeber (Exemplar erhalten)', sig: sigK, unter: Uf.unter(sigK, stand.sigName, api.datumDE) }]));
+    else O.push(titel('Unterschrift des Verfassers'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}`));
     return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer });
   }
 
@@ -203,13 +209,18 @@ const Fach = (() => {
       Busy.text(`Abgleich: ${T.name} erzeugen …`);
       const docxId = await Drive.upload(dateiname(T, f, s, 'docx'), DOCX, await dokument(b, f, k2, s), dir); let pdfId = null, pdfFehler = null;
       try { pdfId = await Drive.upload(dateiname(T, f, s, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
-      b = await B().baustelle(b.id, q => { Object.assign(q.fachstaende.find(y => y.id === sid), { docxId, pdfId, pdfFehler, ordnerId: dir, g: jetzt() }); }); n++;
+      b = await B().baustelle(b.id, q => { Object.assign(q.fachstaende.find(y => y.id === sid), { docxId, pdfId, pdfFehler, ordnerId: dir, sigAm: s.sig ? s.sig.am : null, sig: null, g: jetzt() }); }); n++;
     }
     return n;
   }
 
   function init(a) {
     api = a;
+    const holen = async key => { const [bid, fid] = key.split('~'), b = await DB.get('baustellen', bid); return { bid, fid, b, f: b.fach.find(q => q.id === fid) }; };
+    Uf.quelle('fach', {
+      async kopf(key) { const { b, f } = await holen(key), T = TYPEN[f.typ]; return [`<b>${e(T.name)}</b> · ${e(b.stamm.name || '')}<br><span>${e(f.d.titel || '')}${T.unterschrift ? '' : ', Bestätigung: Exemplar erhalten'}</span>`, `Unterschrift${f.d.sigName ? ': ' + e(f.d.sigName) : ''}`]; },
+      async setzen(key, sig) { const { bid, fid } = await holen(key); await B().baustelle(bid, q => { const u = q.fach.find(y => y.id === fid); u.d = { ...u.d, sig: sig && { ...sig, ab: abdruck(q, u) } }; u.g = jetzt(); }); }
+    });
     // Auswahl, Datum und Zahlen ändern Hinweise und Pflichten: neu zeichnen, Textfelder und Daten erst beim Verlassen
     const FELDER = '[data-fa],[data-fat]', warte = new WeakMap(); let lauf = Promise.resolve(), neu = false;
     const zeichnen = () => { neu = false; lauf.then(() => B().ruhigZeichnen()); };

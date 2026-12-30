@@ -25,5 +25,5 @@ const Busy = (() => {
     const s = (el_ && (el_.dataset.busy || el_.getAttribute('aria-label') || el_.textContent) || '').replace(/\s+/g, ' ').trim();
     return s ? (s.length > 45 ? s.slice(0, 44) + '…' : s) + ' …' : 'Wird bearbeitet …';
   }
-  return { an, aus: () => { n = 1; an()(); }, text, lauf, label };
+  return { an, aus: () => { const x = an(); n = 1; x(); }, text, lauf, label };
 })();

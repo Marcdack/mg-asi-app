@@ -189,6 +189,7 @@ const Sige = (() => {
       <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, p.logo, 'data-plk="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="plHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-plk="anlass" value="${e(p.anlass || '')}" placeholder="${st.length ? 'z. B. geänderter Bauablauf' : 'Erstfassung'}"></label>
+        ${await Uf.sifaZeile()}${Uf.feldFrei('sige', b.id, p.sig, abdruck(b), p.sigName, 'data-plk="sigName"')}
         <p><button type="button" class="btn ye" data-act="plStand">Neuen Stand speichern &amp; abgleichen</button> <button type="button" class="btn" data-act="plWord">Vorschau (Word) herunterladen</button></p>
         <p class="mut">Hochgeladen wird nur diese Baustelle mit dem SiGe-Plan als Word und PDF (ENTWURF). Frühere Stände bleiben erhalten.</p>
         ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a>${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
@@ -254,15 +255,18 @@ const Sige = (() => {
     }
     await Vorgang.abschliessen({ was: mitStand ? 'SiGe-Plan' : 'Zwischenstand des SiGe-Plans', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen,
       setzen: async () => { if (!mitStand) return; await B().baustelle(id, q => { const pend = da(q.staende).find(s => !s.docxId), g = jetzt(), anlass = ((q.plan || {}).anlass || '').trim() || (naechsterStand(q, pend && pend.id) > 1 ? 'Fortschreibung' : 'Erstfassung');
-        if (pend) Object.assign(pend, { datum: heute(), anlass, g, g0: g }); else (q.staende = q.staende || []).push({ id: DB.id('s'), nr: naechsterStand(q), datum: heute(), anlass, g, g0: g });
-        q.plan = { ...q.plan, anlass: '' }; q.planG = g; }); } });
+        const sig = Uf.gilt((q.plan || {}).sig, abdruck(q)), unter = { sig, sigName: sig ? q.plan.sigName || '' : '' };
+        if (pend) Object.assign(pend, { datum: heute(), anlass, g, g0: g, ...unter }); else (q.staende = q.staende || []).push({ id: DB.id('s'), nr: naechsterStand(q), datum: heute(), anlass, g, g0: g, ...unter });
+        q.plan = { ...q.plan, anlass: '', sig: null }; q.planG = g; }); } });
     return true;
   }
 
+  // Unterschrift des Auftraggebers am Handy, gilt nur für den unterschriebenen Inhalt
+  const abdruck = b => Uf.abdruck([Uf.ohneMeta(b.stamm), Uf.ohneMeta(b.plan), vorgaenge(b), da(b.firmen), da(b.einrichtungen), da(b.ueber), BFoto.von(b, 'plan').map(x => x.id)]);
   // ---------- Dokument (Word, A4 quer) ----------
   const dateiname = (s, ext) => `SiGe-Plan_${s.datum}_Stand${s.nr}_ENTWURF.${ext}`;
   async function dokument(b, k, stand) {
-    const { run, par, txt: T, titel, tabelle } = Word, { bild, masse, fertig } = Word.dokument(), CM = 360000, O = [], s = b.stamm, p = b.plan || {}, { adresse, firmaName, pflichten, PERSON, ANHANG2 } = B(), BR = 14570;
+    const { run, par, txt: T, titel, tabelle } = Word, DD = Word.dokument(), { bild, masse, fertig } = DD, CM = 360000, O = [], s = b.stamm, p = b.plan || {}, { adresse, firmaName, pflichten, PERSON, ANHANG2 } = B(), BR = 14570;
     const nr = stand ? stand.nr : naechsterStand(b), datum = stand ? stand.datum : heute(), vs = vorgaenge(b), firmen = da(b.firmen), ein = da(b.einrichtungen), ueb = ueberschneidungen(b), pf = pflichten(s);
     const zeilen = (...l) => l.filter(Boolean).join('\n'), stop = m => String(m || '').replace(/;\s*(?=[STOP]: )/g, '\n');   // S, T, O, P je Zeile
     const klein = (t, o = {}) => ({ ...o, xml: par(run(t, { sz: 14, b: o.b }), { after: 0, jc: 'center' }) }), kv = z => tabelle([4200, BR - 4200], null, z.filter(q => q[1]).map(([a, c]) => [{ t: a, b: 1, fill: 'EEF3F3' }, c]));
@@ -304,7 +308,9 @@ const Sige = (() => {
     const alle = [...staende(b).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
     O.push(titel('Änderungsverzeichnis'), Word.verzeichnis([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
-    O.push(titel('Unterschrift'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), T(`${api.datumDE(datum)}, ${PERSON}, ${s.rolle}`));
+    const sigK = stand && stand.sig;
+    if (sigK) O.push(titel('Unterschriften'), await Uf.block(DD, [{ titel: 'Koordinator', sig: v.sifa, unter: `${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}` }, { titel: 'Auftraggeber (Exemplar erhalten)', sig: sigK, unter: Uf.unter(sigK, stand.sigName, api.datumDE) }]));
+    else O.push(titel('Unterschrift'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), T(`${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}`));
     return fertig(O, `SiGe-Plan ${s.name}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: true });
   }
 
@@ -321,13 +327,17 @@ const Sige = (() => {
       Busy.text('Abgleich: SiGe-Plan erzeugen …');
       const docxId = await Drive.upload(dateiname(s, 'docx'), DOCX, await dokument(b, k2, s), dir); let pdfId = null, pdfFehler = null;
       try { pdfId = await Drive.upload(dateiname(s, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
-      b = await B().baustelle(b.id, q => { Object.assign(q.staende.find(y => y.id === sid), { docxId, pdfId, pdfFehler, ordnerId: dir, g: jetzt() }); }); n++;
+      b = await B().baustelle(b.id, q => { Object.assign(q.staende.find(y => y.id === sid), { docxId, pdfId, pdfFehler, ordnerId: dir, sigAm: s.sig ? s.sig.am : null, sig: null, g: jetzt() }); }); n++;
     }
     return n;
   }
 
   function init(a) {
     api = a;
+    Uf.quelle('sige', {
+      async kopf(id) { const b = await DB.get('baustellen', id), p = b.plan || {}; return [`<b>SiGe-Plan</b> · ${e(b.stamm.name || '')}<br><span>Bestätigung: Exemplar erhalten</span>`, `Unterschrift${p.sigName ? ': ' + e(p.sigName) : ''}`]; },
+      setzen: (id, sig) => B().baustelle(id, q => { q.plan = { ...q.plan, sig: sig && { ...sig, ab: abdruck(q) } }; q.planG = jetzt(); })
+    });
     const FELDER = ['plk', 'plv', 'plg', 'ple', 'plu'].map(x => `[data-${x}]`).join(','), warte = new WeakMap();
     // Zeitraum, Bereich, Firma und Abstimmung ändern Bauablauf und Überschneidungen: neu zeichnen, Textfelder und Daten erst beim Verlassen
     let lauf = Promise.resolve(), neu = false;
