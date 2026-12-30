@@ -335,6 +335,7 @@ const Desktop = (() => {
                    : `<button class="btn" data-act="auftrag" data-typ="${k}" data-id="${e(id)}">anlegen</button>`}</div>`;
           }).join('')}
           ${(j.checklisten || []).length || (j.fotos || []).length ? '<p class="mut">Bericht, GfB und Betriebsanweisungen übernehmen die Liste „Mängel und Feststellungen“ und die Fotoauswertung. Vorschläge aus Fotos sind im Entwurf gekennzeichnet, bis du sie bestätigst.</p>' : ''}
+          ${Kopf.wahl(j.kopf, 'id="aufKopf"', '', { titel: 'Dokumentenkopf für den Begehungsbericht' })}
           <label class="f" style="margin-top:8px"><span>Hinweis an Claude zum nächsten Auftrag (optional)</span><input type="text" id="aufHinweis"></label>
         </div>
       </div>
@@ -384,7 +385,7 @@ const Desktop = (() => {
     const auftrag = {
       format: 'mg-asi-auftrag/1', id: DB.id('a'), typ, erstellt: jetzt, status: 'offen',
       kunde: j.kunde, begehung: { fileId: begId, datum: j.datum, beginn: j.beginn || null, ...(j.kennung ? { kennung: j.kennung } : {}) },
-      hinweis: hinweis.trim(), ...(j.notizen ? { notizen: j.notizen } : {}),
+      hinweis: hinweis.trim(), ...(typ === 'bericht' ? { kopf: Kopf.art((document.getElementById('aufKopf') || {}).value || j.kopf) } : {}), ...(j.notizen ? { notizen: j.notizen } : {}),
       regeln: j.kunde.typ === 'ind'
         ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.'
         : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.',
@@ -435,7 +436,7 @@ const Desktop = (() => {
           j.geaendert = new Date().toISOString();
           const dir = (j.ablage && j.ablage.begehung && j.ablage.begehung.ordnerId) || await Drive.parents(id);
           const hhmm = j.kennung ? j.kennung : j.beginn ? new Date(j.beginn).toTimeString().slice(0, 5).replace(':', '') : 'ohneZeit';
-          const docxId = await Drive.upload(`Checkliste_${j.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(j), dir,
+          const docxId = await Drive.upload(`Checkliste_${j.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', await Docx.checkliste(j), dir,
             (j.ablage && j.ablage.checklisteDocx) || ((await Drive.findFile(`Checkliste_${j.datum}_${hhmm}.docx`, dir)) || {}).id || undefined);
           const pfad = `myASI/${j.kunde.typ === 'ind' ? CONFIG.indFolder + '/' + j.kunde.name : CONFIG.asdFolder + '/' + j.kunde.nr + '_' + j.kunde.name}/040_Begehungen/${j.datum}`;
           j.ablage = { ...(j.ablage || { begehung: { pfad, ordnerId: dir } }), checklisteDocx: docxId };

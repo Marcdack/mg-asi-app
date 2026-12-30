@@ -221,7 +221,7 @@ const Bra = (() => {
       <details class="card" id="bg_fr"><summary><b>Fristen</b></summary>${fristHtml(v, dis)}<p class="mut">Die Startwerte stehen unter Fristen und Mängel. Änderungen hier gelten für diesen Kunden.</p></details>
       ${v.besuchId ? '' : `<div class="card"><h3>Für den Bericht</h3>${feld('Gesamteindruck (freiwillig, sonst schlägt Claude einen Text vor)', 'gesamt', v.gesamt, dis, { rows: 3 })}${feld('Positiv aufgefallen (freiwillig, je Zeile ein Punkt)', 'positiv', v.positiv, dis, { rows: 3 })}</div>`}
       ${await Kb.block('bra', v.id, v.besuchId)}
-      <div class="card"><h3>Abschluss</h3>${await Logo.wahl(k, v.logo, 'data-braf="logo"', dis)}${await Uf.sifaZeile()}
+      <div class="card"><h3>Abschluss</h3>${Kopf.wahl(v.kopf, 'data-braf="kopf"', dis)}${await Logo.wahl(k, v.logo, 'data-braf="logo"', dis)}${await Uf.sifaZeile()}
         ${feld('Name des Unterzeichners beim Kunden (Druckschrift)', 'kundeName', v.kundeName, dis)}${Uf.feld('brand', v.id, v.sig, { wer: 'Kunde', dis: zu, nr: '1' })}
         <p>${zu ? `<button type="button" class="btn" data-act="braOeffnen" data-id="${e(v.id)}">Wieder öffnen und bearbeiten</button>` : `<button type="button" class="btn ${v.sig ? 'ye' : ''}" data-act="braAbschluss" data-id="${e(v.id)}">2. Speichern &amp; abgleichen</button>`}</p>
         <p class="mut">Ablage nach ${ORDNER} als Word, PDF und Fotos. ${v.besuchId ? '' : 'Danach liegt der Auftrag für den Begehungsbericht Brandschutz bereit, Claude bearbeitet ihn auf Zuruf „Aufträge abarbeiten“. '}Mit „Speichern &amp; abgleichen“ gibst du die Prüfliste frei, erst dann wird deine Unterschrift eingesetzt.</p>
@@ -281,7 +281,7 @@ const Bra = (() => {
     if (t[0] === 'x') return v.x.find(y => y.id === t[1]);
     const f = v.fl.find(y => y.id === t[1]); return f && t[2] === 'l' ? f.l.find(y => y.id === t[3]) : f;
   }
-  const NEUTRAL = new Set(['kundeName', 'logo', 'fotoBereich', 'notizen']);
+  const NEUTRAL = new Set(['kundeName', 'logo', 'kopf', 'fotoBereich', 'notizen']);
   async function eingabe(el) {
     const pfad = el.dataset.braf, t = pfad.split('.'), f = t.pop(), w = el.type === 'checkbox' ? el.checked : f === 'titel' ? el.value.slice(0, 80) : el.value;
     if (pfad === 'datum' && !w) { api.toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); await api.render(); return; }
@@ -450,7 +450,7 @@ const Bra = (() => {
     O.push(W.titel('Fristen'), W.raster([4.9, 2.2, 4.6, 2.3, 3.0], ['Was', 'Abstand', 'Quelle', 'Zuletzt', 'Nächster Termin'], fr.map(f => [{ t: f.t, b: 1 }, abstand(f.m), f.quelle, mj(f.letzt) || 'kein Nachweis', f.stand === 'ueber' ? farbe(`überfällig (${mj(f.next)})`, 'rot') : f.stand === 'offen' ? farbe('offen', 'gelb') : mj(f.next)])));
     O.push(Word.txt('Die Begehung gibt den sichtbaren Zustand am Tag der Begehung wieder. Sie ersetzt weder die behördliche Brandverhütungsschau noch ein Brandschutzkonzept. Die Verantwortung für den Brandschutz bleibt beim Unternehmen.', { before: 140, after: 60 }));
     O.push(await Psa.unterschriften(d, v, 'Unternehmen (Prüfliste erhalten)', `Begehung durch (${ROLLE})`, vorschau, false));
-    return d.fertig(O, `Prüfliste Brandschutz, ${k.name}, ${DE(v.datum)}`, { formular: 1, sz: 22 });
+    return d.fertig(O, `Prüfliste Brandschutz, ${k.name}, ${DE(v.datum)}`, { formular: 1, sz: 22, kopf: [Kopf.art(v.kopf), 'Brandschutz | Prüfliste Begehung'] });
   }
 
   // ---------- Abgleich ----------
@@ -476,14 +476,14 @@ const Bra = (() => {
         const docxId = await Drive.upload(dateiname(v, 'docx'), DOCX, await word(v, k), dir, v.docxId || undefined); await aendern(v.id, x => { x.docxId = docxId; x.ablage = ablage; });
         let pdfId = v.pdfId || null, pdfFehler = null;
         try { Busy.text(`Abgleich: ${WAS}, PDF erzeugen …`); pdfId = await Drive.upload(dateiname(v, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir, v.pdfId || undefined); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
-        const { sig, ...inhalt } = v, daten = { format: 'mg-asi-brandschutzbegehung/1', app: CONFIG.appVersion, kunde: { ...kunde, anschrift: Psa.adresse(k) }, datum: v.datum, unterschriebenAm: sig ? sig.am : null, dokument: { docxId, pdfId }, ablage: { ...ablage, kundenordnerId: kid }, begehung: inhalt,
+        const { sig, ...inhalt } = v, daten = { format: 'mg-asi-brandschutzbegehung/1', app: CONFIG.appVersion, kopf: Kopf.art(v.kopf), kunde: { ...kunde, anschrift: Psa.adresse(k) }, datum: v.datum, unterschriebenAm: sig ? sig.am : null, dokument: { docxId, pdfId }, ablage: { ...ablage, kundenordnerId: kid }, begehung: inhalt,
           bericht: { kopf: { teilnehmer: v.teilnehmer, bereiche: v.bereiche, notizen: v.notizen || '', gesamt: v.gesamt, positiv: String(v.positiv || '').split('\n').map(str).filter(Boolean) }, feststellungen: modell(v, fotos) }, loescherbedarf: v.fl.filter(f => bedarf(f).qm).map(f => ({ name: f.name, gefaehrdung: f.gef, ...bedarf(f) })), fristen: fristen(v), fotos: fotos.map(f => ({ nr: f.nr, ref: f.ref, art: fotoArt(f, v), punkt: (VON[f.ref] || {}).n || '', bereich: f.bereich || '', datei: f.dateiname, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })), uebertragen: jetzt() };
         const jsonId = await Drive.upload(dateiname(v, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, v.jsonId || undefined);
         await aendern(v.id, x => { x.jsonId = jsonId; });
         let auftrag = v.auftragAngelegt || '';
         if (!v.besuchId && !auftrag) {
           const am = jetzt(), a = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'brandschutzbericht', erstellt: am, status: 'offen', kunde, brandschutz: { id: v.id, fileId: jsonId, datum: v.datum, ordnerId: dir, prueflisteDocx: docxId },
-            hinweis: 'Vorgehen nach ANWEISUNG_brandschutzbericht.md (_Module/11_Brandschutz/00_Anweisung): Bericht im Layout V5 mit brandschutz_bericht.py aus der JSON-Datei erzeugen. JEDES Foto der JSON-Datei ansehen und auswerten, auch Fotos ohne Mangel (art „pruefpunkt“ und „weitere“). Prioritäten und Feststellungen von Marco nicht ändern, weitere auf Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Zuerst Entwurf ohne Unterschrift, Endfassung erst nach Freigabe.',
+            hinweis: 'Vorgehen nach ANWEISUNG_brandschutzbericht.md (_Module/11_Brandschutz/00_Anweisung): Bericht im Layout V5 mit brandschutz_bericht.py aus der JSON-Datei erzeugen. JEDES Foto der JSON-Datei ansehen und auswerten, auch Fotos ohne Mangel (art „pruefpunkt“ und „weitere“). Prioritäten und Feststellungen von Marco nicht ändern, weitere auf Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Zuerst Entwurf ohne Unterschrift, Endfassung erst nach Freigabe.', kopf: Kopf.art(v.kopf),
             regeln: ['Nichts nach myASI übertragen.', 'Nichts erfinden, Unsicheres als nicht verifiziert kennzeichnen.'], ergebnis: null };
           await Drive.upload(`Auftrag_${am.slice(0, 10)}_brandschutzbericht_${san(k.nr || k.name)}_${a.id}.json`, 'application/json', new Blob([JSON.stringify(a, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir)); auftrag = am;
           await aendern(v.id, x => { x.auftragAngelegt = auftrag; });

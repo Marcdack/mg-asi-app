@@ -46,7 +46,7 @@ const Uf = (() => {
   // Ändert sich der Inhalt, gilt die Unterschrift nicht mehr und kommt in kein Dokument.
   function abdruck(x) { let h = 5381; const s = JSON.stringify(x); for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return s.length + '-' + h; }
   const gilt = (sig, ab) => sig && sig.png && sig.ab === ab ? sig : null;
-  const ohneMeta = d => Object.fromEntries(Object.entries(d || {}).filter(([k]) => !/^(sig|sigName|logo|anlass|ang_.*|kalk.*)$/.test(k)));
+  const ohneMeta = d => Object.fromEntries(Object.entries(d || {}).filter(([k]) => !/^(sig|sigName|logo|kopf|anlass|ang_.*|kalk.*)$/.test(k)));
   // Bedienfeld mit Namensfeld für Unterlagen, die sonst keine Unterschrift des Kunden haben. attr: Attribut des Namensfelds
   const feldFrei = (name, key, sig, ab, wert, attr, { wer = 'Auftraggeber', dis = false } = {}) => `<label class="f"><span>Name des Unterzeichners (Druckschrift)</span><input type="text" ${attr} value="${e(wert || '')}" ${dis ? 'disabled' : ''}></label>
     ${sig && !gilt(sig, ab) ? '<p><span class="badge warn">Inhalt geändert</span> Die Unterschrift gilt nicht mehr, bitte neu einholen.</p>' : ''}${feld(name, key, gilt(sig, ab), { wer, dis })}`;

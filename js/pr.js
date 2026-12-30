@@ -399,6 +399,7 @@ const Pr = (() => {
         </div>
         <div class="card"><h3>Bemerkungen des Prüfers</h3><textarea data-prf="bemerkung" rows="4" ${dis}>${e(p.bemerkung || '')}</textarea></div>
         <div class="card"><h3>Abschluss</h3>
+          ${Kopf.wahl(p.kopf, 'data-prf="kopf"', dis)}
           ${await Logo.wahl(k, p.logo, 'data-prf="logo"', dis)}
           ${p.status === 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}"></label>
             ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">
@@ -866,7 +867,7 @@ const Pr = (() => {
     B.push(tabelle([4819, 4819], null, [[{ xml: par(sigSifa || run(' '), { after: 0 }) }, { xml: par(sigKunde || run(' '), { after: 0 }) }],
       [`${api.datumDE(p.datum)}, ${PRUEFER}\nPrüfer, zur Prüfung befähigte Person`, `${p.sigAm ? api.datumDE(p.sigAm.slice(0, 10)) + ', ' : ''}${p.kundeName || ''}\nAuftraggeber (Kenntnisnahme)`]]));
 
-    return fertig(B, `${TEIL[p.teil]} ${k.name || ''}, ${api.datumDE(p.datum)}`);
+    return fertig(B, `${TEIL[p.teil]} ${k.name || ''}, ${api.datumDE(p.datum)}`, { kopf: [Kopf.art(p.kopf), `Arbeitssicherheit | Prüfprotokoll ${p.teil === 'regal' ? 'Regale' : 'Leitern und Tritte'}`] });
   }
   // Kurztext zum Foto aus dem zugeordneten Punkt (Ampel/Ergebnis, Ort, Befund)
   function refWert(p, ref) {
@@ -909,7 +910,7 @@ const Pr = (() => {
         format: 'mg-asi-pruefung/1', app: CONFIG.appVersion, teil: p.teil, vorlage: p.teil === 'regal' ? 'Regalprüfung Rev02 (04.12.2026)' : 'Leiterprüfung DGUV I 208-016 (App 21.12.2026)',
         kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
         datum: p.datum, beginn: p.beginn, ende: p.ende, pruefart: p.pruefart || '', pruefer: PRUEFER, leistung: k.typ === 'asd' ? p.leistung : null,
-        kundenlogo: !!p.logo, bemerkung: p.bemerkung || '', kundeName: p.kundeName || '', unterschriebenAm: p.sigAm || null,
+        kundenlogo: !!p.logo, kopf: Kopf.art(p.kopf), bemerkung: p.bemerkung || '', kundeName: p.kundeName || '', unterschriebenAm: p.sigAm || null,
         anlagen: p.teil === 'regal' ? p.anlagen.map((a, j) => ({ nr: j + 1, etikett: a.etikett || '', bestandId: a.bid || null, stamm: a.stamm, stammVomSchild: Object.keys(a.stammQuelle || {}).filter(k => a.stammQuelle[k] === 'schild'),
           schild: a.schild ? { fotos: a.schild.fotos, erkannterText: a.schild.text, lesesicherheit: a.schild.konfidenz, am: a.schild.am } : null, plakette: a.plakette, stand: anlageStand(a),
           punkte: R_PUNKTE.map(pk => ({ id: pk.id, frage: pk.q, kriterium: pk.kr, grundlage: pk.gr, ...(a.punkte[pk.id] || {}) })) })) : undefined,
@@ -936,7 +937,7 @@ const Pr = (() => {
         const frei = fotos.filter(f => !f.ref).length;
         const jetzt = new Date().toISOString();
         const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
-          pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId },
+          pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId }, kopf: Kopf.art(p.kopf),
           hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.${zeilen(p).some(z => z.etikett) ? ' Inventar-Etikett (Feld etikett) bei der Leiter bzw. Regalanlage mit angeben.' : ''}${p.logo ? ' Mit Kundenlogo oben rechts (Datei „Logo“ im Kundenordner, bei Standorten ohne eigenes Logo das des Hauptstandorts).' : ''}`,
           regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };

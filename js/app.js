@@ -357,6 +357,7 @@
         </div>
 
         ${await Kb.block('besuch', b.id)}
+        <div class="card">${Kopf.wahl(b.kopf, 'data-feld="kopf"', zu ? 'disabled' : '', { hinweis: 'Gilt für die Checkliste und als Vorgabe für den Begehungsbericht.' })}</div>
         <div class="card">
           ${b.status === 'erfassung' ? `<button class="btn pri" data-act="abschliessen">Speichern und abschließen</button>
             <p class="mut">Danach werden die ausgewählten Fotos, SDB und die Checkliste nach Drive übertragen, ohne Netz selbsttätig beim nächsten Öffnen mit Verbindung.</p>` : ''}
@@ -386,6 +387,7 @@
   Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Psa.views, Psag.views, Bra.views, Kb.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views, Einst.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), besuchStand });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
+  Kopf.init({ e });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Foto.init({ toast, render: () => render(), verkleinern });
   Dik.init({ toast });
@@ -875,6 +877,7 @@
   const TEILE = [
     { name: 'Kunden', re: /^(kunden_asd|kunde)\.json$/, laden: async () => kundenAbgleich(await kundenIds(), await inApp(x => x)), nurGeaendert: true, fehlt: async () => !(await DB.all('kunden')).some(k => k.driveFolderId) },   // neues Gerät: gleich nach der Anmeldung laden
     { name: 'Kundenlogos', re: /^logo\.(png|jpe?g)$/i, laden: () => Logo.laden() },
+    { name: 'Logos Dokumentenkopf', re: /^kopf_(svg|mg)\.png$/i, laden: () => inApp(Kopf.laden) },
     { name: 'Entfernte Einträge', re: /^ansicht\.json$/, laden: () => Desktop.ansichtLaden() },
     { name: 'Begehungen', re: /^Begehung_.*\.json$/, eigene: true, laden: () => Desktop.begehungenLaden(true) },
     { name: 'Betriebsanweisungen', re: /^BA_.*\.json$/, laden: () => BA.listeLaden(true) },
@@ -986,6 +989,7 @@
   // Reihenfolge: Kunden zuerst (Ordner), dann hochladen, danach den Stand der anderen Geräte holen.
   const schritteListe = c => [
     ['Kunden', 'kunden', () => kundenAbgleich(c.ids, c.appDir)],
+    ['Logos Dokumentenkopf', null, () => Kopf.laden(c.appDir)],
     ['Kundenlogos', 'logos', () => Logo.abgleich(c.ko)],
     ['Checklisten-Katalog', null, () => Ckl.katalog(true)],
     ['Begehungen hochladen', 'begehungen', () => besucheHochladen(c.ids)],
@@ -1234,14 +1238,14 @@
       datum: b.datum, beginn: b.beginn, ende: b.ende, ...(b.kennung ? { kennung: b.kennung } : {}), anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
       bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
       fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })),
-      feststellungen: Vof.daten(b, fotos), notizen: (b.notizen || '').trim(),
+      feststellungen: Vof.daten(b, fotos), notizen: (b.notizen || '').trim(), kopf: Kopf.art(b.kopf),
       sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
       checklisten,
       status: 'erfasst', uebertragen: new Date().toISOString()
     };
     // Checkliste zusätzlich als Word-Datei neben der Begehungsdatei
     const hhmm = b.kennung || uhr(b.beginn).replace(':', '') || 'ohneZeit';
-    b.docxId = await Drive.upload(`Checkliste_${b.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', Docx.checkliste(daten), begDir, b.docxId || undefined);
+    b.docxId = await Drive.upload(`Checkliste_${b.datum}_${hhmm}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', await Docx.checkliste(daten), begDir, b.docxId || undefined);
     const kPfad = await Dateien.kundenPfad(k);
     daten.ablage = {
       begehung: { pfad: `${kPfad}/040_Begehungen/${b.datum}`, ordnerId: begDir },

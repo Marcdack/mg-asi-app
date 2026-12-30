@@ -314,7 +314,7 @@ const Psag = (() => {
       }
       const ges = fotos.filter(f => f.ref === p); if (ges.length) { const zellen = []; for (const f of ges) zellen.push({ xml: await bild(f, 5.2, 5.2) }); O.push(Word.txt('', { sz: 10, after: 0 })); const r = []; for (let j = 0; j < zellen.length; j += 3) r.push([0, 1, 2].map(q => zellen[j + q] || '')); O.push(Word.tabelle([3212, 3213, 3213], null, r, { linie: 'none' })); }
     }
-    return d.fertig(O, `Prüfprotokoll PSAgA, ${k.name}, ${DE(v.datum)}`, { formular: 1, sz: 22 });
+    return d.fertig(O, `Prüfprotokoll PSAgA, ${k.name}, ${DE(v.datum)}`, { formular: 1, sz: 22, kopf: [Kopf.art(v.kopf), 'Arbeitssicherheit | Prüfprotokoll PSAgA'] });
   }
 
   // ---------- Abgleich ----------
