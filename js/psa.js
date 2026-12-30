@@ -114,7 +114,7 @@ const Psa = (() => {
   async function neu(kundeId, von) {
     const k = await DB.get('kunden', kundeId); if (!k) throw new Error('Kunde nicht gefunden.');
     const v = { id: DB.id('psa'), art: 'plan', kundeId, status: 'entwurf', datum: heute(), zeit: new Date().toTimeString().slice(0, 5), betrieb: '', gfb: '', naechste: '', rat: '', taet: [], offen: [], kundeName: '', erstellt: jetzt() };
-    if (von) for (const f of ['betrieb', 'gfb', 'rat', 'taet', 'offen', 'kundeName', 'logo']) if (von[f] !== undefined) v[f] = JSON.parse(JSON.stringify(von[f]));
+    if (von) for (const f of ['betrieb', 'gfb', 'rat', 'taet', 'offen', 'kundeName', 'logo', 'kopf']) if (von[f] !== undefined) v[f] = JSON.parse(JSON.stringify(von[f]));
     await DB.put('psa', v); return v;
   }
   const plaene = async k => (await alle('p')).filter(x => gehoert(x, k)).sort((a, b) => (b.datum + b.g).localeCompare(a.datum + a.g));
@@ -165,7 +165,7 @@ const Psa = (() => {
   // Gemeinsamer Abschluss für Plan und Prüfung
   async function abschlussHtml(v, k, text) {
     const zu = v.status !== 'entwurf', dis = zu ? 'disabled' : '';
-    return `<div class="card"><h3>Abschluss</h3>${await Logo.wahl(k, v.logo, 'data-psaf="logo"', dis)}
+    return `<div class="card"><h3>Abschluss</h3>${Kopf.wahl(v.kopf, 'data-psaf="kopf"', dis)}${await Logo.wahl(k, v.logo, 'data-psaf="logo"', dis)}
       ${await Uf.sifaZeile()}
       ${feld('Name des Unterzeichners beim Kunden (Druckschrift)', 'kundeName', v.kundeName, dis)}
       ${Uf.feld('psa', v.id, v.sig, { wer: 'Kunde', dis: zu, nr: '1' })}
@@ -236,7 +236,7 @@ const Psa = (() => {
     if (t[0] === 'o') return v.offen.find(y => y.id === t[1]);
     return Psag.ziel(v, t);
   }
-  const NEUTRAL = new Set(['kundeName', 'logo']);   // ändern nichts an dem, was der Kunde unterschreibt
+  const NEUTRAL = new Set(['kundeName', 'logo', 'kopf']);   // ändern nichts an dem, was der Kunde unterschreibt
   async function eingabe(el, still) {
     const pfad = el.dataset.psaf, t = pfad.split('.'), f = t.pop(), w = el.type === 'checkbox' ? el.checked : el.value;
     if (pfad === 'datum' && !w) { api.toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); await api.render(); return; }
@@ -353,7 +353,7 @@ const Psa = (() => {
     O.push(F.titel('Das Unternehmen'), F.punkte(['stellt die PSA kostenlos, passend und in ausreichender Zahl zur persönlichen Verwendung bereit und hört die Beschäftigten vorher an', 'stellt nur PSA mit CE-Kennzeichnung und EU-Konformitätserklärung bereit und sorgt für Reinigung, Wartung und Ersatz', 'unterweist vor der ersten Benutzung und danach mindestens einmal jährlich und hält dies schriftlich fest', 'achtet darauf, dass die PSA getragen wird, und passt den Plan bei neuen Tätigkeiten, Stoffen oder Arbeitsmitteln an']));
     O.push(Word.txt('Die Verantwortung für die Auswahl und Bereitstellung der PSA bleibt beim Unternehmen.', { before: 120, after: 120 }), F.daten([['Betriebs- oder Personalrat', `${v.rat === 'ja' ? '☒' : '☐'} beteiligt    ${v.rat === 'nein' ? '☒' : '☐'} nicht vorhanden`]]));
     O.push(await unterschriften(d, v, 'Unternehmen (Leitung oder Vertretung)', 'SiFa (beratend)', vorschau));
-    return d.fertig(O, `PSA-Plan, ${k.name}, Stand ${api.datumDE(v.datum)}`, { formular: 1, sz: 22 });
+    return d.fertig(O, `PSA-Plan, ${k.name}, Stand ${api.datumDE(v.datum)}`, { formular: 1, sz: 22, kopf: [Kopf.art(v.kopf), 'Arbeitssicherheit | PSA-Plan'] });
   }
   const wertTxt = u => (UEB.find(x => x[0] === u) || UEB[0])[1];
 

@@ -2,6 +2,7 @@
 // Entsteht im Gerät aus den eigenen Feststellungen, ohne Netz und ohne Claude. Sofortmaßnahmen stehen immer drin (mit je einem Foto),
 // die übrigen Mängel wählt Marco aus. Der Kunde bestätigt nur Übergabe und Besprechung. „Allgemeine Notizen“ kommen nie hinein.
 // Datensatz (Speicher kurzberichte): { id: '<art>~<Begehung>', art: besuch | baub | bra, vid, kundeId, wahl: {Punkt: true|false}, name, logo,
+//   kopf (Dokumentenkopf, sonst wie in der Begehung),
 //   sig: {png, am, ab}, fassungen: [{ am, datei, ab, sigAm, name, blob, driveId }] }. Eine fertige Fassung ändert sich nie mehr: Was der Kunde
 //   bekommt, unterschreibt und was in Drive liegt, ist dieselbe Datei. Nach Änderungen entsteht eine neue Fassung daneben.
 // Die Ablage folgt der Begehung: Der Ordner entsteht mit deren Abgleich, danach geht auch der Kurzbericht hoch.
@@ -36,7 +37,7 @@ const Kb = (() => {
     if (kat) for (const c of Ckl.export(b, kat, Object.fromEntries(fotos.map(f => [f.id, f.id])))) for (const f of c.fragen) if (f.mangel) punkte.push({ id: `ck|${c.id}|${f.nr}|${f.frage.slice(0, 60)}`, ort: f.abschnitt || c.name,
       text: [f.frage + (f.antwort ? ` Antwort: ${f.antwort}.` : ''), f.angabe, f.bemerkung].map(str).filter(Boolean).join(' '), mass: str(f.massnahmeVorlage), wer: '', frist: '', sofort: false, an: false, foto: fotos.find(y => f.fotos.includes(y.id)) });
     const hin = await Bra.hinweis(b);
-    return { titel: 'Kurzbericht zur Begehung Arbeitssicherheit', was: 'Begehung', grund: '§ 6 Nr. 3 Arbeitssicherheitsgesetz', k, datum: b.datum, firma: k.name, zu: b.status !== 'erfassung', status: b.status, ordner: ((b.ablage || {}).begehung || {}).ordnerId, pfad: ((b.ablage || {}).begehung || {}).pfad,
+    return { titel: 'Kurzbericht zur Begehung Arbeitssicherheit', bereich: 'Arbeitssicherheit', was: 'Begehung', grund: '§ 6 Nr. 3 Arbeitssicherheitsgesetz', k, datum: b.datum, firma: k.name, zu: b.status !== 'erfassung', status: b.status, ordner: ((b.ablage || {}).begehung || {}).ordnerId, pfad: ((b.ablage || {}).begehung || {}).pfad,
       zeit: zeit(api.uhr(b.beginn), api.uhr(b.ende)), kopf: [['Unternehmen', [k.name, Psa.adresse(k)].filter(Boolean).join(', ')], ['Datum, Zeit', ''], ['Teilnehmer', b.teilnehmer], ['Begangene Bereiche', (b.bereiche || []).filter(x => x !== 'Allgemein').join(', ')]],
       punkte, mehr: 0, rolle: FACHKRAFT, kunde: 'Unternehmen', schluss: UNTERNEHMEN, hinweise: hin ? [hin.replace('im Bericht', 'im Kurzbericht')] : [] };
   }
@@ -45,14 +46,14 @@ const Kb = (() => {
     const punkt = (m, ref, x = {}) => ({ id: ref, ort: str(m.ort), text: str(m.text), mass: str(m.massnahme), wer: T.firmaName(b, m.firmaId), frist: m.stufe === 'gefahr' ? '' : m.frist, sofort: m.stufe === 'gefahr', an: m.stufe === 'mangel', foto: fotos.find(f => f.ref === ref), ...x });
     // Gefahren aus früheren Begehungen, die nicht als erledigt bestätigt sind, bleiben Sofortmaßnahmen; andere frühere Mängel nur auf Wunsch
     const alt = T.altOffen(g, b).filter(m => (g.kontrolle[m.id] || {}).w !== 'erledigt').map(m => punkt(m, 'k.' + m.id, { text: `${str(m.text)} (offen seit ${DE(m.datum)})`, an: false, frist: m.stufe === 'gefahr' ? '' : (g.kontrolle[m.id] || {}).frist || m.frist }));
-    return { titel: 'Kurzbericht zur Baustellenbegehung', was: 'Baustellenbegehung', grund: sige ? '§ 3 Baustellenverordnung' : '§ 6 Nr. 3 Arbeitssicherheitsgesetz', k, datum: g.datum, firma: s.name, zu: g.status !== 'erfassung', status: g.status, ordner: (g.ablage || {}).ordnerId, pfad: (g.ablage || {}).pfad,
+    return { titel: 'Kurzbericht zur Baustellenbegehung', bereich: 'Baustellenkoordination (SiGeKo)', was: 'Baustellenbegehung', grund: sige ? '§ 3 Baustellenverordnung' : '§ 6 Nr. 3 Arbeitssicherheitsgesetz', k, datum: g.datum, firma: s.name, zu: g.status !== 'erfassung', status: g.status, ordner: (g.ablage || {}).ordnerId, pfad: (g.ablage || {}).pfad,
       zeit: zeit(T.hhmm(g.beginn), T.hhmm(g.ende)), kopf: [['Baustelle', [s.name, T.adresse(b)].filter(Boolean).join(', ')], str(s.bauherr) ? ['Bauherr', s.bauherr] : ['Auftraggeber', k.name], ['Datum, Zeit', ''], ['Teilnehmer', g.teilnehmer],
         ['Angetroffene Firmen', (b.firmen || []).filter(f => !f.weg && g.anwesend.includes(f.id)).map(f => f.name).join(', ')], ['Laufende Arbeiten', g.arbeiten]],
       punkte: [...g.maengel.map(m => punkt(m, 'm.' + m.id)), ...alt].filter(x => x.text || x.mass || x.foto), mehr: 0, rolle: sige ? 'SiGe-Koordinator' : FACHKRAFT, kunde: 'Bauherr oder Bauleitung', schluss: 'Die Verantwortung des Bauherrn und der ausführenden Unternehmen bleibt unberührt.', hinweise: [] };
   }
   async function ausBrand(v) {
     const T = Bra.teile, k = await DB.get('kunden', v.kundeId) || {}, fotos = await T.fotosVon(v.id), l = T.befunde(v);
-    return { titel: 'Kurzbericht zur Brandschutzbegehung', was: 'Brandschutzbegehung', grund: '§ 10 Arbeitsschutzgesetz, ASR A2.2, ASR A2.3', k, datum: v.datum, firma: k.name, zu: v.status !== 'entwurf', status: v.status, ordner: (v.ablage || {}).ordnerId, pfad: (v.ablage || {}).pfad,
+    return { titel: 'Kurzbericht zur Brandschutzbegehung', bereich: 'Brandschutz', was: 'Brandschutzbegehung', grund: '§ 10 Arbeitsschutzgesetz, ASR A2.2, ASR A2.3', k, datum: v.datum, firma: k.name, zu: v.status !== 'entwurf', status: v.status, ordner: (v.ablage || {}).ordnerId, pfad: (v.ablage || {}).pfad,
       zeit: '', kopf: [['Unternehmen', [k.name, Psa.adresse(k)].filter(Boolean).join(', ')], ['Datum', ''], ['Teilnehmer', v.teilnehmer], ['Begangene Bereiche', v.bereiche]],
       punkte: l.filter(x => x.w === 'nio').map(x => ({ id: x.ref, ort: str(x.ort), text: [str(x.titel), str(x.n)].filter(Boolean).join(': '), mass: [x.sofort, x.mass].map(str).filter(Boolean).join('. ').replace(/([.!?])\. /, '$1 '), wer: str(x.wer), frist: x.code === 'P1' ? '' : x.frist || 'sofort', sofort: x.code === 'P1', an: x.code !== 'P4', foto: fotos.find(f => f.ref === x.ref) })),
       mehr: l.filter(x => x.w === 'offen').length, rolle: FACHKRAFT, zusatz: T.ROLLE.replace(/^[^,]*/, ''), kunde: 'Unternehmen', schluss: UNTERNEHMEN, hinweise: [] };
@@ -65,19 +66,21 @@ const Kb = (() => {
     const an = x => x.sofort || (r.wahl[x.id] === undefined ? x.an : r.wahl[x.id]);
     m.sofort = m.punkte.filter(x => x.sofort); m.weitere = m.punkte.filter(x => !x.sofort && an(x)).sort((x, y) => (!x.frist - !y.frist) || String(x.frist).localeCompare(String(y.frist)));
     m.rest = m.punkte.length - m.sofort.length - m.weitere.length + m.mehr;
+    m.kopfArt = Kopf.art(r.kopf || v.kopf);
     // Uhrzeit zählt nicht: Das Ende wird oft erst nach der Übergabe eingetragen
     m.ab = Uf.abdruck([m.datum, m.kopf, [...m.sofort, ...m.weitere].map(({ foto, an: _, ...x }) => [x, foto && foto.id]), m.rest, !!r.logo]);
     return Object.assign(m, { art, v, r, an });
   }
   const letzte = r => r.fassungen[r.fassungen.length - 1] || null;
-  const aktuell = m => { const f = letzte(m.r), s = Uf.gilt(m.r.sig, m.ab); return !!f && f.ab === m.ab && (f.sigAm || '') === ((s && s.am) || '') && (!s || f.name === str(m.r.name)); };
+  const aktuell = m => { const f = letzte(m.r), s = Uf.gilt(m.r.sig, m.ab); return !!f && f.ab === m.ab && (f.kopf || 'ohne') === m.kopfArt && (f.sigAm || '') === ((s && s.am) || '') && (!s || f.name === str(m.r.name)); };
 
   // ---------- PDF ----------
-  const CM = 72 / 2.54, BR = 595.28, HO = 841.89, LI = 2.2 * CM, OB = 2.2 * CM, UN = 1.7 * CM, W = 17 * CM;
+  const CM = 72 / 2.54, BR = 595.28, HO = 841.89, LI = 2.2 * CM, UN = 1.7 * CM, W = 17 * CM;
   async function pdf(m, { sig = null, sifa = null, name = '', logo = null, vorschau = false, am = jetzt() } = {}) {
     const P = await KdPdf.lib(), doc = await P.PDFDocument.create(), normal = await doc.embedFont(P.StandardFonts.Helvetica), fett = await doc.embedFont(P.StandardFonts.HelveticaBold);
     const farbe = h => P.rgb(...[0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255)), messen = document.createElement('canvas').getContext('2d');
     const tag = new Date(am).toLocaleDateString('sv-SE');
+    const K = await Kopf.teile(m.kopfArt, `${m.bereich} | ${WAS}`), OB = K ? 79 : 2.2 * CM;   // mit Kopf beginnt der Text wie in den Word-Berichten
     let seite, y;   // y: Abstand vom oberen Rand
     const neueSeite = () => { seite = doc.addPage([BR, HO]); y = OB; }; neueSeite();
     const platz = h => { if (y + h > HO - UN) neueSeite(); };
@@ -137,12 +140,19 @@ const Kb = (() => {
     }
     const bildLaden = async (blob, bm, hm, png) => { const d = await blob.arrayBuffer(), img = png ? await doc.embedPng(d) : await doc.embedJpg(d), f = Math.min(bm / img.width, hm / img.height); return { img, w: img.width * f, h: img.height * f }; };
 
-    // Dokumentenkopf: nur diese Funktion tauschen (SVG- oder MG-Kopf). Oberkante des Textes ist y.
+    // Dokumentenkopf auf jeder Seite (js/kopf.js). Das Kundenlogo steht oben rechts auf Seite 1, mit Dokumentenkopf in der Mitte.
     async function dokumentenkopf() {
+      if (K) {
+        const img = await doc.embedPng(K.png);
+        for (seite of doc.getPages()) {
+          seite.drawImage(img, { x: LI, y: HO - 20 - 21.6 - K.hoch / 2, width: img.width / img.height * K.hoch, height: K.hoch });
+          await zeile(K.texte[0], LI + W - breite(K.texte[0], 9, true), 30, 9, true, '263238'); await zeile(K.texte[1], LI + W - breite(K.texte[1], 8), 43, 8, false, '666666');
+        }
+      }
       if (!logo) return;
-      const [w, h] = Logo.passend(logo, 4.5 * CM, 1.5 * CM); seite.drawImage(await doc.embedPng(logo.png), { x: LI + W - w, y: HO - .5 * CM - h, width: w, height: h });
+      seite = doc.getPages()[0];
+      const [w, h] = Logo.passend(logo, 4.5 * CM, 1.5 * CM); seite.drawImage(await doc.embedPng(logo.png), { x: K ? LI + 195 - w / 2 : LI + W - w, y: HO - (K ? 41.6 + h / 2 : .5 * CM + h), width: w, height: h });
     }
-    await dokumentenkopf();
     await absatz(m.titel, 16, { b: true, nach: 2 });
     await absatz('Grundlage: ' + m.grund, 9, { c: '595959', nach: 6 });
     await tabelle([4.4, 12.6], null, m.kopf.map(([a, b]) => [a, /^Datum/.test(a) ? DE(m.datum) + m.zeit : str(b)]).filter(z => z[1]).map(([a, b]) => [{ t: a, b: true, f: 'F2F2F2' }, b]), { g: 10, min: 18 });
@@ -167,6 +177,7 @@ const Kb = (() => {
       if (b) { const s = await bildLaden(b, 5 * CM, 1.35 * CM, true); seite.drawImage(s.img, { x: x + 6, y: HO - y - 16 - 46 + (46 - s.h) / 2, width: s.w, height: s.h }); }
       const zl = umbruch(u || 'Ort, Datum, Unterschrift', 9, false, f - 2 * RA).slice(0, 2); kasten(x, y + 62, f, 28); for (let j = 0; j < zl.length; j++) await zeile(zl[j], x + RA, y + 65 + j * 10.5, 9);
     }
+    await dokumentenkopf();
     const alle = doc.getPages(); let fuss = `${m.titel}, ${m.firma}, ${DE(m.datum)}`; while (fuss.length > 20 && breite(fuss, 8) > W - 100) fuss = fuss.slice(0, -2);
     for (let i = 0; i < alle.length; i++) {
       seite = alle[i]; await zeile(fuss, LI, HO - 1.2 * CM, 8, false, '595959'); const t = `Seite ${i + 1} von ${alle.length}`; await zeile(t, LI + W - breite(t, 8), HO - 1.2 * CM, 8, false, '595959');
@@ -199,7 +210,7 @@ const Kb = (() => {
       <h3>Weitere Mängel (${m.weitere.length} von ${rest.length} ausgewählt)</h3><div class="card">${rest.map(x => punktHtml(x, m)).join('') || '<p class="mut">Keine erfasst.</p>'}
         ${rest.length ? '<p class="mut">Nur die wichtigsten auswählen. Nicht ausgewählte Punkte erscheinen als Anzahl mit Verweis auf den ausführlichen Bericht.</p>' : ''}
         <p><a class="btn" href="${e(zurueck)}">Texte in der Begehung ändern</a></p></div>
-      <div class="card"><h3>Abschluss</h3>${k.id ? await Logo.wahl(k, r.logo, 'data-kbf="logo"', '') : ''}
+      <div class="card"><h3>Abschluss</h3>${Kopf.wahl(m.kopfArt, 'data-kbf="kopf"')}${k.id ? await Logo.wahl(k, r.logo, 'data-kbf="logo"', '') : ''}
         <p><button type="button" class="btn" data-act="kbVorschau">Vorschau (PDF)</button> <span class="mut">vor der Unterschrift mit dem Kunden durchgehen</span></p>
         ${await Uf.sifaZeile()}
         ${Uf.feldFrei('kurz', id, r.sig, m.ab, r.name, 'data-kbf="name"', { wer: m.kunde === 'Unternehmen' ? 'Kunde' : m.kunde })}
@@ -243,7 +254,7 @@ const Kb = (() => {
         const p = await pdf(m, { sig, sifa, name: str(m.r.name), logo: await logoFuer(m), am }); seiten = p.seiten;
         await aendern(id, r => {
           const uhr = api.uhr(am).replace(':', ''); let datei = `Kurzbericht_${m.datum}_${uhr}.pdf`; for (let i = 2; r.fassungen.some(x => x.datei === datei); i++) datei = `Kurzbericht_${m.datum}_${uhr}-${i}.pdf`;
-          r.fassungen.push({ am, datei, ab: m.ab, sigAm: sig ? sig.am : '', name: str(m.r.name), blob: p.blob, driveId: null }); r.ordnerId = m.ordner || r.ordnerId || null;
+          r.fassungen.push({ am, datei, ab: m.ab, kopf: m.kopfArt, sigAm: sig ? sig.am : '', name: str(m.r.name), blob: p.blob, driveId: null }); r.ordnerId = m.ordner || r.ordnerId || null;
         });
       } finally { aus(); }
     };
@@ -318,6 +329,7 @@ const Kb = (() => {
       const d = ev.target.dataset, el = ev.target; if (!d) return;
       if (d.kbwahl !== undefined) aendern(hier(), r => { r.wahl[d.kbwahl] = el.checked; }).then(() => api.render()).catch(fehler);
       else if (d.kbf === 'logo') aendern(hier(), r => { r.logo = el.checked; }).then(() => api.render()).catch(fehler);
+      else if (d.kbf === 'kopf') aendern(hier(), r => { r.kopf = el.value; }).then(() => api.render()).catch(fehler);
       else if (d.kbf === 'name') aendern(hier(), r => { r.name = el.value; }).catch(fehler);
     });
     document.addEventListener('input', ev => { if (ev.target.dataset && ev.target.dataset.kbf === 'name') { const id = hier(), w = ev.target.value; aendern(id, r => { r.name = w; }).catch(() => {}); } });

@@ -87,7 +87,7 @@ const Fach = (() => {
       ${T.oben ? T.oben(b, f) : ''}
       ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${jeDaten(a.hin, f.d)}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}${fotos(f.id, a.fotos)}</details>`;
         const l = teileVon(b, f, a.teile), art = T.teile[a.teile]; return `<h3>${e(a.t)} (${l.length})</h3>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${l.map((t, j) => teil(t, art, j)).join('')}<p><button type="button" class="btn" data-act="fachTeilNeu" data-id="${a.teile}">${art.neu}</button></p>`; }).join('')}
-      <div class="card"><h3>Stand ausgeben</h3>${k ? await Logo.wahl(k, f.d.logo, 'data-fa="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
+      <div class="card"><h3>Stand ausgeben</h3>${Kopf.wahl(f.d.kopf, 'data-fa="kopf"', '', { ...B().kopfOpt(b), std: kopfStd(T), ...(T.ohneKopf ? { hinweis: 'Absender der Vorankündigung ist der Bauherr oder der beauftragte Dritte, deshalb üblich ohne Kopf.' } : {}) })}${k ? await Logo.wahl(k, f.d.logo, 'data-fa="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="fachHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-fa="anlass" value="${e(f.d.anlass || '')}" placeholder="${st.length ? 'z. B. neuer Befund' : 'Erstfassung'}"></label>
         ${T.unterschrift ? '' : await Uf.sifaZeile()}${Uf.feldFrei('fach', b.id + '~' + f.id, f.d.sig, abdruck(b, f), f.d.sigName, 'data-fa="sigName"', { wer: T.unterschrift ? 'Bauherr oder beauftragter Dritter' : 'Auftraggeber' })}
@@ -165,6 +165,7 @@ const Fach = (() => {
   }
 
   // ---------- Dokument (Word) ----------
+  const kopfStd = T => T.ohneKopf ? 'ohne' : 'svg';   // Vorankündigung: Absender ist der Bauherr
   const dateiname = (T, f, s, ext) => `${B().san(`${T.datei}_${f.d.titel || 'ohne Bezeichnung'}`)}_${s.datum}_Stand${s.nr}_ENTWURF.${ext}`;
   async function dokument(b, f, k, stand) {
     const T = TYPEN[f.typ], { par, run, txt, titel, tabelle } = Word, DD = Word.dokument(), { bild, masse, fertig } = DD, sigK = stand && stand.sig, CM = 360000, O = [], s = b.stamm, { adresse, PERSON } = B(), BR = T.quer ? 14570 : 9638, W1 = T.quer ? 4200 : 3400;
@@ -188,11 +189,11 @@ const Fach = (() => {
     O.push(titel('Rechtsgrundlagen'), txt(jeDaten(T.quellen, f.d)));
     const alle = [...staende(b, f).filter(q => q.nr < nr).reverse(), { nr, datum, anlass: stand ? stand.anlass : 'Vorschau' }];
     O.push(titel('Änderungsverzeichnis'), Word.verzeichnis([1200, 2200, BR - 3400], ['Stand', 'Datum', 'Anlass'], alle.map(q => [String(q.nr), api.datumDE(q.datum), q.anlass])));
-    if (T.unterschrift) return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer });
+    if (T.unterschrift) return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer, kopf: [Kopf.art(f.d.kopf, kopfStd(T)), `Baustellenkoordination (SiGeKo) | ${T.name}`] });
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
     if (sigK) O.push(titel('Unterschriften'), await Uf.block(DD, [{ titel: 'Verfasser', sig: v.sifa, unter: `${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}` }, { titel: 'Auftraggeber (Exemplar erhalten)', sig: sigK, unter: Uf.unter(sigK, stand.sigName, api.datumDE) }]));
     else O.push(titel('Unterschrift des Verfassers'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}`));
-    return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer });
+    return fertig(O, `${T.name}: ${f.d.titel || ''}, Stand ${nr} vom ${api.datumDE(datum)}`, { quer: T.quer, kopf: [Kopf.art(f.d.kopf, kopfStd(T)), `Baustellenkoordination (SiGeKo) | ${T.name}`] });
   }
 
   // Ausstehende Stände einer Baustelle ablegen. Aufruf aus Bau.abgleich vor dem Hochladen der Baustelle.

@@ -182,7 +182,9 @@ const Asa = (() => {
       if (![...c.documentElement.children].some(x => x.localName === 'Default' && /^png$/i.test(x.getAttribute('Extension')))) c.documentElement.insertBefore(neuEl(c, 'Default', { Extension: 'png', ContentType: 'image/png' }), c.documentElement.firstChild);
       rels.data = ser(r); typen.data = ser(c);
     }
-    if (n.logo && k.typ === 'ind') logoWord(ein, await Logo.bild(k));
+    // ASD-Vorlagen bleiben unverändert (Marco 30.12.2026), der Dokumentenkopf gilt nur für die eigenen Vorlagen der Individual-Kunden
+    const kopf = k.typ === 'ind' ? Kopf.art(n.kopf) : 'ohne'; await Kopf.einsetzen(ein, kopf, `Arbeitssicherheit | ASA-${STUFE[n.stufe]}`);
+    if (n.logo && k.typ === 'ind') logoWord(ein, await Logo.bild(k), kopf !== 'ohne');
     return Zip.schreiben(ein);
   }
   // Musterzeilen der Vorlage je Eintrag wiederholen; daten: [{art, w, sig}], art bestimmt die Musterzeile
@@ -398,7 +400,7 @@ const Asa = (() => {
       <datalist id="asaWer">${n.teilnehmer.filter(t => t.name).map(t => `<option value="${e(t.name)}">`).join('')}</datalist>
       ${p ? `<div class="card">${feld('naechste', 'Nächste Sitzung (Datum)', n.naechste, 'date')}</div>` : ''}
       <h3>Abschluss</h3>
-      <div class="card">${k.typ === 'ind' ? await Logo.wahl(k, n.logo, 'data-asalogo', dis) : ''}
+      <div class="card">${k.typ === 'ind' ? Kopf.wahl(n.kopf, 'data-asakopf', dis) + await Logo.wahl(k, n.logo, 'data-asalogo', dis) : ''}
         ${zu ? `<p><button type="button" class="btn" data-act="asaOeffnen" data-id="${e(id)}">${STUFE[n.stufe]} wieder öffnen und bearbeiten</button></p>`
           : `<p><button type="button" class="btn ye" data-act="asaAbschluss" data-id="${e(id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button>${p ? '' : ` <button type="button" class="btn" data-act="asaProtokoll" data-id="${e(id)}">Ohne Einladung protokollieren</button>`}</p>
             <p class="mut">${p ? 'Zuerst unterschreiben lassen, dann speichern. ' : ''}Hochgeladen wird nur diese Sitzung, als Word und PDF nach ${ORDNER}.</p>`}
@@ -568,6 +570,7 @@ const Asa = (() => {
       const t = ev.target, id = api.aktuell().arg; if (!t.matches) return;
       const sicher = f => f.catch(err => { console.error(err); api.toast(err.message || String(err), 7000); });
       if (t.id === 'asaKunde') { DB.setting('kdKunde', t.value).then(() => api.render()); return; }
+      if (t.matches('[data-asakopf]')) return void sicher(aendern(id, n => { n.kopf = t.value; }));
       if (t.matches('[data-asalogo]')) return void sicher(aendern(id, n => { n.logo = t.checked; }));
       if (t.matches('[data-asa]')) return void sicher(aendern(id, n => { const f = t.dataset.asa; if (f.startsWith('plan.')) n.plan[f.slice(5)] = t.value; else n[f] = t.value; }));
       for (const [attr, wo] of [['asat', 'teilnehmer'], ['asath', 'themen'], ['asam', 'massnahmen']]) if (attr in t.dataset) return void sicher(aendern(id, n => { const x = n[wo].find(x => x.id === t.dataset.e); if (x) x[t.dataset[attr]] = t.value; }));

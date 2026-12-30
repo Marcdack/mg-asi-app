@@ -131,6 +131,8 @@ const Bau = (() => {
   let neuName = '', neuFuer = 'svg', neuKunde = '';
   // Für wen der Auftrag läuft, folgt aus dem Kunden. Ältere Baustellen ohne Angabe bleiben unverändert.
   const FUER = [['svg', 'SVG'], ['privat', 'privat']], fuerKunde = k => k.typ === 'asd' || k.svg ? 'svg' : 'privat', fuer = b => b.stamm.fuer || (b.kunde.typ === 'ind' ? 'privat' : ''), istSvg = b => b.stamm.fuer === 'svg';
+  // Dokumentenkopf ist auch bei privaten Aufträgen SVG, bis der MG-Kopf ausgewählt wird (Marco 30.12.2026)
+  const kopfOpt = b => fuer(b) === 'privat' ? { hinweis: 'Dieser Auftrag ist als privat geführt. Für deinen eigenen Kopf hier „MG Marco Guddack“ wählen.' } : {};
   const fuerBadge = b => fuer(b) ? `<span class="badge ${fuer(b) === 'svg' ? 'ok' : 'ind'}">${fuer(b) === 'svg' ? 'SVG' : 'privat'}</span>` : '';
   // Kacheln „Baustellen für die SVG“, „Private Baustellen“, „Ohne Zuordnung“, in allen SiGeKo-Seiten gleich. html(Baustellen) liefert die Liste, zahl(Baustellen) die Anzahl.
   const nachAuftrag = (l, html, zahl = x => x.length, klein = 'öffnen') => [['svg', 'firma', 'Baustellen für die SVG', klein], ['privat', 'person', 'Private Baustellen', klein], ['ohne', 'frage', 'Ohne Zuordnung', 'SVG oder privat fehlt']].map(([id, symbol, titel, k]) => {
@@ -346,7 +348,7 @@ const Bau = (() => {
       <div class="card"><h3>Weitere Fotos</h3>${zu ? '' : `<div class="row">${kamera('', dis)}</div>`}${daumen(fotos, '', dis) || '<p class="mut">keine</p>'}</div>
       <div class="card"><h3>Bemerkungen</h3><textarea rows="4" data-baug="bemerkung" ${dis}>${e(g.bemerkung)}</textarea>${Dik.knopf('[data-baug="bemerkung"]', dis)}</div>
       ${await Kb.block('baub', g.id)}
-      <div class="card"><h3>Abschluss</h3>${k ? await Logo.wahl(k, g.logo, 'data-baug="logo"', dis) : ''}
+      <div class="card"><h3>Abschluss</h3>${Kopf.wahl(g.kopf, 'data-baug="kopf"', dis, kopfOpt(b))}${k ? await Logo.wahl(k, g.logo, 'data-baug="logo"', dis) : ''}
         ${await Uf.sifaZeile()}${Uf.feldFrei('baubeg', g.id, g.sig, sigAbdruck(g, fotos), g.sigName, 'data-baug="sigName"', { wer: 'Auftraggeber oder Bauleitung', dis: zu })}
         ${zu ? '<p><button type="button" class="btn" data-act="bauOeffnen">Wieder öffnen und bearbeiten</button></p>' : `<p><button type="button" class="btn ye" data-act="bauAbschluss">Speichern &amp; abgleichen</button></p>
           <p class="mut">Hochgeladen wird nur diese Begehung mit ihrer Baustelle: Fotos, Erfassungsdatei und Protokoll (Word und PDF, ENTWURF) nach ${ORDNER}.</p>`}
@@ -575,7 +577,7 @@ const Bau = (() => {
     const sigK = Uf.gilt(g.sig, sigAbdruck(g, fotos));
     if (sigK) B.push(titel('Unterschriften'), await Uf.block(DD, [{ titel: 'Protokoll erstellt', sig: v.sifa, unter: `${api.datumDE(g.datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}` }, { titel: 'Auftraggeber oder Bauleitung (Protokoll erhalten)', sig: sigK, unter: Uf.unter(sigK, g.sigName, api.datumDE) }]));
     else B.push(titel('Unterschrift'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(g.datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}`));
-    return fertig(B, `Baustellenbegehung Nr. ${nr}, ${s.name}, ${api.datumDE(g.datum)}`);
+    return fertig(B, `Baustellenbegehung Nr. ${nr}, ${s.name}, ${api.datumDE(g.datum)}`, { kopf: [Kopf.art(g.kopf), 'Baustellenkoordination (SiGeKo) | Begehungsprotokoll'] });
   }
   const dateiname = (g, ext) => `Baustellenbegehung_${g.datum}${g.nr ? '_Nr' + g.nr : ''}${ext === 'json' ? '' : '_ENTWURF'}.${ext}`;
 
@@ -651,12 +653,12 @@ const Bau = (() => {
     g.ablage = g.ablage || { pfad: `${await Dateien.kundenPfad(k2, istSvg(b))}/${ORDNER}/${bsOrdner}/${g.datum}_Nr${g.nr}`, ordnerId: dir };
     const kunde = { typ: k2.typ, ...(istSvg(b) ? { sigekoFuer: 'svg' } : { myasiId: k2.myasiId || null }), nr: k2.nr || null, name: k2.name };
     const daten = { format: 'mg-asi-baustellenbegehung/1', app: CONFIG.appVersion, kunde, baustelle: { id: b.id, ...Object.fromEntries(Object.entries(b.stamm).filter(([k]) => !/^(kalk|ang_)/.test(k))), pflichten: pflichten(b.stamm) }, firmen: da(b.firmen), nr: g.nr, datum: g.datum, beginn: g.beginn, ende: g.ende, wetter: g.wetter, teilnehmer: g.teilnehmer, arbeiten: g.arbeiten,
-      angetroffen: g.anwesend, bemerkung: g.bemerkung, kundenlogo: !!g.logo, punkte: PUNKTE.map(p => ({ id: p.id, frage: p.q, grundlage: p.gr, ...(g.punkte[p.id] || {}) })), maengel: g.maengel.map((m, i) => ({ ...m, nr: `${g.nr}.${i + 1}`, firma: firmaName(b, m.firmaId) })),
+      angetroffen: g.anwesend, bemerkung: g.bemerkung, kundenlogo: !!g.logo, kopf: Kopf.art(g.kopf), punkte: PUNKTE.map(p => ({ id: p.id, frage: p.q, grundlage: p.gr, ...(g.punkte[p.id] || {}) })), maengel: g.maengel.map((m, i) => ({ ...m, nr: `${g.nr}.${i + 1}`, firma: firmaName(b, m.firmaId) })),
       kontrolle: altOffen(g, b).map(m => ({ nr: m.nr, text: m.text, ort: m.ort, firma: firmaName(b, m.firmaId), massnahme: m.massnahme, stufe: m.stufe, fristBisher: fristVor(m, g), ...(g.kontrolle[m.id] || {}) })), fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: refTxt(f), aufgenommen: f.aufgenommen })), protokoll: { docxId: g.docxId, pdfId: g.pdfId || null }, ablage: g.ablage, uebertragen: jetzt() };
     g.jsonId = await Drive.upload(dateiname(g, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, g.jsonId || undefined);
     if (!g.auftragAngelegt) {
       const am = jetzt(), auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'baustellenprotokoll', erstellt: am, status: 'offen', kunde, baubegehung: { fileId: g.jsonId, baustelle: b.stamm.name, nr: g.nr, datum: g.datum, ordnerId: dir, protokollDocx: g.docxId },
-        hinweis: 'Protokoll-Entwurf liegt vor. Vorgehen nach ANWEISUNG_baustellenbericht.md (_Module/09_SiGeKo): Fotos auswerten, Feststellungen und Maßnahmen ausformulieren, weitere auf den Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Bericht mit der Berichtsvorlage Baustelle zuerst als Entwurf ohne Unterschrift, Endfassung als Word und PDF erst nach Freigabe neben den Protokoll-Entwurf.',
+        hinweis: 'Protokoll-Entwurf liegt vor. Vorgehen nach ANWEISUNG_baustellenbericht.md (_Module/09_SiGeKo): Fotos auswerten, Feststellungen und Maßnahmen ausformulieren, weitere auf den Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Bericht mit der Berichtsvorlage Baustelle zuerst als Entwurf ohne Unterschrift, Endfassung als Word und PDF erst nach Freigabe neben den Protokoll-Entwurf.', kopf: Kopf.art(g.kopf),
         regeln: REGEL(k2, b), ergebnis: null };
       await Drive.upload(`Auftrag_${am.slice(0, 10)}_baustellenprotokoll_${san(k2.nr || k2.name)}_${auftrag.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir));
       g.auftragAngelegt = am;
@@ -695,5 +697,5 @@ const Bau = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kopfOpt, fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();

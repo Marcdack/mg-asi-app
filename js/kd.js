@@ -101,8 +101,10 @@ const Kd = (() => {
     { muster: /^Brände verhüten/i, platz: [45, 38, 190, 44] }
   ];
   const logoPlatz = n => n.art === 'pdf' ? LOGO_PDF.find(x => x.muster.test(n.name.normalize('NFC'))) : {};
+  // Aushänge ohne Rand (Alarmplan) und fertige PDF haben oben keinen Platz für den Dokumentenkopf
+  const kopfPlatz = n => n.art !== 'pdf' && !/^Alarmplan/i.test(n.name);
   const logoVon = async n => n.logo && logoPlatz(n) ? { ...(await Logo.bild(await DB.get('kunden', n.kundeId))), ...logoPlatz(n) } : null;
-  function logoWord(ein, l) {
+  function logoWord(ein, l, mitte = false) {   // mitte: Platz oben rechts ist vom Dokumentenkopf belegt
     const CM = 360000, R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture', A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
     const hole = name => ein.find(x => x.name === name), aendereXml = (name, fn) => { const x = hole(name), d = parse(x.data); fn(d); x.data = ser(d); };
     const [cx, cy] = Logo.passend(l, 4.5 * CM, 1.6 * CM).map(Math.round), id = 'rIdKundenlogo';
@@ -117,7 +119,7 @@ const Kd = (() => {
     });
     aendereXml('word/document.xml', d => {
       const sz = d.getElementsByTagNameNS(W, 'pgSz')[0], breite = (sz ? +sz.getAttributeNS(W, 'w') : 11906) * 635;
-      const r = new DOMParser().parseFromString(`<w:r xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${A}" xmlns:pic="${PIC}"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251999000" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${Math.round(breite - 1.2 * CM - cx)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${Math.round(0.3 * CM + (1.6 * CM - cy) / 2)}</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="9901" name="Kundenlogo" descr="Kundenlogo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="9901" name="Kundenlogo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`, 'application/xml');
+      const r = new DOMParser().parseFromString(`<w:r xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="${A}" xmlns:pic="${PIC}"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="251999000" behindDoc="0" locked="0" layoutInCell="0" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${Math.round(mitte ? 8.85 * CM - cx / 2 : breite - 1.2 * CM - cx)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${Math.round((mitte ? 0.65 : 0.3) * CM + (1.6 * CM - cy) / 2)}</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="9901" name="Kundenlogo" descr="Kundenlogo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="9901" name="Kundenlogo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`, 'application/xml');
       const p = d.getElementsByTagNameNS(W, 'p')[0], ppr = [...p.children].find(x => x.localName === 'pPr');
       p.insertBefore(d.importNode(r.documentElement, true), ppr ? ppr.nextSibling : p.firstChild);
     });
@@ -131,7 +133,8 @@ const Kd = (() => {
       for (const ts of absaetze(doc)) treffer += ersetzen(ts, name => wertText(name, n.f[name]));
       if (treffer) x.data = ser(doc);
     }
-    const l = await logoVon(n); if (l) logoWord(ein, l);
+    const kopf = kopfPlatz(n) ? Kopf.art(n.kopf, 'ohne') : 'ohne'; await Kopf.einsetzen(ein, kopf, `Arbeitssicherheit | ${n.name}`, { oben: true });
+    const l = await logoVon(n); if (l) logoWord(ein, l, kopf !== 'ohne');
     return Zip.schreiben(ein);
   }
   // Unterschriften: Spalten der Unterschriftentabelle in der Word-Vorlage. Am Handy unterschreibt, wer dort steht, Marco nur in Spalten der Fachkraft.
@@ -354,6 +357,7 @@ const Kd = (() => {
       ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">${jePerson(n.gruppe) ? 'Diese Angaben stehen nur in diesem Dokument, die App übernimmt sie nicht in andere. Freiwillige Felder können leer bleiben und von Hand ausgefüllt werden, dann wird kein Name gespeichert. Je Person ein eigenes Dokument anlegen.' : 'Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.'}</p></div>` : ''}
       <h3>Abschluss</h3>
       <div class="card">
+        ${!kopfPlatz(n) ? '<p class="mut">Auf diesem Aushang ist kein Platz für einen Dokumentenkopf.</p>' : Kopf.wahl(n.kopf, 'data-kdkopf', dis, { std: 'ohne', hinweis: 'Herausgeber ist das Unternehmen, deshalb üblich ohne Kopf. Mit Kopf bitte prüfen, ob das Dokument auf die vorgesehenen Seiten passt.' })}
         ${logoPlatz(n) ? await Logo.wahl(k, n.logo, 'data-kdlogo', dis) : '<p class="mut">Auf diesem Aushang ist kein Platz für ein Kundenlogo.</p>'}
         ${await sigHtml(n, v, zu)}
         ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="kdAbschluss" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button></p>
@@ -564,6 +568,7 @@ const Kd = (() => {
       const el = ev.target;
       if (el.matches && el.matches('[data-kdsig]')) { aendern(api.aktuell().arg, x => { x.sigName = { ...x.sigName, [el.dataset.kdsig]: el.value }; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.id === 'kdKunde') { DB.setting('kdKunde', el.value).then(() => api.render()); return; }
+      if (el.matches && el.matches('[data-kdkopf]')) { aendern(api.aktuell().arg, x => { x.kopf = el.value; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.matches && el.matches('[data-kdlogo]')) { aendern(api.aktuell().arg, x => { x.logo = el.checked; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
     });

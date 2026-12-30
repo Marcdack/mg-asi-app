@@ -62,6 +62,11 @@ const GefXlsx = (() => {
         if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + s;
         x.data = te.encode(s);
       }
+      // Dateieigenschaften: Verfasser Marco statt des Programms, mit dem die Vorlage gebaut wurde
+      for (const x of this.ein) {
+        if (x.name === 'docProps/core.xml') x.data = te.encode(new TextDecoder().decode(x.data).replace(/openpyxl/g, 'Marco Guddack'));
+        if (x.name === 'docProps/app.xml') x.data = te.encode(new TextDecoder().decode(x.data).replace(/<Application>[^<]*<\/Application>/, '<Application>Microsoft Excel</Application>'));
+      }
       return new Blob([await Zip.schreiben(this.ein)], { type: MIME });
     }
   }
