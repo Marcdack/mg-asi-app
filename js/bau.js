@@ -331,6 +331,7 @@ const Bau = (() => {
       <div class="card"><h3>Weitere Fotos</h3>${zu ? '' : `<div class="row">${kamera('', dis)}</div>`}${daumen(fotos, '', dis) || '<p class="mut">keine</p>'}</div>
       <div class="card"><h3>Bemerkungen</h3><textarea rows="4" data-baug="bemerkung" ${dis}>${e(g.bemerkung)}</textarea></div>
       <div class="card"><h3>Abschluss</h3>${k ? await Logo.wahl(k, g.logo, 'data-baug="logo"', dis) : ''}
+        ${await Uf.sifaZeile()}${Uf.feldFrei('baubeg', g.id, g.sig, sigAbdruck(g, fotos), g.sigName, 'data-baug="sigName"', { wer: 'Auftraggeber oder Bauleitung', dis: zu })}
         ${zu ? '<p><button type="button" class="btn" data-act="bauOeffnen">Wieder öffnen und bearbeiten</button></p>' : `<p><button type="button" class="btn ye" data-act="bauAbschluss">Speichern &amp; abgleichen</button></p>
           <p class="mut">Hochgeladen wird nur diese Begehung mit ihrer Baustelle: Fotos, Erfassungsdatei und Protokoll (Word und PDF, ENTWURF) nach ${ORDNER}.</p>`}
         ${g.ablage ? `<p>Ablage: ${e(g.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(g.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>
@@ -481,6 +482,7 @@ const Bau = (() => {
     zahl(g.maengel.filter(m => m.stufe !== 'hinweis' && !m.frist).length, 'Mängel ohne Frist'); zahl(g.maengel.filter(m => !fotos.some(f => f.ref === 'm.' + m.id)).length, 'Mängel ohne Foto');
     return w;
   }
+  const sigAbdruck = (g, fotos) => Uf.abdruck([g.datum, g.wetter, g.teilnehmer, g.anwesend, g.arbeiten, g.punkte, g.maengel, Object.entries(g.kontrolle || {}).filter(([, x]) => Object.keys(x).length), g.bemerkung, fotos.map(f => f.id)]);
   async function abschluss(id) {
     const g = await DB.get('baubegehungen', id), b = await DB.get('baustellen', g.baustelleId), k = await kundeVon(b);
     if (!k) { api.toast('Kunde ist nicht im Gerät. Bitte „Alles abgleichen“.', 6000); return true; }
@@ -521,7 +523,8 @@ const Bau = (() => {
 
   // ---------- Protokoll (Word) ----------
   async function protokoll(g, b, k, fotos) {
-    const { run, par, txt, titel, tabelle, kv } = Word, { bild, masse, fertig } = Word.dokument(), CM = 360000, B = [], s = b.stamm, nr = g.nr || naechsteNr(b, g.id);
+    const DD = Word.dokument();
+    const { run, par, txt, titel, tabelle, kv } = Word, { bild, masse, fertig } = DD, CM = 360000, B = [], s = b.stamm, nr = g.nr || naechsteNr(b, g.id);
     const vorb = new Map();
     for (const f of fotos) { const kl = await api.verkleinern(f.blob, 1200, 0.8); vorb.set(f.id, { kl, m: await masse(kl) }); }
     const fotoXml = (f, w, h) => { const v = vorb.get(f.id); return par(bild(v.kl, v.m.w, v.m.h, w * CM, h * CM, `Foto ${f.nr}`), { after: 0, jc: 'center' }) + par(run(`Foto ${f.nr}`, { sz: 14, c: '566A6C' }), { after: 60, jc: 'center' }); };
@@ -559,7 +562,9 @@ const Bau = (() => {
     B.push(txt('Die verantwortlichen Firmen beseitigen die Mängel innerhalb der Frist und melden die Erledigung. Die Verantwortung der Arbeitgeber für ihre Arbeitsschutzpflichten bleibt durch die Koordination unberührt (§ 5 Abs. 3 BaustellV).'));
     B.push(txt('Grundlagen: ' + GRUNDLAGEN.join('; ') + '.', { sz: 18 }));
     const v = await DB.setting('bnVorlage'), sig = v && v.sifa ? await masse(v.sifa) : null;
-    B.push(titel('Unterschrift'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(g.datum)}, ${PERSON}, ${s.rolle}`));
+    const sigK = Uf.gilt(g.sig, sigAbdruck(g, fotos));
+    if (sigK) B.push(titel('Unterschriften'), await Uf.block(DD, [{ titel: 'Protokoll erstellt', sig: v.sifa, unter: `${api.datumDE(g.datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}` }, { titel: 'Auftraggeber oder Bauleitung (Protokoll erhalten)', sig: sigK, unter: Uf.unter(sigK, g.sigName, api.datumDE) }]));
+    else B.push(titel('Unterschrift'), par(sig ? bild(v.sifa, sig.w, sig.h, 5 * CM, 1.3 * CM, 'Unterschrift') : run(' '), { after: 0, keep: 1 }), txt(`${api.datumDE(g.datum)}, ${PERSON}${s.rolle ? ', ' + s.rolle : ''}`));
     return fertig(B, `Baustellenbegehung Nr. ${nr}, ${s.name}, ${api.datumDE(g.datum)}`);
   }
   const dateiname = (g, ext) => `Baustellenbegehung_${g.datum}${g.nr ? '_Nr' + g.nr : ''}${ext === 'json' ? '' : '_ENTWURF'}.${ext}`;
@@ -655,6 +660,10 @@ const Bau = (() => {
 
   function init(a) {
     api = a;
+    Uf.quelle('baubeg', {
+      async kopf(id) { const g = await DB.get('baubegehungen', id), b = await DB.get('baustellen', g.baustelleId); return [`<b>Baustellenbegehung</b> · ${e(b.stamm.name || '')} · ${api.datumDE(g.datum)}<br><span>Bestätigung: Protokoll erhalten. ${g.maengel.length} neue Feststellungen.</span>`, `Unterschrift${g.sigName ? ': ' + e(g.sigName) : ''}`]; },
+      async setzen(id, sig) { const fotos = await fotosVon(id); await begehung(id, g => { g.sig = sig && { ...sig, ab: sigAbdruck(g, fotos) }; }); }
+    });
     const FELDER = ['baus', 'bauanh', 'baufirma', 'bauda', 'baup', 'bauk', 'baukf', 'baum', 'baug'].map(x => `[data-${x}]`).join(',');
     const fehler = err => api.toast(err.message || String(err), 6000), warte = new WeakMap();
     document.addEventListener('change', ev => {

@@ -64,6 +64,8 @@ const Asa = (() => {
 
   // ---------- Vorgang ----------
   const person = (rolle, x = {}) => ({ id: DB.id('tn'), rolle, funktion: '', name: '', firma: '', email: '', anwesend: '', sig: null, ...x });
+  // Marco als anwesende Fachkraft ohne eigene Unterschrift am Handy: Sein Unterschriftsbild wird beim Speichern eingesetzt
+  const eigen = t => t.rolle === ROLLEN[3] && t.anwesend === 'ja' && !t.sig && (t.name || '').includes(Bau.teile.PERSON);
   async function sifa(k) {
     const l = await DB.setting('kdListe'), a = l && l.allgemein && l.allgemein[k.typ] && l.allgemein[k.typ]['SiFa Name'];
     return (await DB.setting('asaSifa')) || (a && a.v) || (await DB.setting('gefSifa')) || '';
@@ -455,7 +457,7 @@ const Asa = (() => {
     }
     if (!n.beginn || !n.ende) h.push('Beginn oder Ende der Sitzung fehlt.'); else if (n.ende <= n.beginn) h.push('Das Ende liegt nicht nach dem Beginn.');
     if (!n.teilnehmer.some(t => t.rolle === ROLLEN[0] && t.anwesend === 'ja')) h.push('Unternehmer oder Beauftragter ist nicht als anwesend eingetragen. Er gehört nach § 11 ASiG zum Ausschuss.');
-    const u = n.teilnehmer.filter(t => t.name && !t.anwesend), s = n.teilnehmer.filter(t => t.anwesend === 'ja' && !t.sig), m = n.massnahmen.filter(m => m.text.trim() && m.erl !== 'ja' && (!m.wer.trim() || !m.bis));
+    const u = n.teilnehmer.filter(t => t.name && !t.anwesend), s = n.teilnehmer.filter(t => t.anwesend === 'ja' && !t.sig && !eigen(t)), m = n.massnahmen.filter(m => m.text.trim() && m.erl !== 'ja' && (!m.wer.trim() || !m.bis));
     if (u.length) h.push(`Anwesenheit offen: ${namen(u)}.`); if (s.length) h.push(`Ohne Unterschrift: ${namen(s)}.`);
     if (m.length) h.push(`${m.length} offene Maßnahme(n) ohne Verantwortlichen oder Termin.`);
     if (n.massnahmen.some(m => !m.text.trim())) h.push('Maßnahmen ohne Text werden nicht übernommen.');
@@ -508,10 +510,14 @@ const Asa = (() => {
         Busy.aus();
         if (!n.datum) { api.toast('Bitte zuerst das Datum eintragen.', 5000); break; }
         if (await Logo.fehlt(n.logo && k.typ === 'ind', k)) break;
-        const h = pruefen(n); if (h.length && !confirm(`${h.join('\n')}\n\nTrotzdem speichern?`)) break;
+        const h = pruefen(n); if (n.stufe === 'protokoll' && n.teilnehmer.some(eigen) && !(await Uf.sifa(true))) h.push(`${Uf.FEHLT}, im Protokoll bleibt das Feld leer.`); if (h.length && !confirm(`${h.join('\n')}\n\nTrotzdem speichern?`)) break;
         await Vorgang.abschliessen({ was: `ASA-${STUFE[n.stufe]}`, sync: () => api.sync({ art: 'sitzung', id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('sitzungen', id)) || {}).status === 'synchronisiert',
-          setzen: async () => { const s = n.teilnehmer.find(p => p.rolle === ROLLEN[3] && p.name); if (s && !(await sifa(k))) await DB.setting('asaSifa', s.name); await aendern(id, x => { x.status = 'bereit'; }); } });
+          setzen: async () => { const s = n.teilnehmer.find(p => p.rolle === ROLLEN[3] && p.name); if (s && !(await sifa(k))) await DB.setting('asaSifa', s.name);
+            // Eigene Unterschrift im Protokoll, wenn Marco als Fachkraft teilgenommen und nicht selbst am Handy unterschrieben hat
+            const u = n.stufe === 'protokoll' && s && eigen(s) ? await Uf.sifa(true) : null; let sig = null;
+            if (u) { const bmp = await createImageBitmap(u); sig = { png: await alsUrl(u), w: bmp.width, h: bmp.height, am: new Date().toISOString() }; bmp.close(); }
+            await aendern(id, x => { if (sig) x.teilnehmer.find(p => p.id === s.id).sig = sig; x.status = 'bereit'; }); } });
         break;
       }
       case 'asaOeffnen': {

@@ -15,6 +15,7 @@ const Desktop = (() => {
     { id: 'beg-as', name: 'ASI-Begehung (Arbeitssicherheit)', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
     { id: 'sig', name: 'SiGeKo', kurz: 'Baustellenbetreuung, SiGe-Plan, Arbeits- und Sicherheitsplan, Asbest.', c: '#b86e00', href: '#sig' },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' },
+    { id: 'psa', name: 'PSA und PSA gegen Absturz', kurz: 'PSA-Plan, Prüfung PSAgA mit Protokoll, Bestand.', c: '#3f6b2a', href: '#psa' },
     { id: 'gfb', name: 'Gefährdungsbeurteilung', kurz: 'Basis-Checkliste aus myASI ausfüllen, Freigabepaket an Claude.', c: '#c62f22', href: '#gfb' },
     { id: 'kd', name: 'Kundendokumente', kurz: 'Alarmplan und weitere Vorlagen mit Kundendaten füllen und übergeben.', c: '#7a3e9d', href: '#kd' },
     { id: 'asa', name: 'ASA-Sitzung', kurz: 'Einladung, Protokoll, Maßnahmen.', c: '#566a6c', href: '#asa' },
@@ -27,6 +28,7 @@ const Desktop = (() => {
   const MODULE = [
     ['sig', 'helm', 'SiGeKo', 'Baustellen, SiGe-Plan, Angebot'],
     ['pr', 'regal', 'Regale und Leitern', 'Prüfungen, Bestand, Etiketten'],
+    ['psa', 'schild', 'PSA', 'PSA-Plan, Prüfung PSAgA'],
     ['gfb', 'haken', 'Gefährdungs&shy;beurteilung', 'Checklisten, GfB aus myASI'],
     ['kd', 'blatt', 'Kunden&shy;dokumente', 'Alarmplan, Bestellungen'],
     ['asa', 'gruppe', 'ASA-Sitzung', 'Einladung, Protokoll'],

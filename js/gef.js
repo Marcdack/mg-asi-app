@@ -229,6 +229,11 @@ const Gef = (() => {
     const inhalt = GefXlsx.lesen(await GefXlsx.oeffnen(d.blob));
     basisCache.set(n.id, { stand: d.stand, inhalt }); return inhalt;
   }
+  // Produkte aus dem jüngsten Verzeichnis dieses Kunden im Gerät, für Vorschläge im PSA-Plan: [{ name, h }]
+  async function produkte(k) {
+    const n = (await DB.byIndex('gefahrstoffe', 'kunde', k.id)).sort((a, b) => String(b.datum).localeCompare(String(a.datum)))[0]; if (!n) return [];
+    try { return [...(await inhaltVon(n)).zeilen.map(z => ({ name: z.name, h: z.h })), ...n.sdbs.filter(s => s.erg).map(s => { const { w } = werte(s); return { name: w.name, h: w.h }; })].filter(x => x.name); } catch (err) { console.warn('Gefahrstoffe', err); return []; }
+  }
   const wissen = async () => { const v = (await DB.setting('gefVorlagen')) || {}; return v.wissen ? v.wissen.daten : null; };
   async function anlegen(k, form, blob, excel) {   // excel: {driveId, mod, name} bei vorhandener Datei
     const id = DB.id('gef'), basisId = DB.id('gx'), i = GefXlsx.lesen(await GefXlsx.oeffnen(blob));
@@ -582,5 +587,5 @@ const Gef = (() => {
       }
     });
   }
-  return { schl, gleich, views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, _test: { plan, abgleichen, lagerklasse, vergleich, ergaenzen } };
+  return { schl, gleich, produkte, views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, _test: { plan, abgleichen, lagerklasse, vergleich, ergaenzen } };
 })();

@@ -27,7 +27,7 @@ const Info = (() => {
   async function lokal() {
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     const out = [];
-    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', asa: 'sitzungen', lei: 'leistungen', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen' };
+    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', asa: 'sitzungen', psa: 'psa', psag: 'psa', lei: 'leistungen', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen' };
     const dazu = (stand, art, kundeId, datum, href, kunde, modul) => out.push({ stand, modul: modul || MODUL[href.slice(1).split('/')[0]], art, kundeId, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
     for (const b of await DB.all('besuche')) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
@@ -45,6 +45,9 @@ const Info = (() => {
     for (const x of await Bau.lokal()) dazu(...x);
     const fri = await Fri.offenAnzahl();
     if (fri) dazu('wartet', `Fristen und Mängel (${fri} ${fri === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#fri', 'alle Kunden', 'fristen');
+    for (const p of await DB.all('psa')) if (p.status !== 'synchronisiert') dazu(p.status === 'entwurf' ? 'entwurf' : 'wartet', p.art === 'plan' ? 'PSA-Plan' : 'Prüfung PSAgA', p.kundeId, p.datum, (p.art === 'plan' ? '#psa/' : '#psag/') + p.id);
+    const psa = await Psa.offenAnzahl();
+    if (psa) dazu('wartet', `PSA, Liste und Bestand (${psa} ${psa === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#psa', 'alle Kunden', 'psa');
     const bst = await Bst.offenAnzahl();
     if (bst) dazu('wartet', `Regal- und Leiterbestand (${bst} ${bst === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#bst', 'alle Kunden', 'bestand');
     for (const l of await Logo.alle()) if (l.offen) dazu('wartet', 'Kundenlogo', l.kundeId, '', '#kunde/' + l.kundeId, '', 'logos');

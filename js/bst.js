@@ -310,7 +310,8 @@ const Bst = (() => {
   }
   const appDir = async () => { await Drive.signIn(true); return Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId); };
   // Zugeordnetes Etikett darf nur an einem Stück kleben; sagt, wo es schon hängt
-  async function frei(etikett, ausser) {
+  async function frei(etikett, ausser, nurHier) {   // nurHier: PSAgA-Bestand schon geprüft
+    if (!nurHier && !(await Psag.frei(etikett, null, true))) return false;
     const x = await belegt(etikett, ausser); if (!x) return true;
     const k = await kundeZu(x); await Vorgang.meldung('Etikett schon vergeben', `${etikett} gehört zu ${name(x)}${k ? ' bei ' + k.name : ''}. Dort zuerst lösen, wenn es umgeklebt wurde.`);
     return false;
@@ -321,8 +322,10 @@ const Bst = (() => {
       case 'bstFinden': {
         const n = await scannen(); if (!n) return true;
         const x = await belegt(n);
+        const pg = x ? null : await Psag.belegt(n);
         if (x) location.hash = 'bst/e~' + x.id;
-        else await Vorgang.meldung('Noch nicht zugeordnet', `${n} gehört zu keinem Regal und keiner Leiter im Bestand. Zuordnen: in der laufenden Prüfung oder im Bestand des Kunden beim Stück „Etikett zuordnen“ tippen.`);
+        else if (pg) location.hash = 'psag/e~' + pg.id;
+        else await Vorgang.meldung('Noch nicht zugeordnet', `${n} gehört zu keinem Regal, keiner Leiter und keiner PSA gegen Absturz im Bestand. Zuordnen: in der laufenden Prüfung oder im Bestand des Kunden beim Stück „Etikett zuordnen“ tippen.`);
         return true;
       }
       case 'bstHoch': await api.sync({ art: 'bestand' }, true); return true;

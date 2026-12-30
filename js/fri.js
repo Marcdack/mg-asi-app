@@ -14,7 +14,7 @@ const Fri = (() => {
   const WERTE = [['gfbJahre', 'GfB prüfen nach (Jahre)', 1, 10], ['begehungAsd', 'Nächste Begehung bei ASD-Kunden nach (Monate)', 1, 60], ['begehungInd', 'Nächste Begehung bei Individual-Kunden nach (Monate)', 1, 60], ['vorlaufTage', 'Als „bald fällig“ anzeigen (Tage vorher)', 7, 180]];
   // Dringlichkeit: d dringend, b bald fällig oder zu klären, f Angabe fehlt, o in Ordnung, n nichts erfasst
   const RANG = { d: 0, b: 1, f: 2, o: 3, n: 4 };
-  const THEMEN = [['gfb', 'GfB'], ['beg', 'Begehung'], ['asa', 'ASA-Sitzung'], ['regal', 'Regalprüfung'], ['leiter', 'Leiterprüfung'], ['mangel', 'Mängel'], ['wv', 'Wiedervorlagen'], ['std', 'Stundenkonto']];
+  const THEMEN = [['gfb', 'GfB'], ['beg', 'Begehung'], ['asa', 'ASA-Sitzung'], ['regal', 'Regalprüfung'], ['leiter', 'Leiterprüfung'], ['psa', 'PSA-Plan'], ['psaga', 'Prüfung PSAgA'], ['mangel', 'Mängel'], ['wv', 'Wiedervorlagen'], ['std', 'Stundenkonto']];
   const TNAME = Object.fromEntries(THEMEN);
   const BEGEHUNG_NR = new Set([1501, 1502]), VOR_ORT = new Set([1201, 1401, 1501, 1502, 1601, 1602]);   // Leistungsnummern der ASD
 
@@ -164,7 +164,7 @@ const Fri = (() => {
     }
     const eigene = Object.entries(ein).filter(([k, x]) => k.startsWith('t|') && !x.weg).map(([key, x]) => ({ key, ...x }));
     return { H, bald: plusTage(H, w.vorlaufTage), w, ein, kunden, fuer, ohneKunde, eigene, fehler: q.fehler || [], geladen: q.geladen,
-      bestand: await Bst.alle(), asa: await Asa.stand(), gfb: await GfBM.stand(), gfbListen: Object.values(await GfB.alle()), historie: await DB.setting('leiHistorie'), vorgemerkt: await Lei.vorgemerkt(),
+      bestand: await Bst.alle(), psa: await Psa.stand(), asa: await Asa.stand(), gfb: await GfBM.stand(), gfbListen: Object.values(await GfB.alle()), historie: await DB.setting('leiHistorie'), vorgemerkt: await Lei.vorgemerkt(),
       baustellen: (await DB.all('baustellen')).filter(b => !(aus.baustellen || []).includes(b.id) && !kWeg.has(b.kunde.key)) };
   }
   const rangVon = (faellig, B) => !faellig ? 'o' : faellig < B.H ? 'd' : faellig <= B.bald ? 'b' : 'o';
@@ -222,6 +222,20 @@ const Fri = (() => {
     if (!faellig) return { ...t, r: 'n', text: `letzte Prüfung ${de(l[0].datum)}, nichts mehr in Benutzung`, mehr: nieText.trim() };
     return { ...t, r: rangVon(faellig, B), faellig, text: `${seit(faellig, B)}, letzte Prüfung ${de(l[0].datum)}`, mehr: `Nach Prüfplakette, ohne Plakette 12 Monate nach der Prüfung${teil === 'regal' ? ' (DIN EN 15635: höchstens 12 Monate)' : ' (Empfehlung DGUV Information 208-016)'}.${nieText}` };
   }
+  function fPsaPlan(k, B) {
+    const l = B.psa(k).plaene, t = { art: 'psa', href: `#kunde/${k.id}`, fakt: l.map(p => p.id + p.naechste).join() };
+    if (!l.length) return { ...t, r: 'n', text: 'kein PSA-Plan erfasst', mehr: '' };
+    const faellig = l.map(p => p.naechste).filter(Boolean).sort()[0] || '', datum = l.map(p => p.datum).sort()[0];
+    return { ...t, r: rangVon(faellig, B), faellig, text: faellig ? `überprüfen, ${seit(faellig, B)}` : `Stand ${de(datum)}`, mehr: faellig ? '' : 'Überprüfung bei Änderungen, spätestens mit der Gefährdungsbeurteilung.' };
+  }
+  function fPsaga(k, B) {
+    const { stuecke: s, pruefungen: p } = B.psa(k), nutz = s.filter(x => !x.gesperrt), bis = nutz.map(x => x.bis).filter(Boolean).sort()[0] || '', nie = nutz.filter(x => !x.bis).length;
+    const t = { art: 'psaga', href: `#kunde/${k.id}`, fakt: `${p.map(x => x.id).join()}|${bis}|${nie}` };
+    if (!nutz.length) return { ...t, r: 'n', text: s.length || p.length ? 'keine benutzbare Ausrüstung im Bestand' : 'keine Prüfung erfasst', mehr: '' };
+    const mehr = `${nutz.length} Stück im Bestand${nie ? `, ${nie} ohne gültigen Prüfnachweis` : ''}. Mindestens alle 12 Monate (DGUV Regel 112-198).`, faellig = bis ? monatsEnde(bis) : '';
+    if (!faellig) return { ...t, r: 'd', text: `${nie} Stück ohne gültigen Prüfnachweis`, mehr };
+    const r = rangVon(faellig, B); return { ...t, r: nie ? 'd' : r, faellig, text: `${seit(faellig, B)}${nie ? `, ${nie} Stück ohne gültigen Prüfnachweis` : ''}`, mehr };
+  }
   // Wiedervorlage ersetzt die berechnete Fälligkeit, solange sich der zugrunde liegende Sachverhalt (fakt) nicht geändert hat
   function mitWv(f, k, B) {
     const w = [api.kSchl(k), k.id].map(s => B.ein[`w|${s}|${f.art}`]).filter(Boolean).sort((a, b) => b.g.localeCompare(a.g))[0];
@@ -236,13 +250,21 @@ const Fri = (() => {
     for (const b of B.fuer(k.id).begehungen) for (const x of b.maengel) dazu({ key: `b|${b.id}|${x.key}`, titel: x.titel || x.frage || 'ohne Titel', text: [x.titel !== x.feststellung ? x.feststellung : '', ...(x.massnahmen || []).map(m => m.text)].filter(Boolean).join('; '), stufe: x.code, frist: x.frist, wer: x.wer },
       { quelle: 'Begehung', datum: b.datum, href: '#dbeg/' + b.id, sofort: x.code === 'P1' });
     for (const p of B.fuer(k.id).pruefungen) if (!p.weg) for (const x of p.maengel) dazu(x, { quelle: p.teil === 'regal' ? 'Regalprüfung' : 'Leiterprüfung', datum: p.datum, sofort: x.stufe === 'rot' });
+    const psa = B.psa(k), da = new Set();
+    for (const p of psa.plaene) for (const o of p.offen || []) if (o.fest || o.mass) dazu({ key: `psa|${o.id}`, titel: o.fest || o.mass, text: [o.taet, o.fest ? o.mass : ''].filter(Boolean).join('; '), stufe: '', frist: o.frist, wer: o.wer }, { quelle: 'PSA-Plan', datum: p.datum, sofort: !o.frist });
+    // Je Ausrüstung und Organisationspunkt zählt die jüngste Prüfung, in der sie vorkommt
+    for (const p of psa.pruefungen) {
+      const q = { quelle: 'Prüfung PSAgA', datum: p.datum };
+      for (const g of p.geraete || []) if (!da.has(g.bid)) { da.add(g.bid); if (g.mangel) dazu({ key: `psag|${p.id}|${g.bid}`, titel: `${g.name}: ${g.mangel.text}`, text: g.mangel.mass, stufe: '', frist: g.mangel.frist, wer: g.mangel.wer }, { ...q, sofort: !g.mangel.frist }); }
+      for (const o of p.org || []) if (!da.has('o' + o.nr)) { da.add('o' + o.nr); if (o.w === 'mangel') dazu({ key: `psag|${p.id}|o${o.nr}`, titel: o.text || `offen: ${o.q}`, text: o.mass, stufe: '', frist: o.frist, wer: o.wer }, { ...q, sofort: !o.frist }); }
+    }
     for (const m of B.asa(k).offen) out.push({ key: m.id, titel: m.text, text: '', stufe: '', quelle: 'ASA-Sitzung', datum: m.seit, frist: m.bis || '', wer: m.wer || '', erledigt: '', asa: true });
     for (const m of out) m.r = m.erledigt ? 'o' : m.frist ? (m.frist < B.H ? 'd' : m.frist <= B.bald ? 'b' : 'o') : m.sofort ? 'd' : 'b';
     return out.sort((a, b) => !!a.erledigt - !!b.erledigt || RANG[a.r] - RANG[b.r] || (a.frist || '9').localeCompare(b.frist || '9') || b.datum.localeCompare(a.datum));
   }
   function kundeRechnen(k, B) {
     const ml = maengel(k, B), offen = ml.filter(m => !m.erledigt), ueber = offen.filter(m => m.r === 'd'), schl = [api.kSchl(k), k.id];
-    const fr = [fGfb(k, B), fBegehung(k, B), fAsa(k, B), fPruefung(k, B, 'regal'), fPruefung(k, B, 'leiter')].map(f => mitWv(f, k, B));
+    const fr = [fGfb(k, B), fBegehung(k, B), fAsa(k, B), fPruefung(k, B, 'regal'), fPruefung(k, B, 'leiter'), fPsaPlan(k, B), fPsaga(k, B)].map(f => mitWv(f, k, B));
     const ohne = offen.filter(m => !m.frist && !m.sofort).length;
     if (offen.length) fr.push({ art: 'mangel', r: offen.reduce((r, m) => RANG[m.r] < RANG[r] ? m.r : r, 'o'), faellig: offen.map(m => m.frist).filter(Boolean).sort()[0], text: `${mz(offen.length, 'offener Mangel', 'offene Mängel')}${ueber.length ? `, ${ueber.length} überfällig oder sofort` : ''}${ohne ? `, ${ohne} ohne Frist` : ''}`, mehr: '' });
     const eigene = B.eigene.filter(x => schl.includes(x.kunde)).sort((a, b) => !!a.erledigt - !!b.erledigt || a.datum.localeCompare(b.datum));
