@@ -1,6 +1,6 @@
 // Lokaler Speicher (IndexedDB). Alles wird zuerst im Gerät gespeichert.
 const DB = (() => {
-  const NAME = 'mg-asi', VERSION = 10;   // 2: Betreuungsnachweise (0.6.14), 3: Regal-/Leiterprüfungen (0.6.16), 4: Kundendokumente (0.6.34), 5: Gefahrstoffe (0.6.46), 6: Leistungen (0.6.54), 7: Baustellen (0.6.55), 8: ASA-Sitzungen (0.6.56), 9: PSA (0.6.87), 10: Brandschutz (0.6.88)
+  const NAME = 'mg-asi', VERSION = 11;   // 2: Betreuungsnachweise (0.6.14), 3: Regal-/Leiterprüfungen (0.6.16), 4: Kundendokumente (0.6.34), 5: Gefahrstoffe (0.6.46), 6: Leistungen (0.6.54), 7: Baustellen (0.6.55), 8: ASA-Sitzungen (0.6.56), 9: PSA (0.6.87), 10: Brandschutz (0.6.88)
   let dbp;
   function open() {
     if (dbp) return dbp;
@@ -51,6 +51,10 @@ const DB = (() => {
         }
         if (!d.objectStoreNames.contains('brand')) {   // Brandschutzbegehungen; Fotos in „dateien“ (art brfoto)
           const p = d.createObjectStore('brand', { keyPath: 'id' });
+          p.createIndex('kunde', 'kundeId');
+        }
+        if (!d.objectStoreNames.contains('kurzberichte')) {   // Kurzberichte (js/kb.js), id = <art>~<Begehung>, PDF im Datensatz
+          const p = d.createObjectStore('kurzberichte', { keyPath: 'id' });
           p.createIndex('kunde', 'kundeId');
         }
       };

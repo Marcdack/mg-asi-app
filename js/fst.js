@@ -112,7 +112,7 @@ const Fst = (() => {
     const notiz = String(x.notiz || ''), f = { frage: '', bemerkung: notiz, abschnitt: x.bereich || '' };
     return {
       key: 'vo|' + x.id, quelle: 'vorort', liste: '', listeId: '', art: '', nr: String(x.nr || ''), abschnitt: x.bereich || '', frage: '', antwort: '', bemerkung: notiz, fotos: x.fotos || [], massnahmeVorlage: '',
-      titel: kurz(notiz.split(/\n|[.!?](?=\s)/)[0], 80) || `${x.bereich || 'Begehung'}: Notiz fehlt`, feststellung: notiz, code: x.sofort ? 'P1' : notiz ? 'P3' : 'NV', massnahmen: [],
+      titel: kurz(notiz.split(/\n|[.!?](?=\s)/)[0], 80) || `${x.bereich || 'Begehung'}: Notiz fehlt`, feststellung: notiz, code: x.sofort ? 'P1' : notiz ? 'P3' : 'NV', massnahmen: x.massnahme ? [{ kat: katVorschlag(x.massnahme), text: x.massnahme }] : [],
       faktor: faktorVorschlag(f, ''), ba: { an: /betriebsanweisung/i.test(notiz), gegenstand: '' }, wer: x.wer || '', frist: x.frist || '', aktiv: true
     };
   }

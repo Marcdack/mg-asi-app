@@ -97,5 +97,5 @@ const KdPdf = (() => {
     return { blob: new Blob([await doc.save()], { type: 'application/pdf' }), eng };
   }
   async function platzhalter(blob) { return (await lesen(blob)).felder.flatMap(f => [...f.inhalt.matchAll(MUSTER)].map(m => m[1])); }
-  return { platzhalter, fuellen, _test: { text } };
+  return { lib, platzhalter, fuellen, _test: { text } };
 })();

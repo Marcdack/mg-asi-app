@@ -345,6 +345,7 @@ const Bau = (() => {
       <div class="card">${frei.map(m => mangelHtml(g, b, m, fotos, dis)).join('') || '<p class="mut">keine</p>'}${zu ? '' : '<p><button type="button" class="btn ye" data-act="bauMangelNeu" data-id="">+ Mangel</button></p>'}</div>
       <div class="card"><h3>Weitere Fotos</h3>${zu ? '' : `<div class="row">${kamera('', dis)}</div>`}${daumen(fotos, '', dis) || '<p class="mut">keine</p>'}</div>
       <div class="card"><h3>Bemerkungen</h3><textarea rows="4" data-baug="bemerkung" ${dis}>${e(g.bemerkung)}</textarea>${Dik.knopf('[data-baug="bemerkung"]', dis)}</div>
+      ${await Kb.block('baub', g.id)}
       <div class="card"><h3>Abschluss</h3>${k ? await Logo.wahl(k, g.logo, 'data-baug="logo"', dis) : ''}
         ${await Uf.sifaZeile()}${Uf.feldFrei('baubeg', g.id, g.sig, sigAbdruck(g, fotos), g.sigName, 'data-baug="sigName"', { wer: 'Auftraggeber oder Bauleitung', dis: zu })}
         ${zu ? '<p><button type="button" class="btn" data-act="bauOeffnen">Wieder öffnen und bearbeiten</button></p>' : `<p><button type="button" class="btn ye" data-act="bauAbschluss">Speichern &amp; abgleichen</button></p>
@@ -694,5 +695,5 @@ const Bau = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();

@@ -220,6 +220,7 @@ const Bra = (() => {
       <details class="card" id="bg_bsh"><summary><b>Brandschutzhelfer</b></summary><div id="braHelfer">${helferHtml(v)}</div><div class="row">${feld('Vorhanden', 'helfer', v.helfer, dis, { zahl: 1, kl: 'grow' })}${feld('davon Ausbildung aktuell', 'helferOk', v.helferOk, dis, { zahl: 1, kl: 'grow' })}${feld('Vorgeschlagene Zahl', 'helferSoll', v.helferSoll, dis, { zahl: 1, kl: 'grow' })}</div></details>
       <details class="card" id="bg_fr"><summary><b>Fristen</b></summary>${fristHtml(v, dis)}<p class="mut">Die Startwerte stehen unter Fristen und Mängel. Änderungen hier gelten für diesen Kunden.</p></details>
       ${v.besuchId ? '' : `<div class="card"><h3>Für den Bericht</h3>${feld('Gesamteindruck (freiwillig, sonst schlägt Claude einen Text vor)', 'gesamt', v.gesamt, dis, { rows: 3 })}${feld('Positiv aufgefallen (freiwillig, je Zeile ein Punkt)', 'positiv', v.positiv, dis, { rows: 3 })}</div>`}
+      ${await Kb.block('bra', v.id, v.besuchId)}
       <div class="card"><h3>Abschluss</h3>${await Logo.wahl(k, v.logo, 'data-braf="logo"', dis)}${await Uf.sifaZeile()}
         ${feld('Name des Unterzeichners beim Kunden (Druckschrift)', 'kundeName', v.kundeName, dis)}${Uf.feld('brand', v.id, v.sig, { wer: 'Kunde', dis: zu, nr: '1' })}
         <p>${zu ? `<button type="button" class="btn" data-act="braOeffnen" data-id="${e(v.id)}">Wieder öffnen und bearbeiten</button>` : `<button type="button" class="btn ${v.sig ? 'ye' : ''}" data-act="braAbschluss" data-id="${e(v.id)}">2. Speichern &amp; abgleichen</button>`}</p>
@@ -319,7 +320,7 @@ const Bra = (() => {
     const v = await DB.get('brand', id), b = v.besuchId && await DB.get('besuche', v.besuchId); if (!v.besuchId) return false;
     if (!b || b.status !== 'erfassung') return !!v.inBegehung;
     const l = befunde(v).filter(x => x.w === 'nio'), vor = `br_${v.id}_`, fid = x => vor + x.ref, fotos = await fotosVon(id);
-    const bereich = 'Brandschutz', neu = l.map(x => ({ id: fid(x), bereich, notiz: `${str(x.titel)}. ${str(x.n)}${str(x.ort) ? ` Ort: ${str(x.ort)}.` : ''}\nMaßnahme: ${[x.sofort, x.mass].map(str).filter(Boolean).join(' ')}${x.gr ? `\nGrundlage: ${x.gr}` : ''}`, wer: str(x.wer), frist: x.code === 'P1' ? '' : x.frist || '', sofort: x.code === 'P1' }));
+    const bereich = 'Brandschutz', neu = l.map(x => ({ id: fid(x), bereich, notiz: `${str(x.titel)}. ${str(x.n)}${str(x.ort) ? ` Ort: ${str(x.ort)}.` : ''}${x.gr ? `\nGrundlage: ${x.gr}` : ''}`, massnahme: [x.sofort, x.mass].map(str).filter(Boolean).join('. ').replace(/([.!?])\. /, '$1 '), wer: str(x.wer), frist: x.code === 'P1' ? '' : x.frist || '', sofort: x.code === 'P1' }));
     // Kopien heißen brk_<Foto>. Ausschnitte, die in der Begehung entstanden sind, gehören nicht dazu und bleiben.
     const alt = (await DB.byIndex('dateien', 'besuch', b.id)).filter(f => f.id.startsWith('brk_') && (f.br === v.id || String(f.fst || '').startsWith(vor))), soll = fotos.filter(f => mitDrive(f) || l.some(x => x.ref === f.ref));
     for (const f of alt) if (!soll.some(x => 'brk_' + x.id === f.id)) await DB.del('dateien', f.id);
@@ -515,5 +516,5 @@ const Bra = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el).catch(() => {}); }, 600));
     });
   }
-  return { views, aktion, init, kundenBlock, besuchBlock, hinweis, abgleich, uebersicht: laden, offenAnzahl, stand, _test: { leSoll, bedarf, helferMin, fristen, pruefen, befunde, word, PUNKTE } };
+  return { teile: { befunde, fotosVon, ROLLE, warten: () => kette }, views, aktion, init, kundenBlock, besuchBlock, hinweis, abgleich, uebersicht: laden, offenAnzahl, stand, _test: { leSoll, bedarf, helferMin, fristen, pruefen, befunde, word, PUNKTE } };
 })();
