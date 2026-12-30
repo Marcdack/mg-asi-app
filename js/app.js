@@ -184,7 +184,7 @@
       return `
         <h2>${h ? 'Standort anlegen' : 'Individual-Kunde anlegen'}</h2>
         ${h ? `<p>Hauptkunde: <b>${e(h.name)}</b>. Der Standort bekommt in Drive einen eigenen Ordner unter ${e(h.name)}/Standorte.</p>` : ''}
-        <div class="hint">Individual-Kunden werden von MG betreut, haben keinen Bezug zu ASD oder myASI und werden nur unter myASI/Individual_Kunden abgelegt.</div>
+        <div class="hint">Individual-Kunden werden von der SVG betreut, haben keinen Bezug zu ASD oder myASI und werden nur unter myASI/Individual_Kunden abgelegt.</div>
         <form class="card" id="indForm">
           ${h ? `<input type="hidden" name="hauptId" value="${e(h.id)}">` : ''}
           <label class="f"><span>${h ? 'Name des Standorts (wird Ordnername)' : 'Firmenname (wird Ordnername)'}</span><input type="text" name="name" required value="${h ? e(h.name.replace(/\s*-\s*Hauptsitz\s*$/i, '')) + ' - ' : ''}"></label>
