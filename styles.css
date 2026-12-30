@@ -367,3 +367,12 @@ html:not(.desk) .klein .mkachel.voll{grid-column:1/-1;flex-direction:row;align-i
 .brnote{flex-wrap:wrap}.brnote input[type=text]{flex:1 1 170px;min-width:0}
 .prnote+.f{margin-top:8px}
 @media (hover:none){.nurmaus{display:none}}
+
+/* Sprachnotizen (js/dik.js) */
+.dikz{margin:-4px 0 12px}.dik svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.dikb{position:fixed;left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card);border:2px solid var(--ye);box-shadow:0 4px 18px #0008}
+.desk .dikb{left:216px;right:16px;bottom:16px}
+.dikt{min-width:0;max-height:5.6em;overflow-y:auto;overflow-wrap:anywhere}
+.dikp{flex:0 0 auto;width:12px;height:12px;border-radius:50%;background:var(--red);animation:dikp 1.2s ease-in-out infinite}
+@keyframes dikp{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.dikp{animation:none}}
+body:has(.dikb) #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))}

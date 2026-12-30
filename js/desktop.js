@@ -338,6 +338,7 @@ const Desktop = (() => {
           <label class="f" style="margin-top:8px"><span>Hinweis an Claude zum nächsten Auftrag (optional)</span><input type="text" id="aufHinweis"></label>
         </div>
       </div>
+      ${j.notizen ? `<div class="card"><h3>Allgemeine Notizen</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">${e(j.notizen)}</p></div>` : ''}
       ${await Fst.block(id, j)}
       <h3>Fotos (${(j.fotos || []).length})</h3>
       <div class="photos dphotos">${(j.fotos || []).map(f => `<button type="button" class="ph" data-act="fotoGross" data-id="${e(f.driveId)}">
@@ -383,7 +384,7 @@ const Desktop = (() => {
     const auftrag = {
       format: 'mg-asi-auftrag/1', id: DB.id('a'), typ, erstellt: jetzt, status: 'offen',
       kunde: j.kunde, begehung: { fileId: begId, datum: j.datum, beginn: j.beginn || null, ...(j.kennung ? { kennung: j.kennung } : {}) },
-      hinweis: hinweis.trim(),
+      hinweis: hinweis.trim(), ...(j.notizen ? { notizen: j.notizen } : {}),
       regeln: j.kunde.typ === 'ind'
         ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.'
         : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.',

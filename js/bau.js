@@ -306,12 +306,12 @@ const Bau = (() => {
   function mangelHtml(g, b, m, fotos, dis) {
     const ref = 'm.' + m.id, fi = da(b.firmen);
     return `<div class="prbef" id="bm_${e(m.id)}">
-      <label class="f"><span>Feststellung</span><textarea rows="2" data-baum="${e(m.id)}.text" ${dis}>${e(m.text)}</textarea></label>
+      <label class="f"><span>Feststellung</span><textarea rows="2" data-baum="${e(m.id)}.text" ${dis}>${e(m.text)}</textarea></label>${Dik.knopf(`[data-baum="${m.id}.text"]`, dis)}
       <div class="row"><label class="f grow"><span>Ort (Bauteil, Geschoss, Achse)</span><input type="text" data-baum="${e(m.id)}.ort" value="${e(m.ort)}" ${dis}></label>
         <label class="f grow"><span>Verantwortliche Firma</span>${wahlHtml(fi.map(f => [f.id, f.name || 'Firma ohne Name']), m.firmaId, `data-baum="${e(m.id)}.firmaId"`, dis, fi.length ? 'bitte wählen' : 'noch keine Firma angelegt')}</label></div>
       <div class="row"><label class="f grow"><span>Einstufung</span>${wahlHtml(STUFEN, m.stufe, `data-baum="${e(m.id)}.stufe"`, dis, null)}</label>
         <label class="f grow"><span>Frist (Vorschlag, änderbar)</span><input type="date" data-baum="${e(m.id)}.frist" value="${e(m.frist)}" ${dis}></label></div>
-      <label class="f"><span>Maßnahme</span><textarea rows="2" data-baum="${e(m.id)}.massnahme" ${dis}>${e(m.massnahme)}</textarea></label>
+      <label class="f"><span>Maßnahme</span><textarea rows="2" data-baum="${e(m.id)}.massnahme" ${dis}>${e(m.massnahme)}</textarea></label>${Dik.knopf(`[data-baum="${m.id}.massnahme"]`, dis)}
       ${dis ? '' : `<div class="row">${kamera(ref, dis)}<button type="button" class="btn del" data-act="bauMangelWeg" data-id="${e(m.id)}">Mangel entfernen</button></div>`}
       ${daumen(fotos, ref, dis)}</div>`;
   }
@@ -326,7 +326,7 @@ const Bau = (() => {
           <label class="f grow"><span>Beginn</span><input type="time" data-baug="beginn" value="${e(hhmm(g.beginn))}" ${dis}></label><label class="f grow"><span>Ende</span><input type="time" data-baug="ende" value="${e(hhmm(g.ende))}" ${dis}></label></div>
         <label class="f"><span>Wetter</span><input type="text" data-baug="wetter" value="${e(g.wetter)}" ${dis}></label>
         <label class="f"><span>Teilnehmer</span><input type="text" data-baug="teilnehmer" value="${e(g.teilnehmer)}" ${dis}></label>
-        <label class="f"><span>Bautenstand und laufende Arbeiten</span><textarea rows="3" data-baug="arbeiten" ${dis}>${e(g.arbeiten)}</textarea></label>
+        <label class="f"><span>Bautenstand und laufende Arbeiten</span><textarea rows="3" data-baug="arbeiten" ${dis}>${e(g.arbeiten)}</textarea></label>${Dik.knopf('[data-baug="arbeiten"]', dis)}
         ${da(b.firmen).length ? `<div class="f"><span class="mut">Angetroffene Firmen</span>${da(b.firmen).map(f => `<label class="chk"><input type="checkbox" data-bauda="${e(f.id)}" ${g.anwesend.includes(f.id) ? 'checked' : ''} ${dis}> <span>${e(f.name || 'Firma ohne Name')}${f.gewerk ? ', ' + e(f.gewerk) : ''}</span></label>`).join('')}</div>` : '<p class="mut">Noch keine Firmen angelegt. Das geht auf der Seite der Baustelle.</p>'}</div>
       ${alt.length ? `<details class="card" id="bauAlt" ${zu ? '' : 'open'}><summary><b>Mängel aus früheren Begehungen (${alt.length})</b></summary>${alt.map(m => { const v = g.kontrolle[m.id] || {}, ref = 'k.' + m.id;
         return `<div class="ck"><div class="q"><b>${e(m.nr)}</b> ${e(m.text || 'ohne Beschreibung')}</div><div class="mut">${e([m.ort, firmaName(b, m.firmaId), m.massnahme].filter(Boolean).join(' · '))}</div>${fristHtml({ ...m, status: v.w === 'erledigt' ? 'erledigt' : 'offen' })}
@@ -344,7 +344,7 @@ const Bau = (() => {
       <h3>Weitere Mängel ohne Prüfpunkt (${frei.length})</h3>
       <div class="card">${frei.map(m => mangelHtml(g, b, m, fotos, dis)).join('') || '<p class="mut">keine</p>'}${zu ? '' : '<p><button type="button" class="btn ye" data-act="bauMangelNeu" data-id="">+ Mangel</button></p>'}</div>
       <div class="card"><h3>Weitere Fotos</h3>${zu ? '' : `<div class="row">${kamera('', dis)}</div>`}${daumen(fotos, '', dis) || '<p class="mut">keine</p>'}</div>
-      <div class="card"><h3>Bemerkungen</h3><textarea rows="4" data-baug="bemerkung" ${dis}>${e(g.bemerkung)}</textarea></div>
+      <div class="card"><h3>Bemerkungen</h3><textarea rows="4" data-baug="bemerkung" ${dis}>${e(g.bemerkung)}</textarea>${Dik.knopf('[data-baug="bemerkung"]', dis)}</div>
       <div class="card"><h3>Abschluss</h3>${k ? await Logo.wahl(k, g.logo, 'data-baug="logo"', dis) : ''}
         ${await Uf.sifaZeile()}${Uf.feldFrei('baubeg', g.id, g.sig, sigAbdruck(g, fotos), g.sigName, 'data-baug="sigName"', { wer: 'Auftraggeber oder Bauleitung', dis: zu })}
         ${zu ? '<p><button type="button" class="btn" data-act="bauOeffnen">Wieder öffnen und bearbeiten</button></p>' : `<p><button type="button" class="btn ye" data-act="bauAbschluss">Speichern &amp; abgleichen</button></p>

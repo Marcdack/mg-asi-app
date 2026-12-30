@@ -328,6 +328,9 @@
         ${ablageHtml(b.ablage)}
 
         ${Vof.block(b, k, fotos, zu)}
+        ${zu && !b.notizen ? '' : `<h3>Allgemeine Notizen</h3>
+        <div class="card"><label class="f"><span>Eindrücke, Absprachen, Merkpunkte ohne einzelnen Mangel</span><textarea rows="4" data-feld="notizen" ${zu ? 'disabled' : ''}>${e(b.notizen || '')}</textarea></label>${Dik.knopf('[data-feld="notizen"]', zu)}
+          <p class="mut">Steht in der Word-Checkliste und in der Begehungsdatei für Claude. Mängel bitte als Feststellung erfassen.</p></div>`}
         ${await Bra.besuchBlock(b, zu)}
 
         <h3>Weitere Fotos (${frei.length}, ausgewählt ${frei.filter(f => f.auswahl).length})</h3>
@@ -384,6 +387,7 @@
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Foto.init({ toast, render: () => render(), verkleinern });
+  Dik.init({ toast });
   Vof.init({ e, toast, datumDE, render: () => render(), aktuell: () => aktuell, aendern: (fn, id) => besuchAendern(fn, false, id), verkleinern });
   MyASI.init({ e, toast, render: () => render(), sync: () => abgleichen({ nur: ['kunden'] }) });
   Dateien.init({ e, toast, render: () => render() });
@@ -1223,7 +1227,7 @@
       datum: b.datum, beginn: b.beginn, ende: b.ende, ...(b.kennung ? { kennung: b.kennung } : {}), anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
       bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
       fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })),
-      feststellungen: Vof.daten(b, fotos),
+      feststellungen: Vof.daten(b, fotos), notizen: (b.notizen || '').trim(),
       sdb: sdbs.map(s => ({ datei: s.driveName, produkt: s.produkt, driveId: s.driveId })),
       checklisten,
       status: 'erfasst', uebertragen: new Date().toISOString()
