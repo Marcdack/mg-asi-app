@@ -361,3 +361,5 @@ html:not(.desk) .klein .mkachel.voll{grid-column:1/-1;flex-direction:row;align-i
 .desk .mzwei{display:flex}.desk .mzwei .btn{width:auto;min-width:150px}
 .mkachel:disabled{opacity:.6;cursor:default}
 .mteile>details>summary.btn{display:block;border:0;padding:0 0 8px;min-height:0;background:none;font-size:17px;text-align:left}
+.brnote{flex-wrap:wrap}.brnote input[type=text]{flex:1 1 170px;min-width:0}
+.prnote+.f{margin-top:8px}

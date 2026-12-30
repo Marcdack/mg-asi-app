@@ -153,6 +153,9 @@ const Bra = (() => {
     await DB.put('brand', v); return v;
   }
   const fotosVon = async id => (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'brfoto').sort((a, b) => a.nr - b.nr);
+  // Fotos ohne Mangel (Marco 30.12.2026): an jedem Prüfpunkt oder unter „Weitere Fotos“ (ref 'frei'). Alle ausgewählten gehen in die Fotoauswertung.
+  const istFrei = (f, v) => f.ref === 'frei' || (String(f.ref).startsWith('x.') && !v.x.some(x => 'x.' + x.id === f.ref)), mitDrive = f => f.auswahl !== false;
+  const fotoArt = (f, v) => istFrei(f, v) ? 'weitere' : f.ref.startsWith('x.') || (v.p[f.ref] || {}).w === 'nio' ? 'mangel' : 'pruefpunkt';
   // Mängel und offene Punkte in Reihenfolge, nummeriert F01, F02 …
   function befunde(v) {
     const out = [];
@@ -174,7 +177,7 @@ const Bra = (() => {
     const x = v.p[p.k] || {}, pf = 'p.' + p.k;
     return `<div class="ck pp" id="${domId(p.k)}"><div class="q"><b>${p.n}</b> ${e(p.q)}<br><span class="mut">${e(p.gr)}</span></div>
       <div class="seg prw" role="group">${WERTE.map(([a, t]) => `<button type="button" data-act="braWert" data-id="${p.k}" data-v="${a}" aria-pressed="${x.w === a}" ${dis}>${t}</button>`).join('')}</div>
-      ${x.w === 'nio' ? `${feld('Was ist festgestellt?', pf + '.n', x.n, dis, { rows: 2 })}<div class="row prnote">${kamera(p.k, dis)}</div>` : `<div class="row prnote"><input type="text" class="grow" placeholder="${x.w === 'offen' ? 'Was fehlt zur Beurteilung?' : 'Bemerkung'}" data-braf="${pf}.n" value="${e(x.n || '')}" ${dis}></div>`}${daumen(fotos, p.k, dis)}
+      ${x.w === 'nio' ? `${feld('Was ist festgestellt?', pf + '.n', x.n, dis, { rows: 2 })}<div class="row prnote">${kamera(p.k, dis)}</div>` : `<div class="row prnote brnote"><input type="text" class="grow" placeholder="${x.w === 'offen' ? 'Was fehlt zur Beurteilung?' : 'Bemerkung'}" data-braf="${pf}.n" value="${e(x.n || '')}" ${dis}>${kamera(p.k, dis)}</div>`}${daumen(fotos, p.k, dis)}
       ${x.w === 'nio' ? `<p class="mut">Titel, Folge und Maßnahme sind Vorschläge, bitte anpassen.</p>${mangelHtml(pf, x, dis)}` : ''}</div>`;
   }
   const grZahl = (g, v) => { const l = PUNKTE.filter(p => p.g === g), w = p => (v.p[p.k] || {}).w, m = l.filter(p => w(p) === 'nio').length, o = l.filter(p => !w(p)).length; return `<b>${e(g)}</b> <span class="mut">${l.length - o}/${l.length} beurteilt</span>${m ? ` <span class="badge fr-d">${m} n. i. O.</span>` : ''}`; };
@@ -188,6 +191,13 @@ const Bra = (() => {
     const b = bedarf(f); if (!b.qm) return '<p class="mut">Grundfläche eintragen, dann rechnet die App.</p>';
     return `<p>Nötig ${b.soll} LE, angerechnet ${b.ist} LE. ${b.fehlt ? `<span class="badge fr-d">fehlt: ${b.fehlt} LE</span>` : '<span class="badge ok">reicht</span>'}</p>${b.klein ? '<p class="mut">Löscher unter 6 LE sind nicht angerechnet. Bei normaler Brandgefährdung ist das nach ASR A2.2 5.2 nur unter Bedingungen möglich.</p>' : ''}${b.gesch > 1 ? '<p class="mut">Je Geschoss müssen mindestens 6 LE vorhanden sein, die Verteilung bitte vor Ort prüfen.</p>' : ''}`;
   }
+  function freiHtml(v, fotos, dis) {
+    const l = fotos.filter(f => istFrei(f, v));
+    return `<h3 id="braFrei">Weitere Fotos (${l.length}, ausgewählt ${l.filter(mitDrive).length})</h3><div class="card">
+      ${dis ? '' : `${feld('Bereich der nächsten Fotos', 'fotoBereich', v.fotoBereich, dis, { ph: 'z. B. Lager, Werkstatt' })}<div class="row"><label class="btn ye grow">Foto aufnehmen<input type="file" accept="image/*" capture="environment" hidden data-brafoto="frei" data-kamera="1"></label><label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-brafoto="frei"></label></div>`}
+      <p class="mut">Übersichtsfotos ohne festgestellten Mangel. Claude sieht alle Fotos dieser Begehung an und nennt Auffälliges als Vorschlag, du entscheidest. Foto antippen: markieren, Ausschnitt, einem Mangel zuordnen. Kreis oben rechts: für Drive auswählen (gelb umrandet = wird übertragen).</p>
+      <div class="photos">${l.map(f => `<div class="ph ${mitDrive(f) ? 'sel' : ''}"><img data-fthumb="${e(f.id)}" data-foto="${e(f.id)}" data-fototitel="${e(f.bereich || 'Allgemein')} · Foto ${f.nr}" ${dis ? 'data-fotoweg="0"' : ''} alt="${e(f.bereich || 'Allgemein')} ${f.nr}"><button type="button" class="chk" data-act="braFotoWahl" data-id="${e(f.id)}" ${dis || f.driveId ? 'disabled' : ''} aria-label="für Drive auswählen">${f.driveId ? '☁' : mitDrive(f) ? '✓' : ''}</button><span class="cap">${e(f.bereich || 'Allgemein')} ${f.nr}</span></div>`).join('')}</div></div>`;
+  }
   const helferHtml = v => { const m = helferMin(v); return `<p>${m ? `5 % von ${e(v.besch)} Beschäftigten: mindestens <b>${m}</b>.` : 'Beschäftigtenzahl eintragen, dann rechnet die App.'} <span class="mut">Bei Schicht, Abwesenheit oder erhöhter Brandgefährdung mehr. Die Zahl legt der Betrieb fest.</span></p>`; };
   const STAND = { '': '', ueber: '<span class="badge fr-d">überfällig</span>', offen: '<span class="badge warn">kein Nachweis</span>', entf: '<span class="badge">entfällt</span>' };
   const fristHtml = (v, dis) => fristen(v).map(f => `<div class="ck"><div class="q"><b>${e(f.t)}</b> <span id="${domId('fr.' + f.k)}">${fristStand(f)}</span><br><span class="mut">${e(f.quelle)}</span></div>
@@ -197,7 +207,7 @@ const Bra = (() => {
   async function html(v) {
     const k = await DB.get('kunden', v.kundeId) || {}, zu = v.status !== 'entwurf', dis = zu ? 'disabled' : '', fotos = await fotosVon(v.id), b = v.besuchId && await DB.get('besuche', v.besuchId);
     return `${Psa.kopfTitel(WAS, k)}${Psa.kopfKarte(v)}
-        <p>${v.besuchId ? `Zusatz zur Begehung${b ? ` vom <a href="#besuch/${e(b.id)}">${api.datumDE(b.datum)}</a>` : ''}. Die Mängel kommen beim Speichern als Feststellungen in diese Begehung.` : 'Eigenständige Begehung mit eigenem Bericht.'}</p>
+        <p>${v.besuchId ? `Zusatz zur Begehung${b ? ` vom <a href="#besuch/${e(b.id)}">${api.datumDE(b.datum)}</a>` : ''}. Beim Speichern kommen die Mängel als Feststellungen und alle Fotos in diese Begehung.` : 'Eigenständige Begehung mit eigenem Bericht.'}</p>
         ${v.vorher ? `<p class="mut">Bereiche, Löscher und Fristen sind aus der Begehung vom ${api.datumDE(v.vorher)} übernommen, bitte prüfen.</p>` : ''}
         ${feld('Datum', 'datum', v.datum, dis, { typ: 'date' })}${feld('Begangene Bereiche', 'bereiche', v.bereiche, dis, { ph: 'z. B. Lager, Werkstatt, Büro' })}${feld('Teilgenommen (Funktion)', 'teilnehmer', v.teilnehmer, dis, { ph: 'z. B. Lagerleitung' })}
         <div class="row">${feld('Beschäftigte', 'besch', v.besch, dis, { zahl: 1, kl: 'grow' })}${feld('Schichten', 'schichten', v.schichten, dis, { zahl: 1, kl: 'grow' })}</div></div>
@@ -205,6 +215,7 @@ const Bra = (() => {
         ${dis ? '' : `<p><button type="button" class="btn" data-act="braRest" data-id="${i}">Übrige Punkte sind i. O.</button></p>`}</details>`).join('')}
       <h3>Weitere Feststellungen (${v.x.length})</h3>${v.x.map(x => `<div class="card" id="${domId('x.' + x.id)}">${feld('Was ist festgestellt?', `x.${x.id}.n`, x.n, dis, { rows: 2 })}${feld('Grundlage (freiwillig)', `x.${x.id}.gr`, x.gr, dis)}<div class="row prnote">${kamera('x.' + x.id, dis)}</div>${daumen(fotos, 'x.' + x.id, dis)}${mangelHtml('x.' + x.id, x, dis)}${dis ? '' : Vorgang.wegKnopf('braWeg', 'x.' + x.id)}</div>`).join('')}
       ${dis ? '' : '<p><button type="button" class="btn" data-act="braXNeu">+ Weitere Feststellung</button></p>'}
+      ${freiHtml(v, fotos, dis)}
       <details class="card" id="bg_fl"><summary><b>Löscherbedarf</b> <span class="mut">Grundausstattung nach ASR A2.2</span></summary>${v.fl.map(f => flaecheHtml(f, dis, v.fl.length < 2)).join('')}${dis ? '' : '<p><button type="button" class="btn" data-act="braFlNeu">+ Bereich</button></p>'}
         <p class="mut">LE = Löschmitteleinheiten. Es zählt die Brandklasse mit dem kleineren Wert, nicht vorhandene Brandklassen auf „keine“ lassen. Zusätzliche Löscher bei erhöhter Brandgefährdung gehören nicht zur Grundausstattung.</p></details>
       <details class="card" id="bg_bsh"><summary><b>Brandschutzhelfer</b></summary><div id="braHelfer">${helferHtml(v)}</div><div class="row">${feld('Vorhanden', 'helfer', v.helfer, dis, { zahl: 1, kl: 'grow' })}${feld('davon Ausbildung aktuell', 'helferOk', v.helferOk, dis, { zahl: 1, kl: 'grow' })}${feld('Vorgeschlagene Zahl', 'helferSoll', v.helferSoll, dis, { zahl: 1, kl: 'grow' })}</div></details>
@@ -253,12 +264,12 @@ const Bra = (() => {
   async function besuchBlock(b, zu) {
     const v = (await DB.byIndex('brand', 'kunde', b.kundeId)).find(x => x.besuchId === b.id); if (!v && zu) return '';
     return `<h3>Brandschutz</h3><div class="card"><p><a class="btn" href="#bra/${v ? e(v.id) : `neu~${encodeURIComponent(b.kundeId)}~${encodeURIComponent(b.id)}`}">${v ? 'Brandschutzbegehung öffnen' : 'Brandschutz zusätzlich prüfen'}</a>${v ? ` <span class="badge">${Psa.STATUS[v.status]}</span>` : ''}</p>
-      <p class="mut">Die Mängel daraus kommen als Feststellungen in diese Begehung. Dafür die Brandschutzbegehung speichern, bevor diese Begehung abgeschlossen wird.</p></div>`;
+      <p class="mut">Die Mängel daraus kommen als Feststellungen in diese Begehung, die übrigen Fotos unter „Weitere Fotos“. Dafür die Brandschutzbegehung speichern, bevor diese Begehung abgeschlossen wird.</p></div>`;
   }
 
   async function hinweis(b) {
     const v = (await DB.byIndex('brand', 'kunde', b.kundeId)).find(x => x.besuchId === b.id);
-    return v && v.status === 'entwurf' ? 'Die Brandschutzbegehung zu dieser Begehung ist noch nicht gespeichert. Ihre Mängel fehlen dann im Bericht.' : '';
+    return v && v.status === 'entwurf' ? 'Die Brandschutzbegehung zu dieser Begehung ist noch nicht gespeichert. Ihre Mängel und Fotos fehlen dann im Bericht.' : '';
   }
 
   // ---------- Eingaben ----------
@@ -270,7 +281,7 @@ const Bra = (() => {
     if (t[0] === 'x') return v.x.find(y => y.id === t[1]);
     const f = v.fl.find(y => y.id === t[1]); return f && t[2] === 'l' ? f.l.find(y => y.id === t[3]) : f;
   }
-  const NEUTRAL = new Set(['kundeName', 'logo']);
+  const NEUTRAL = new Set(['kundeName', 'logo', 'fotoBereich']);
   async function eingabe(el) {
     const pfad = el.dataset.braf, t = pfad.split('.'), f = t.pop(), w = el.type === 'checkbox' ? el.checked : f === 'titel' ? el.value.slice(0, 80) : el.value;
     if ((el.type === 'date' || el.type === 'month') && ((!w && el.validity.badInput) || (w && w < '1980'))) return;   // Jahr wird noch getippt
@@ -309,10 +320,17 @@ const Bra = (() => {
     if (!b || b.status !== 'erfassung') return !!v.inBegehung;
     const l = befunde(v).filter(x => x.w === 'nio'), vor = `br_${v.id}_`, fid = x => vor + x.ref, fotos = await fotosVon(id);
     const bereich = 'Brandschutz', neu = l.map(x => ({ id: fid(x), bereich, notiz: `${str(x.titel)}. ${str(x.n)}${str(x.ort) ? ` Ort: ${str(x.ort)}.` : ''}\nMaßnahme: ${[x.sofort, x.mass].map(str).filter(Boolean).join(' ')}${x.gr ? `\nGrundlage: ${x.gr}` : ''}`, wer: str(x.wer), frist: x.code === 'P1' ? '' : x.frist || '', sofort: x.code === 'P1' }));
-    const alt = (await DB.byIndex('dateien', 'besuch', b.id)).filter(f => String(f.fst || '').startsWith(vor)), soll = fotos.filter(f => l.some(x => x.ref === f.ref));
+    // Kopien heißen brk_<Foto>. Ausschnitte, die in der Begehung entstanden sind, gehören nicht dazu und bleiben.
+    const alt = (await DB.byIndex('dateien', 'besuch', b.id)).filter(f => f.id.startsWith('brk_') && (f.br === v.id || String(f.fst || '').startsWith(vor))), soll = fotos.filter(f => mitDrive(f) || l.some(x => x.ref === f.ref));
     for (const f of alt) if (!soll.some(x => 'brk_' + x.id === f.id)) await DB.del('dateien', f.id);
     await api.besuchAendern(x => { x.feststellungen = (x.feststellungen || []).filter(y => !String(y.id).startsWith(vor)).concat(neu); x.bereiche = x.bereiche || []; if (neu.length && !x.bereiche.includes(bereich)) x.bereiche.push(bereich); }, b.id);
-    for (const f of soll) { let da = alt.find(y => y.id === 'brk_' + f.id), n = da && da.nr; if (!n) n = (await api.besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; }, b.id)).fotoNr; await DB.put('dateien', { id: 'brk_' + f.id, besuchId: b.id, art: 'foto', nr: n, bereich, fst: vor + f.ref, auswahl: true, aufgenommen: f.aufgenommen, blob: f.blob, thumb: f.thumb, mime: f.mime, driveId: null, ...(f.marken ? { marken: f.marken } : {}) }); }
+    for (const f of soll) {
+      const da = alt.find(y => y.id === 'brk_' + f.id), mangel = l.some(x => x.ref === f.ref), art = fotoArt(f, v), n = (da && da.nr) || (await api.besuchAendern(x => { x.fotoNr = (x.fotoNr || 0) + 1; }, b.id)).fotoNr;
+      const ort = mangel ? bereich : art === 'weitere' ? `${bereich} ${f.bereich || ''}`.trim() : `${bereich} Punkt ${VON[f.ref].n}`;
+      const eigen = !mangel && da && da.fst && !da.fst.startsWith(vor);   // in der Begehung selbst zugeordnet: bleibt
+      const g = da && da.marken && !f.marken ? da : f;   // Markierung aus der Begehung behalten
+      await DB.put('dateien', { id: 'brk_' + f.id, br: v.id, besuchId: b.id, art: 'foto', nr: n, bereich: eigen ? da.bereich : ort, ...(mangel ? { fst: vor + f.ref } : eigen ? { fst: da.fst } : {}), auswahl: mangel || !da || da.auswahl !== false, aufgenommen: f.aufgenommen, blob: g.blob, thumb: g.thumb, mime: f.mime, driveId: null, ...(g.marken ? { marken: g.marken } : {}), ...(g.original ? { original: g.original } : {}) });
+    }
     return true;
   }
   async function abschluss(id) {
@@ -321,7 +339,8 @@ const Bra = (() => {
     if (await Logo.fehlt(v.logo, k)) return;
     const { sperre, hin } = pruefen(v), b = v.besuchId && await DB.get('besuche', v.besuchId); Busy.aus();
     if (sperre.length) { await Vorgang.meldung('Vor dem Speichern ergänzen', sperre.join('\n')); return; }
-    if (v.besuchId && (!b || b.status !== 'erfassung')) hin.push('Die zugehörige Begehung ist schon abgeschlossen oder nicht im Gerät. Neue oder geänderte Mängel kommen nicht mehr hinein, sie stehen nur in der Prüfliste und unter Fristen und Mängel');
+    if (v.besuchId && (!b || b.status !== 'erfassung')) hin.push('Die zugehörige Begehung ist schon abgeschlossen oder nicht im Gerät. Neue oder geänderte Mängel und Fotos kommen nicht mehr hinein, die Mängel stehen nur in der Prüfliste und unter Fristen und Mängel');
+    if (!(await fotosVon(id)).some(mitDrive)) hin.push('Keine Fotos aufgenommen oder ausgewählt, eine Fotoauswertung ist dann nicht möglich');
     if (!(await Uf.sifa(true))) hin.push(`${Uf.FEHLT}, das Feld bleibt leer`);
     if (!v.sig) hin.push('Keine Unterschrift des Kunden, das Feld bleibt für die Unterschrift auf Papier frei');
     if (hin.length && !confirm('Hinweise:\n- ' + hin.join('\n- ') + '\n\nTrotzdem speichern?')) return;
@@ -341,13 +360,14 @@ const Bra = (() => {
         if (!confirm(`${n} noch nicht beurteilte ${n === 1 ? 'Punkt' : 'Punkte'} in „${g}“ auf i. O. setzen?\n\nNur bestätigen, wenn du sie geprüft hast.`)) return true;
         await inhaltAendern(id, v => { for (const p of PUNKTE) if (p.g === g && !(v.p[p.k] || {}).w) v.p[p.k] = { ...(v.p[p.k] || {}), w: 'io' }; }); await api.render(); return true;
       }
-      case 'braXNeu': { const n = { id: DB.id('x'), n: '', titel: '', gr: '', code: '', ort: '', folge: '', sofort: '', mass: '', stop: '', wer: '', frist: '' }; await inhaltAendern(id, v => { v.x.push(n); }); await zeigen(domId('x.' + n.id)); return true; }
+      case 'braFotoWahl': { const f = await DB.get('dateien', x); f.auswahl = !mitDrive(f); await DB.put('dateien', f); await api.render(); return true; }
+      case 'braXNeu': { const n = NEUX(); await inhaltAendern(id, v => { v.x.push(n); }); await zeigen(domId('x.' + n.id)); return true; }
       case 'braFlNeu': await inhaltAendern(id, v => { v.fl.push(flaecheNeu()); }); await api.render(); return true;
       case 'braLoeNeu': await inhaltAendern(id, v => { v.fl.find(f => f.id === x).l.push(loescherNeu()); }); await api.render(); return true;
       case 'braWeg': {
-        Busy.aus(); if (!confirm('Eintrag entfernen?')) return true;
+        Busy.aus(); if (!confirm(x[0] === 'x' ? 'Diese Feststellung entfernen?\n\nIhre Fotos bleiben unter „Weitere Fotos“ erhalten.' : 'Eintrag entfernen?')) return true;
         const p = x.split('.'); await inhaltAendern(id, v => { if (p[0] === 'x') v.x = v.x.filter(y => y.id !== p[1]); else if (p[2] === 'l') { const f = v.fl.find(y => y.id === p[1]); f.l = f.l.filter(y => y.id !== p[3]); } else v.fl = v.fl.filter(y => y.id !== p[1]); });
-        if (p[0] === 'x') for (const f of await fotosVon(id)) if (f.ref === x) await DB.del('dateien', f.id);
+        if (p[0] === 'x') for (const f of await fotosVon(id)) if (f.ref === x) { f.ref = 'frei'; f.bereich = f.bereich || 'Allgemein'; await DB.put('dateien', f); }
         await api.render(); return true;
       }
       case 'braAbschluss': await abschluss(x); return true;
@@ -368,11 +388,34 @@ const Bra = (() => {
     }
     return false;
   }
+  // Fotoansicht: Zuordnung zu Mangel oder „Weitere Fotos“ und Ausschnitt als Detailbild
+  const NEUX = () => ({ id: DB.id('x'), n: '', titel: '', gr: '', code: '', ort: '', folge: '', sofort: '', mass: '', stop: '', wer: '', frist: '' });
+  async function werkzeuge(f) {
+    if (f.art !== 'brfoto') return [];
+    const v = await DB.get('brand', f.besuchId); if (!v || v.status !== 'entwurf') return [];
+    const l = befunde(v).filter(x => x.w === 'nio'), frei = istFrei(f, v), hierP = !frei && !l.some(x => x.ref === f.ref) && VON[f.ref], istM = ref => l.some(x => x.ref === ref);
+    return [
+      { id: 'ausschnitt', text: 'Ausschnitt', tun: async () => {
+        const blob = await Foto.bearbeiten(f, 'ausschnitt'); if (!blob) return false;
+        const thumb = await api.verkleinern(blob, 320, 0.7), n = await (istM(f.ref) ? inhaltAendern : aendern)(v.id, x => { x.fotoNr = (x.fotoNr || 0) + 1; }), { original, marken, driveId, dateiname, ...basis } = f;
+        await DB.put('dateien', { ...basis, id: DB.id('pf'), nr: n.fotoNr, blob, thumb, mime: 'image/jpeg', driveId: null, ausschnittVon: f.id, auswahl: true });
+        api.toast('Ausschnitt als eigenes Detailfoto gespeichert.'); return true;
+      } },
+      { id: 'zuordnen', wahl: [['frei', frei ? 'Zu Mangel …' : 'keinem Mangel, zu „Weitere Fotos“'], ...(hierP ? [[f.ref, `bei Prüfpunkt ${hierP.n}`]] : []), ['neu', '+ neue Feststellung'], ...l.map(x => [x.ref, `${x.f} ${x.punkt ? x.punkt + ' ' : ''}${(str(x.titel) || 'ohne Titel').slice(0, 34)}`])], wert: frei ? 'frei' : f.ref, tun: async w => {
+        let ref = w; if (w === f.ref) return false;
+        if (w === 'neu') { const x = NEUX(); x.ort = frei && f.bereich !== 'Allgemein' ? f.bereich || '' : ''; ref = 'x.' + x.id; await inhaltAendern(v.id, y => { y.x.push(x); }); } else if (istM(f.ref) || istM(ref)) await inhaltAendern(v.id, () => {});
+        const g = await DB.get('dateien', f.id); if (!g) return true; g.ref = ref; g.auswahl = true; if (ref === 'frei') g.bereich = g.bereich || 'Allgemein'; await DB.put('dateien', g);
+        api.toast(ref === 'frei' ? 'Foto steht unter „Weitere Fotos“.' : 'Foto zugeordnet.'); return true;
+      } }
+    ];
+  }
   async function fotoAufnahme(el) {
-    const files = [...el.files], ref = el.dataset.brafoto, id = hier(); el.value = '';
+    const files = [...el.files], ref = el.dataset.brafoto, id = hier(); el.value = ''; await kette;
+    const v0 = await DB.get('brand', id), mangel = befunde(v0).some(x => x.w === 'nio' && x.ref === ref);   // nur Mangelfotos stehen in der unterschriebenen Prüfliste
+    if (v0.status !== 'entwurf') return;
     for (const file of files) {
-      const zeit = await api.aufnahmezeit(file), blob = await api.verkleinern(file, CONFIG.foto.maxKante, CONFIG.foto.qualitaet), thumb = await api.verkleinern(blob, 320, 0.7), v = await inhaltAendern(id, x => { x.fotoNr = (x.fotoNr || 0) + 1; });
-      await DB.put('dateien', { id: DB.id('pf'), besuchId: id, art: 'brfoto', nr: v.fotoNr, ref, aufgenommen: zeit, blob, thumb, mime: 'image/jpeg', driveId: null });
+      const zeit = await api.aufnahmezeit(file), blob = await api.verkleinern(file, CONFIG.foto.maxKante, CONFIG.foto.qualitaet), thumb = await api.verkleinern(blob, 320, 0.7), v = await (mangel ? inhaltAendern : aendern)(id, x => { x.fotoNr = (x.fotoNr || 0) + 1; });
+      await DB.put('dateien', { id: DB.id('pf'), besuchId: id, art: 'brfoto', nr: v.fotoNr, ref, auswahl: true, ...(ref === 'frei' ? { bereich: str(v.fotoBereich) || 'Allgemein' } : {}), aufgenommen: zeit, blob, thumb, mime: 'image/jpeg', driveId: null });
       if (el.dataset.kamera && (await DB.setting('fotoKopie')) !== false) { const k = await DB.get('kunden', v.kundeId); api.speichern(file, `MG-ASI_${v.datum}_Brandschutz_${san(k ? k.name : 'Kunde').replace(/\s+/g, '_')}_${String(v.fotoNr).padStart(3, '0')}.jpg`); }
     }
     api.toast(files.length > 1 ? `${files.length} Fotos gespeichert.` : 'Foto gespeichert.'); await api.render();
@@ -422,10 +465,10 @@ const Bra = (() => {
         const k0 = await DB.get('kunden', v.kundeId); if (!k0) throw new Error('Kunde nicht im Gerät');
         await Uf.sifa(true);
         const kid = await kundenOrdner(k0), k = await DB.get('kunden', k0.id) || k0, o2 = `${v.datum}_${WAS}`, dir = v.ablage ? v.ablage.ordnerId : await Drive.ensureFolder(o2, await Drive.ensureFolder(ORDNER, kid));
-        const ablage = v.ablage || { pfad: `${await Dateien.kundenPfad(k)}/${ORDNER}/${o2}`, ordnerId: dir }, kunde = { typ: k.typ, nr: k.nr || null, myasiId: k.typ === 'asd' ? k.myasiId || null : null, name: k.name }, fotos = await fotosVon(v.id), fN = Object.fromEntries(befunde(v).map(x => [x.ref, x.f]));
+        const ablage = v.ablage || { pfad: `${await Dateien.kundenPfad(k)}/${ORDNER}/${o2}`, ordnerId: dir }, kunde = { typ: k.typ, nr: k.nr || null, myasiId: k.typ === 'asd' ? k.myasiId || null : null, name: k.name }, fotos = (await fotosVon(v.id)).filter(f => mitDrive(f) || fotoArt(f, v) === 'mangel'), fN = Object.fromEntries(befunde(v).map(x => [x.ref, x.f]));
         let fDir = null, j = 0;
         for (const f of fotos) {
-          const name = `Foto_${String(f.nr).padStart(3, '0')}_${stamp(v)}${fN[f.ref] ? '_' + fN[f.ref] : ''}.jpg`; j++; if (f.driveId && f.dateiname === name) continue;
+          const name = `Foto_${String(f.nr).padStart(3, '0')}_${stamp(v)}${fN[f.ref] ? '_' + fN[f.ref] : fotoArt(f, v) === 'pruefpunkt' ? '_Punkt_' + f.ref.replace('_', '-') : ''}.jpg`; j++; if (f.driveId && f.dateiname === name) continue;
           Busy.text(`Abgleich: ${WAS}, Foto ${j} von ${fotos.length} …`); fDir = fDir || await Drive.ensureFolder('Fotos', dir);
           f.driveId = await Drive.upload(name, 'image/jpeg', f.blob, fDir, f.driveId || undefined); f.dateiname = name; await DB.put('dateien', f); n++;
         }
@@ -433,13 +476,13 @@ const Bra = (() => {
         let pdfId = v.pdfId || null, pdfFehler = null;
         try { Busy.text(`Abgleich: ${WAS}, PDF erzeugen …`); pdfId = await Drive.upload(dateiname(v, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir, v.pdfId || undefined); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
         const { sig, ...inhalt } = v, daten = { format: 'mg-asi-brandschutzbegehung/1', app: CONFIG.appVersion, kunde: { ...kunde, anschrift: Psa.adresse(k) }, datum: v.datum, unterschriebenAm: sig ? sig.am : null, dokument: { docxId, pdfId }, ablage: { ...ablage, kundenordnerId: kid }, begehung: inhalt,
-          bericht: { kopf: { teilnehmer: v.teilnehmer, bereiche: v.bereiche, gesamt: v.gesamt, positiv: String(v.positiv || '').split('\n').map(str).filter(Boolean) }, feststellungen: modell(v, fotos) }, loescherbedarf: v.fl.filter(f => bedarf(f).qm).map(f => ({ name: f.name, gefaehrdung: f.gef, ...bedarf(f) })), fristen: fristen(v), fotos: fotos.map(f => ({ nr: f.nr, ref: f.ref, datei: f.dateiname, driveId: f.driveId })), uebertragen: jetzt() };
+          bericht: { kopf: { teilnehmer: v.teilnehmer, bereiche: v.bereiche, gesamt: v.gesamt, positiv: String(v.positiv || '').split('\n').map(str).filter(Boolean) }, feststellungen: modell(v, fotos) }, loescherbedarf: v.fl.filter(f => bedarf(f).qm).map(f => ({ name: f.name, gefaehrdung: f.gef, ...bedarf(f) })), fristen: fristen(v), fotos: fotos.map(f => ({ nr: f.nr, ref: f.ref, art: fotoArt(f, v), punkt: (VON[f.ref] || {}).n || '', bereich: f.bereich || '', datei: f.dateiname, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })), uebertragen: jetzt() };
         const jsonId = await Drive.upload(dateiname(v, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, v.jsonId || undefined);
         await aendern(v.id, x => { x.jsonId = jsonId; });
         let auftrag = v.auftragAngelegt || '';
         if (!v.besuchId && !auftrag) {
           const am = jetzt(), a = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'brandschutzbericht', erstellt: am, status: 'offen', kunde, brandschutz: { id: v.id, fileId: jsonId, datum: v.datum, ordnerId: dir, prueflisteDocx: docxId },
-            hinweis: 'Vorgehen nach ANWEISUNG_brandschutzbericht.md (_Module/11_Brandschutz/00_Anweisung): Bericht im Layout V5 mit brandschutz_bericht.py aus der JSON-Datei erzeugen. Prioritäten und Feststellungen von Marco nicht ändern, weitere auf Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Zuerst Entwurf ohne Unterschrift, Endfassung erst nach Freigabe.',
+            hinweis: 'Vorgehen nach ANWEISUNG_brandschutzbericht.md (_Module/11_Brandschutz/00_Anweisung): Bericht im Layout V5 mit brandschutz_bericht.py aus der JSON-Datei erzeugen. JEDES Foto der JSON-Datei ansehen und auswerten, auch Fotos ohne Mangel (art „pruefpunkt“ und „weitere“). Prioritäten und Feststellungen von Marco nicht ändern, weitere auf Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Zuerst Entwurf ohne Unterschrift, Endfassung erst nach Freigabe.',
             regeln: ['Nichts nach myASI übertragen.', 'Nichts erfinden, Unsicheres als nicht verifiziert kennzeichnen.'], ergebnis: null };
           await Drive.upload(`Auftrag_${am.slice(0, 10)}_brandschutzbericht_${san(k.nr || k.name)}.json`, 'application/json', new Blob([JSON.stringify(a, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir)); auftrag = am;
           await aendern(v.id, x => { x.auftragAngelegt = auftrag; });
@@ -456,7 +499,7 @@ const Bra = (() => {
   async function stand() { const l = await alle(); return k => l.filter(x => gehoert(x, k)); }
 
   function init(a) {
-    api = a;
+    api = a; Foto.werkzeuge.push(werkzeuge);
     Uf.quelle('brand', {
       async kopf(id) { await kette; const v = await DB.get('brand', id), k = await DB.get('kunden', v.kundeId) || {}, l = befunde(v).filter(x => x.w === 'nio'); return [`<b>${WAS}</b> · ${e(k.name)} · ${api.datumDE(v.datum)}<br><span>${l.length} ${l.length === 1 ? 'Mangel' : 'Mängel'}. Bestätigt wird, dass die Prüfliste erhalten wurde.</span>`, `Unterschrift (Kunde)${v.kundeName ? ': ' + e(v.kundeName) : ''}`]; },
       setzen: (id, sig) => aendern(id, v => { v.sig = sig; })
