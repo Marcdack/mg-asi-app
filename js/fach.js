@@ -173,7 +173,7 @@ const Fach = (() => {
     const kv = z => tabelle([W1, BR - W1], null, z.map(([a, c]) => [{ t: a, b: 1, fill: 'EEF3F3' }, c || { t: 'noch offen', b: 1 }]));
     if (f.d.logo && k.id) { const l = await Logo.bild(k); if (l) O.push(par(bild(l.blob, l.w, l.h, 4.5 * CM, 1.6 * CM, 'Kundenlogo'), { after: 40, jc: 'right' })); }
     O.push(par(run(T.docTitel, { b: 1, sz: 32 }), { after: 40 }), txt(f.d.titel || '', { b: 1, sz: 24 }), txt(`${T.ohneKopf ? '' : s.name + ', '}Stand ${nr} vom ${api.datumDE(datum)}`, { sz: 22 }));
-    O.push(txt(`ENTWURF, erzeugt von der App am ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 100 }), txt(T.rolleDoc, { after: 120 }));
+    O.push(txt(`ENTWURF, Stand ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 100 }), txt(T.rolleDoc, { after: 120 }));
     const ctx = { b, f, kv, tabelle, txt, titel, BR, teile: art => teileVon(b, f, art), datum: api.datumDE };
     if (!T.ohneKopf) O.push(titel('Baustelle'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Bauherr', s.bauherr], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')]]));
     for (const a of T.abschnitte) {

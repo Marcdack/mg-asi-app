@@ -352,7 +352,7 @@ const Psa = (() => {
     O.push(F.titel('Offene Punkte'), v.offen.length ? F.raster([0.8, 1.6, 4.2, 5.6, 2.8, 2.0], ['Nr.', 'Tätigkeit', 'Festgestellt', 'Maßnahme', 'Verantwortlich', 'Frist'], v.offen.map((o, i) => [String(i + 1), tn(o.t), o.fest, o.mass, o.wer, o.frist ? api.datumDE(o.frist) : 'sofort']), 400) : Word.txt('Keine.'));
     O.push(F.titel('Das Unternehmen'), F.punkte(['stellt die PSA kostenlos, passend und in ausreichender Zahl zur persönlichen Verwendung bereit und hört die Beschäftigten vorher an', 'stellt nur PSA mit CE-Kennzeichnung und EU-Konformitätserklärung bereit und sorgt für Reinigung, Wartung und Ersatz', 'unterweist vor der ersten Benutzung und danach mindestens einmal jährlich und hält dies schriftlich fest', 'achtet darauf, dass die PSA getragen wird, und passt den Plan bei neuen Tätigkeiten, Stoffen oder Arbeitsmitteln an']));
     O.push(Word.txt('Die Verantwortung für die Auswahl und Bereitstellung der PSA bleibt beim Unternehmen.', { before: 120, after: 120 }), F.daten([['Betriebs- oder Personalrat', `${v.rat === 'ja' ? '☒' : '☐'} beteiligt    ${v.rat === 'nein' ? '☒' : '☐'} nicht vorhanden`]]));
-    O.push(await unterschriften(d, v, 'Unternehmen (Leitung oder Vertretung)', 'Fachkraft für Arbeitssicherheit (beratend)', vorschau));
+    O.push(await unterschriften(d, v, 'Unternehmen (Leitung oder Vertretung)', 'SiFa (beratend)', vorschau));
     return d.fertig(O, `PSA-Plan, ${k.name}, Stand ${api.datumDE(v.datum)}`, { formular: 1, sz: 22, kopf: [Kopf.art(v.kopf), 'Arbeitssicherheit | PSA-Plan'] });
   }
   const wertTxt = u => (UEB.find(x => x[0] === u) || UEB[0])[1];

@@ -38,9 +38,9 @@ const Docx = (() => {
   async function checkliste(daten) {
     const k = daten.kunde || {};
     const kopf = [
-      ['Kunde', `${k.name || ''}${k.nr ? ' (' + k.nr + ')' : ''}${k.typ === 'ind' ? ' (Individual-Kunde)' : ''}`],
+      ['Kunde', `${k.name || ''}${k.nr ? ' (' + k.nr + ')' : ''}`],
       ['Datum', datumDE(daten.datum)], ['Zeit', `${uhr(daten.beginn)} bis ${uhr(daten.ende) || 'offen'}`],
-      ['Anlass', daten.anlass || ''], ['Teilnehmer', daten.teilnehmer || ''], ['Begehung durch', 'Marco Guddack, Fachkraft für Arbeitssicherheit']
+      ['Anlass', daten.anlass || ''], ['Teilnehmer', daten.teilnehmer || ''], ['Begehung durch', 'Marco Guddack, SiFa']
     ];
     const body = [
       absatz('Gesprächs-Checkliste zur Begehung', true, 32, 160),

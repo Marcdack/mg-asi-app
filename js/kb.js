@@ -10,7 +10,7 @@ const Kb = (() => {
   let api;
   const e = s => api.e(s), str = s => String(s == null ? '' : s).trim(), jetzt = () => new Date().toISOString(), DE = d => api.datumDE(d);
   const WAS = 'Kurzbericht', PERSON = 'Marco Guddack', UNTERNEHMEN = 'Die Verantwortung für die Umsetzung bleibt beim Unternehmen.';
-  const STORE = { besuch: 'besuche', baub: 'baubegehungen', bra: 'brand' }, FACHKRAFT = 'Fachkraft für Arbeitssicherheit';
+  const STORE = { besuch: 'besuche', baub: 'baubegehungen', bra: 'brand' }, FACHKRAFT = 'SiFa';
   const schluessel = (art, id) => `${{ brand: 'bra', baubegehung: 'baub' }[art] || art}~${id}`;
   const teilen = id => { const i = id.indexOf('~'); return [id.slice(0, i), id.slice(i + 1)]; };
   const leer = (id, kundeId) => { const [art, vid] = teilen(id); return { id, art, vid, kundeId, wahl: {}, name: '', logo: false, sig: null, fassungen: [], erstellt: jetzt() }; };
@@ -42,7 +42,7 @@ const Kb = (() => {
       punkte, mehr: 0, rolle: FACHKRAFT, kunde: 'Unternehmen', schluss: UNTERNEHMEN, hinweise: hin ? [hin.replace('im Bericht', 'im Kurzbericht')] : [] };
   }
   async function ausBau(g) {
-    const T = Bau.teile, b = await DB.get('baustellen', g.baustelleId), s = b.stamm, k = await T.kundeVon(b) || { name: b.kunde.name }, fotos = await T.fotosVon(g.id), sige = !/^Fachkraft/.test(s.rolle || '');
+    const T = Bau.teile, b = await DB.get('baustellen', g.baustelleId), s = b.stamm, k = await T.kundeVon(b) || { name: b.kunde.name }, fotos = await T.fotosVon(g.id), sige = !/^(SiFa|Fachkraft)/.test(s.rolle || '');
     const punkt = (m, ref, x = {}) => ({ id: ref, ort: str(m.ort), text: str(m.text), mass: str(m.massnahme), wer: T.firmaName(b, m.firmaId), frist: m.stufe === 'gefahr' ? '' : m.frist, sofort: m.stufe === 'gefahr', an: m.stufe === 'mangel', foto: fotos.find(f => f.ref === ref), ...x });
     // Gefahren aus früheren Begehungen, die nicht als erledigt bestätigt sind, bleiben Sofortmaßnahmen; andere frühere Mängel nur auf Wunsch
     const alt = T.altOffen(g, b).filter(m => (g.kontrolle[m.id] || {}).w !== 'erledigt').map(m => punkt(m, 'k.' + m.id, { text: `${str(m.text)} (offen seit ${DE(m.datum)})`, an: false, frist: m.stufe === 'gefahr' ? '' : (g.kontrolle[m.id] || {}).frist || m.frist }));
@@ -169,7 +169,7 @@ const Kb = (() => {
     if (m.rest) await absatz(m.rest === 1 ? '1 weiterer Punkt steht im ausführlichen Bericht.' : `${m.rest} weitere Punkte stehen im ausführlichen Bericht.`, 9, { vor: 3 });
     // Schluss bleibt zusammen
     platz(170);
-    await absatz((tag === m.datum ? 'Vorläufiger Kurzbericht vom Tag der Begehung.' : `Vorläufiger Kurzbericht zur Begehung vom ${DE(m.datum)}.`) + ' Maßgeblich ist der ausführliche Bericht, er folgt und kann weitere Punkte enthalten, zum Beispiel aus der Auswertung der Fotos.', 10, { b: true, vor: 8, nach: 3 });
+    await absatz((tag === m.datum ? 'Vorläufiger Kurzbericht vom Tag der Begehung.' : `Vorläufiger Kurzbericht zur Begehung vom ${DE(m.datum)}.`) + ' Maßgeblich ist der ausführliche Bericht, er folgt und kann weitere Punkte enthalten.', 10, { b: true, vor: 8, nach: 3 });
     await absatz(`Die Unterschrift bestätigt nur, dass der Kurzbericht übergeben und besprochen wurde. Sie ist keine Zustimmung zu einzelnen Feststellungen. ${m.schluss}`, 10, { nach: 9 });
     const f = W / 2, felder = [[`Erstellt von (${m.rolle})`, sifa, sifa ? `${DE(tag)}, ${PERSON}${m.zusatz || ''}` : ''], [`${m.kunde} (erhalten und besprochen)`, sig && Uf.alsBlob(sig.png), sig ? Uf.unter(sig, name, DE) : '']];
     for (let i = 0; i < 2; i++) {

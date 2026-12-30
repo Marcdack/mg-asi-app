@@ -782,7 +782,7 @@ const Pr = (() => {
     B.push(par(run(`Prüfprotokoll ${p.teil === 'regal' ? 'Regalinspektion' : 'Leitern und Tritte'}`, { b: 1, sz: 32 }), { after: 40 }));
     B.push(txt(p.teil === 'regal' ? 'Prüfung von Lagereinrichtungen nach § 14 BetrSichV i. V. m. DIN EN 15635, DGUV Information 208-043 und DGUV Information 208-061'
       : 'Prüfung von Leitern und Tritten nach § 14 BetrSichV i. V. m. TRBS 2121 Teil 2 und DGUV Information 208-016', { i: 1 }));
-    B.push(txt(`ENTWURF, erzeugt von der App am ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Prüfer.`, { c: 'C62F22', sz: 18, after: 160 }));
+    B.push(txt(`ENTWURF, Stand ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Prüfer.`, { c: 'C62F22', sz: 18, after: 160 }));
     B.push(titel('Auftraggeber und Prüfdaten', { before: 0 }));
     const z = [['Auftraggeber / Firma', `${k.name || ''}${k.typ === 'asd' && k.nr ? ' (ASD ' + k.nr + ')' : ''}`], ['Anschrift Standort', adr],
       ['Datum der Prüfung', api.datumDE(p.datum)], ['Zeit', `${hhmm(p.beginn)} bis ${hhmm(p.ende) || 'offen'} Uhr`]];

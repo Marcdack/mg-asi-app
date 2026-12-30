@@ -11,7 +11,7 @@ const Bau = (() => {
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const STATUS = { erfassung: 'in Erfassung', abgeschlossen: 'abgeschlossen, wartet auf Abgleich', synchronisiert: 'in Drive' };
   const PERSON = 'Marco Guddack';
-  const ROLLEN = ['Koordinator nach Baustellenverordnung (SiGeKo)', 'Fachkraft für Arbeitssicherheit'];
+  const ROLLEN = ['Koordinator nach Baustellenverordnung (SiGeKo)', 'SiFa'];
 
   // Stammdaten der Baustelle
   const STAMM = [
@@ -544,7 +544,7 @@ const Bau = (() => {
     const fotoZelle = ref => { const l = fotos.filter(f => f.ref === ref); return l.length ? { xml: l.map(f => fotoXml(f, 3.6, 3.8)).join('') } : ''; };
     if (g.logo && k.id) { const l = await Logo.bild(k); if (l) B.push(par(bild(l.blob, l.w, l.h, 4.5 * CM, 1.6 * CM, 'Kundenlogo'), { after: 40, jc: 'right' })); }
     B.push(par(run(`Baustellenbegehung Nr. ${nr}`, { b: 1, sz: 32 }), { after: 40 }), txt(s.name, { b: 1, sz: 24 }));
-    B.push(txt(`ENTWURF, erzeugt von der App am ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 160 }));
+    B.push(txt(`ENTWURF, Stand ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 160 }));
     const zeilen = [['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Art des Bauvorhabens', s.art], ['Bauherr', s.bauherr], ['Beauftragter Dritter (§ 4 BaustellV)', s.dritter], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')],
       ['Datum, Zeit', `${api.datumDE(g.datum)}, ${hhmm(g.beginn)} bis ${hhmm(g.ende) || 'offen'} Uhr`], ['Wetter', g.wetter], ['Begehung durch', `${PERSON}, ${s.rolle}`], ['Teilnehmer', g.teilnehmer],
       ['Angetroffene Firmen', da(b.firmen).filter(f => g.anwesend.includes(f.id)).map(f => [f.name, f.gewerk].filter(Boolean).join(', ')).join('\n')], ['Bautenstand, laufende Arbeiten', g.arbeiten]];
