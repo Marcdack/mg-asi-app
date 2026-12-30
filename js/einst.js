@@ -16,6 +16,7 @@ const Einst = (() => {
     { id: 'app', symbol: 'laden', titel: 'App und Updates', klein: 'Version ' + CONFIG.appVersion, html: appBereich },
     { id: 'fotos', symbol: 'foto', titel: 'Fotos sichern', klein: 'Kopie im Download-Ordner', html: fotos, stand: async () => await fotoKopie() ? ['ein', 'ok'] : ['aus'] },
     { id: 'sprache', symbol: 'mikro', titel: 'Sprachnotizen', klein: 'Mitschreiben in Begehungen', html: () => Dik.einstellung(), stand: async () => await Dik.an() ? ['ein', 'ok'] : ['aus'] },
+    { id: 'kacheln', symbol: 'raster', titel: 'Kacheln anordnen', klein: 'Eigene Reihenfolge', html: () => Anordnen.einstellung(), stand: async () => [(await Anordnen.anzahl()) || ''] },
     { id: 'speicher', symbol: 'speicher', titel: 'Speicher im Gerät', klein: 'Schutz vor Löschen', html: speicher, stand: async () => await geschuetzt() ? ['geschützt', 'ok'] : ['ungeschützt', 'warn'] },
     { id: 'abgleich', symbol: 'abgleich', titel: 'Abgleich prüfen', klein: 'Stand und Fehler', html: abgleich, stand: async () => await DB.setting('letzterFehler') ? ['Fehler', 'fr-d'] : null },
     { id: 'geloescht', symbol: 'korb', titel: 'Gelöschte Kunden', klein: 'Wiederherstellen', html: geloescht, stand: async () => [(await geloeschte()).length], zeigen: async () => (await geloeschte()).length > 0 },

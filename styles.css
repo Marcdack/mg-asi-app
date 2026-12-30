@@ -376,3 +376,10 @@ html:not(.desk) .klein .mkachel.voll{grid-column:1/-1;flex-direction:row;align-i
 .dikp{flex:0 0 auto;width:12px;height:12px;border-radius:50%;background:var(--red);animation:dikp 1.2s ease-in-out infinite}
 @keyframes dikp{50%{opacity:.25}}@media(prefers-reduced-motion:reduce){.dikp{animation:none}}
 body:has(.dikb) #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+/* Kacheln frei anordnen (js/anordnen.js) */
+.mkachel,.dtile{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ordnen .mkachel,.ordnen .dtile{outline:2px dashed var(--ye);outline-offset:2px;cursor:grab}
+.gezogen{z-index:7;pointer-events:none;opacity:.92;box-shadow:0 8px 24px #000a}
+.ordb{position:fixed;left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card);border:2px solid var(--ye);box-shadow:0 4px 18px #0008;font-size:14px}
+.desk .ordb{left:216px;right:16px;bottom:16px;font-size:16px}
+.ordnen main{padding-bottom:170px}
