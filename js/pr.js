@@ -897,7 +897,7 @@ const Pr = (() => {
       let fDir = null, fN = 0;
       for (const f of fotos) {
         fN++;
-        const name = `Foto_${String(f.nr).padStart(3, '0')}_${san(refText(p, f.ref, true))}.jpg`;
+        const name = `Foto_${String(f.nr).padStart(3, '0')}_${p.datum}_${hhmm(p.beginn).replace(':', '') || '0000'}_${san(refText(p, f.ref, true))}.jpg`;
         if (f.driveId && f.dateiname === name) continue;
         Busy.text(`Abgleich: ${TEIL[p.teil]} ${i} von ${offen.length}, Foto ${fN} von ${fotos.length} …`);
         fDir = fDir || await Drive.ensureFolder('Fotos', dir);

@@ -511,7 +511,7 @@ const Ckl = (() => {
       Busy.text(`Abgleich: Checkliste ${++i} von ${s.listen.length} (${l.name}) …`);
       const blob = await wordFuellen(l, s.d[id] || leer(), kopf, fotoNamen);
       const dir = l.gruppe === 'gfb' ? (gfbDir = gfbDir || await Drive.ensureFolder('050_Gefährdungsbeurteilungen', kid)) : begDir;
-      const name = `Checkliste_${san(l.name)}_${b.datum}.docx`;
+      const name = `Checkliste_${san(l.name)}_${b.datum}${b.kennung ? '_' + b.kennung : ''}.docx`;
       b.cklDocx[id] = await Drive.upload(name, DOCX, blob, dir, b.cklDocx[id] || undefined);
     }
     return export_(b, kat, fotoNamen);

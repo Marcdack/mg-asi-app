@@ -657,7 +657,7 @@ const Bau = (() => {
       const am = jetzt(), auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'baustellenprotokoll', erstellt: am, status: 'offen', kunde, baubegehung: { fileId: g.jsonId, baustelle: b.stamm.name, nr: g.nr, datum: g.datum, ordnerId: dir, protokollDocx: g.docxId },
         hinweis: 'Protokoll-Entwurf liegt vor. Vorgehen nach ANWEISUNG_baustellenbericht.md (_Module/09_SiGeKo): Fotos auswerten, Feststellungen und Maßnahmen ausformulieren, weitere auf den Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Bericht mit der Berichtsvorlage Baustelle zuerst als Entwurf ohne Unterschrift, Endfassung als Word und PDF erst nach Freigabe neben den Protokoll-Entwurf.',
         regeln: REGEL(k2, b), ergebnis: null };
-      await Drive.upload(`Auftrag_${am.slice(0, 10)}_baustellenprotokoll_${san(k2.nr || k2.name)}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir));
+      await Drive.upload(`Auftrag_${am.slice(0, 10)}_baustellenprotokoll_${san(k2.nr || k2.name)}_${auftrag.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir));
       g.auftragAngelegt = am;
     }
     await begehung(g.id, x => Object.assign(x, { docxId: g.docxId, pdfId: g.pdfId, pdfFehler: g.pdfFehler, jsonId: g.jsonId, ablage: g.ablage, auftragAngelegt: g.auftragAngelegt, status: 'synchronisiert', syncAm: jetzt() }));
