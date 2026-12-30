@@ -120,10 +120,8 @@ const Bra = (() => {
   }
   const offenAnzahl = async () => (await uebertragbar()).length;
   const laden = appDir => reihe(async () => {
-    const f = await Drive.findFile(LISTE, appDir), l = f ? await Drive.readJson(f.id) : { format: FORMAT, eintraege: {} }, neu = await uebertragbar(); let n = 0;
-    if (l.format !== FORMAT) throw new Error(`${LISTE}: unbekanntes Format.`);
-    for (const x of neu) if (!l.eintraege[x.key] || l.eintraege[x.key].g < x.g) { l.eintraege[x.key] = x.wert; n++; }
-    if (n) { l.geaendert = jetzt(); await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined); }
+    const neu = await uebertragbar();
+    const { l, n } = await Schutz.eintraege({ datei: LISTE, format: FORMAT, appDir, neu, basis: await DB.setting('braListe'), was: () => 'Brandschutz, Liste', href: '#bra' });
     await DB.setting('braListe', l);
     const rest = (await DB.setting('braNeu')) || {}; for (const x of neu) if (rest[x.key] && rest[x.key].g === x.g) delete rest[x.key];
     await DB.setting('braNeu', rest); return n;

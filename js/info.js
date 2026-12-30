@@ -57,6 +57,19 @@ const Info = (() => {
     return out;
   }
 
+  // Auf zwei Geräten geändert: offene Entscheidungen (Vorgang öffnen) und Hinweise auf ersetzte Angaben (js/schutz.js), nur dieses Gerät
+  async function pruefen() {
+    const kunden = await DB.all('kunden'), name = id => (kunden.find(k => k.id === id) || {}).name || '';
+    return [
+      ...(await DB.all('besuche')).filter(b => (b.konflikt || []).length).map(b => ({ was: `Begehung vom ${api.datumDE(b.datum)}, ${name(b.kundeId)}`, texte: b.konflikt.map(k => k.text), href: '#besuch/' + b.id })),
+      ...kunden.filter(k => (k.stammKonflikt || []).length).map(k => ({ was: `Stammdaten ${k.name}`, texte: k.stammKonflikt.map(x => x.text), href: '#kunde/' + k.id })),
+      ...(await DB.all('sitzungen')).filter(s => s.konflikt).map(s => ({ was: `ASA-Sitzung vom ${api.datumDE(s.datum)}, ${name(s.kundeId)}`, texte: [], href: '#asa/' + s.id })),
+      ...(await Schutz.hinweise())
+    ];
+  }
+  const pruefHtml = l => !l.length ? '' : `<h3>Auf zwei Geräten geändert (${l.length})</h3><div class="list card">${l.map(x => `<div class="lrow fremd"><span class="grow">${api.e(x.was)}${x.am ? ` <span class="mut">${zeit(x.am)}</span>` : ''}
+      ${x.texte.map(t => `<br><span class="mut">${api.e(t)}</span>`).join('')}</span>${x.href ? `<a class="btn" href="${api.e(x.href)}">${x.id ? 'Öffnen' : 'Entscheiden'}</a>` : ''}${x.id ? `<button type="button" class="btn" data-act="schutzGelesen" data-id="${api.e(x.id)}">Gelesen</button>` : ''}</div>`).join('')}</div>`;
+
   // Eigenen Stand nach Drive melden, nur wenn sich etwas geändert hat (immer: auch sonst). Nacheinander, damit nie zwei Dateien
   // für dasselbe Gerät entstehen.
   const melden = (immer = false) => (kette = kette.catch(() => {}).then(() => meldenJetzt(immer)));
@@ -176,7 +189,7 @@ const Info = (() => {
       const doppelt = d.andere.some(x => x.name === d.g.name) || new Set(d.andere.map(x => x.name)).size < d.andere.length;
       const eig = [...d.entwuerfe, ...d.wartet].filter(x => x.hier);
       const stand = await standZeile(), gemeldet = zeit(await DB.setting('geraetGemeldet'));
-      const kopf = `${stand}
+      const kopf = `${stand}${teile.length ? '' : pruefHtml(await pruefen())}
         ${d.fehlerAuftraege ? `<div class="hint">${d.fehlerAuftraege} Datei(en) zu Aufträgen konnten nicht gelesen werden, die Zahlen können zu niedrig sein.</div>` : ''}
         ${!d.geladen && !['entwuerfe', 'wartet'].includes(nur) ? '<div class="hint">Aufträge wurden auf diesem Gerät noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.</div>' : ''}`;
       if (teile.length) return `<h2>${nur === 'claude' ? 'Neu von Claude' : STUFEN[nur]}</h2>${kopf}
@@ -207,6 +220,7 @@ const Info = (() => {
   }
   async function aktion(t) {
     switch (t.dataset.act) {
+      case 'schutzGelesen': await Schutz.gelesen(t.dataset.id); await api.render(); return true;
       case 'infoGesehen': await merken('infoGesehen', t.dataset.alle ? (await sammeln()).ergebnisse.map(gesehenKey) : [t.dataset.key]); return true;
       case 'infoWeg':
         Busy.aus();
@@ -227,5 +241,5 @@ const Info = (() => {
       if (navigator.onLine && await Drive.bereit()) melden().catch(err => console.warn('Gerätestand', err));
     });
   }
-  return { init, views, aktion, block, kurz, standZeile, abschluss, melden, lokal, geraeteLaden, standSetzen };
+  return { init, views, aktion, block, kurz, standZeile, abschluss, melden, lokal, pruefen, geraeteLaden, standSetzen };
 })();

@@ -113,7 +113,7 @@ const Unt = (() => {
   const firmenListe = c => Object.entries(c.firmen || {}).filter(([, p]) => !p.weg).sort(([, x], [, y]) => String(x.name).localeCompare(String(y.name))), firmaVon = (b, c) => (c.firmen || {})[b.stamm.kalkFirma || vorgabeFirma(b, c)] || {};
   const firmaFehlt = p => [...(p.form ? [] : ['Rechtsform']), ...firmaFelder(p).filter(q => q[2] && !str(p[q[0]])).map(q => q[1]), ...(p.ust && p.ust !== 'n' ? [] : ['Umsatzsteuer'])];
   const FAHRT = [['2', 'Hin- und Rückfahrt'], ['1', 'nur einfache Strecke']];
-  // Kalkulationsansätze: eine Datei in Drive für alle Geräte, der jüngere Stand gilt
+  // Kalkulationsansätze: eine Datei in Drive für alle Geräte. Zwei geänderte Stände werden zusammengeführt (js/schutz.js)
   const KALK = 'kalkulation_sigeko.json', kalk = async () => (await DB.setting('kalkSigeko')) || { leistungen: {} };
   let kLauf = Promise.resolve();
   const kalkAendern = fn => kLauf = kLauf.catch(() => {}).then(async () => { const c = JSON.parse(JSON.stringify(await kalk())); fn(c); c.g = jetzt(); c.offen = true; await DB.setting('kalkSigeko', c); });
@@ -127,14 +127,21 @@ const Unt = (() => {
     }
     if (anders || Object.keys(alt).length !== Object.keys(neu).length) await DB.setting('briefbogen', neu);
   }
-  async function kalkAbgleich(appDir) {
-    await bogenAbgleich(appDir);
-    const f = await Drive.findFile(KALK, appDir), c = await kalk(); let j = null;
-    if (f && !(c.mod === f.modifiedTime && !c.offen)) j = await Drive.readJson(f.id);
-    if (j && (!c.offen || String(j.g) >= String(c.g))) { await DB.setting('kalkSigeko', { ...j, leistungen: j.leistungen || {}, mod: f.modifiedTime, offen: false }); return 0; }
+  async function kalkAbgleich(appDir) { await bogenAbgleich(appDir); return Drive.wiederholen(() => kalkEinmal(appDir)); }
+  async function kalkEinmal(appDir) {
+    const f = await Drive.findFile(KALK, appDir), c = await kalk();
+    if (f && !c.offen && c.mod === f.modifiedTime) return 0;
+    const x = f ? await Drive.listeLesen(KALK, appDir, null) : { id: null, stand: null }, j = x.l && { ...x.l, leistungen: x.l.leistungen || {} };
+    if (j && !c.offen) { await DB.setting('kalkSigeko', { ...j, basis: Schutz.kopie(j), mod: x.stand, offen: false }); return 0; }
     if (!c.offen) return 0;
-    const { offen, mod, ...rest } = c, id = await Drive.upload(KALK, 'application/json', new Blob([JSON.stringify({ format: 'mg-asi-kalkulation-sigeko/1', ...rest }, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined);
-    const neu = (await Drive.meta(id, 'id,modifiedTime')).modifiedTime, jetztC = await kalk(); await DB.setting('kalkSigeko', { ...jetztC, mod: neu, offen: jetztC.g !== c.g }); return 1;
+    const { offen, mod, basis, ...hier } = c, r = j && mod !== x.stand ? Schutz.eintrag(basis, hier, j) : { wert: hier, konflikte: [] };
+    const neu = { format: 'mg-asi-kalkulation-sigeko/1', ...r.wert }; await Drive.listeSchreiben(KALK, appDir, neu, x);
+    const id = x.id || (await Drive.findFile(KALK, appDir) || {}).id;
+    // Während des Hochladens Geändertes bleibt offen und wird mit dem neuen Stand zusammengeführt
+    kLauf = kLauf.catch(() => {}).then(async () => { const d = await kalk(), fertig = d.g === c.g; const { offen: _o, mod: _m, basis: _b, ...jetztC } = d;
+      await DB.setting('kalkSigeko', { ...(fertig ? neu : Schutz.eintrag(hier, jetztC, neu).wert), basis: Schutz.kopie(neu), mod: Drive.standNach(id), offen: !fertig }); });
+    await kLauf;
+    await Schutz.ersetzt('Kalkulationsansätze SiGeKo', r); return 1;
   }
   // Ansätze für einen Auftrag: allgemeine Vorgabe, darüber abweichende Preise des Auftragnehmers
   function misch(b, c) {

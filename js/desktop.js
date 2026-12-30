@@ -42,6 +42,7 @@ const Desktop = (() => {
 
   let api;                 // Hilfsfunktionen aus app.js
   let ckEdit = null;       // Begehung, deren Checkliste gerade bearbeitet wird
+  let ckStand = null;      // dazu die Fassung, die im Formular steht
   const blobCache = new Map();
 
   async function ordner() {
@@ -64,6 +65,7 @@ const Desktop = (() => {
       try {
         const j = await Drive.readJson(f.id);
         if (j.format !== 'mg-asi-begehung/1') continue;
+        await api.besuchStand(f.id, j, f.modifiedTime);   // Kopie im erfassenden Gerät nachziehen
         liste.push({ id: f.id, name: f.name, geaendert: f.modifiedTime, kunde: j.kunde, datum: j.datum, beginn: j.beginn, ende: j.ende,
           anlass: j.anlass, fotos: (j.fotos || []).length, sdb: (j.sdb || []).length,
           maengel: Fst.mangelListe(j), ordner: (j.ablage && j.ablage.kundenordnerId) || null });   // für Fristen und offene Mängel (js/fri.js)
@@ -119,17 +121,19 @@ const Desktop = (() => {
 
   // Ausblenden: reine Ansichtssache, Drive-Dateien und Stammdaten bleiben unverändert.
   // Gespeichert geräteübergreifend in myASI/_app/ansicht.json {ausgeblendet:{begehungen:[fileId]}}.
-  async function ansichtLaden() {
+  // aendern(j): weitere Änderung am frisch gelesenen Stand. Hat ein anderes Gerät dazwischen geschrieben, läuft alles noch einmal.
+  const ansichtLaden = aendern => Drive.wiederholen(() => ansichtEinmal(aendern));
+  async function ansichtEinmal(aendern) {
     const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
-    const f = await Drive.findFile('ansicht.json', app);
-    const j = f ? await Drive.readJson(f.id) : { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } };
-    j.fileId = f ? f.id : null; j.app = app;
+    const x0 = await Drive.listeLesen('ansicht.json', app, { format: 'mg-asi-ansicht/1', ausgeblendet: { begehungen: [] } }), j = x0.l;
+    j.fileId = x0.id; j.app = app;
     // Hier entfernte oder zurückgeholte Einträge, die noch nicht in Drive stehen (offline oder ohne Anmeldung)
     const neu = (await DB.setting('ausNeu')) || [];
-    if (neu.length) {
+    if (neu.length || aendern) {
       for (const x of neu) ausSetzen(j, x);
+      if (aendern) aendern(j);
       const { fileId, app: _, ...daten } = j;
-      j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
+      j.fileId = await Drive.listeSchreiben('ansicht.json', app, daten, x0);
       const erledigt = new Set(neu.map(x => x.nr));
       await DB.setting('ausNeu', ((await DB.setting('ausNeu')) || []).filter(x => !erledigt.has(x.nr)));
     }
@@ -166,44 +170,34 @@ const Desktop = (() => {
     return (auftragId ? l.find(x => x.id === auftragId) : l.sort((a, b) => b.erstellt.localeCompare(a.erstellt))[0]) || null;
   }
   async function ausblenden(id, an, art = 'begehungen') {
-    const j = await ansichtLaden();
-    const set = new Set(j.ausgeblendet[art] || []);
-    an ? set.add(id) : set.delete(id);
-    j.ausgeblendet[art] = [...set];
-    const { fileId, app, ...daten } = j;
-    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
-    await DB.setting('ansicht', j);
+    await ansichtLaden(j => ausSetzen(j, { art, id, an }));
   }
 
   // Endgültig gelöschte Kunden: ansicht.json ausgeblendet.geloescht [{key,name,am}]. Gilt auf allen Geräten,
   // verhindert das Wiederkommen über kunden_asd.json bzw. Drive-Ordner. Drive selbst bleibt unverändert.
   async function geloescht(eintrag, entfernen) {
-    const j = await ansichtLaden();
-    let l = (j.ausgeblendet.geloescht || []).filter(x => x.key !== (eintrag.key));
-    if (!entfernen) l.push(eintrag);
-    j.ausgeblendet.geloescht = l;
-    const { fileId, app, ...daten } = j;
-    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
-    await DB.setting('ansicht', j);
+    await ansichtLaden(j => {
+      const l = (j.ausgeblendet.geloescht || []).filter(x => x.key !== (eintrag.key));
+      if (!entfernen) l.push(eintrag);
+      j.ausgeblendet.geloescht = l;
+    });
   }
 
   // Adressänderungen bei ASD-Kunden (nur in der App, nie nach myASI): ansicht.json adressen {<kundenId>: {anschrift, plz, ort, am, basis:{anschrift, ort}}}.
   // basis = Adresse laut myASI beim Ändern; weicht myASI später davon ab, zeigt die App das an. wert = null entfernt die Änderung.
   async function adresse(id, wert) {
-    const j = await ansichtLaden();
-    j.adressen = j.adressen || {};
-    if (wert) j.adressen[id] = wert; else delete j.adressen[id];
-    const { fileId, app, ...daten } = j;
-    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
-    await DB.setting('ansicht', j);
+    const alt = (((await DB.setting('ansicht')) || {}).adressen || {})[id]; let da;
+    await ansichtLaden(j => {
+      j.adressen = j.adressen || {}; da = j.adressen[id];
+      if (wert) j.adressen[id] = wert; else delete j.adressen[id];
+    });
+    // Inzwischen auf einem anderen Gerät geändert: Die neue Adresse gilt, die ersetzte steht im Infocenter
+    const adr = x => x ? [x.anschrift, x.plz, x.ort].filter(Boolean).join(', ') : '';
+    if (da && adr(da) !== adr(alt) && adr(da) !== adr(wert)) await Schutz.hinweis('Adresse ASD-Kunde', [`Ersetzt wurde die auf einem anderen Gerät eingetragene Adresse „${adr(da)}“`], '#kunde/' + id);
   }
 
   async function geloeschtVerbergen(key) {
-    const j = await ansichtLaden();
-    j.ausgeblendet.geloescht = (j.ausgeblendet.geloescht || []).map(x => x.key === key ? { ...x, verborgen: true } : x);
-    const { fileId, app, ...daten } = j;
-    j.fileId = await Drive.upload('ansicht.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), app, fileId || undefined);
-    await DB.setting('ansicht', j);
+    await ansichtLaden(j => { j.ausgeblendet.geloescht = (j.ausgeblendet.geloescht || []).map(x => x.key === key ? { ...x, verborgen: true } : x); });
   }
 
   const dauer = (a, b) => {
@@ -282,6 +276,7 @@ const Desktop = (() => {
   async function detail(id) {
     const { e, datumDE, uhr } = api;
     const j = await Drive.readJson(id);
+    if (ckEdit === id) ckStand = j;
     Fst.zuruecksetzen(id);
     const a = await DB.setting('driveAuftraege');
     const zuDiesem = a ? a.liste.filter(x => x.begehung && x.begehung.fileId === id) : [];
@@ -394,9 +389,18 @@ const Desktop = (() => {
         if (!Vorgang.bestaetigen('Checkliste')) return true;
         t.disabled = true;
         try {
-          const id = t.dataset.id, j = await Drive.readJson(id);
-          document.querySelectorAll('[data-dck]').forEach(el => { const [a, b] = el.dataset.dck.split('.').map(Number); j.checkliste[a].punkte[b].antwort = el.value; });
-          document.querySelectorAll('[data-dckn]').forEach(el => { const [a, b] = el.dataset.dckn.split('.').map(Number); j.checkliste[a].punkte[b].notiz = el.value; });
+          const id = t.dataset.id, mod = (await Drive.meta(id, 'id,modifiedTime')).modifiedTime, j = await Drive.readJson(id);
+          const werte = x => Object.fromEntries(x.checkliste.flatMap(a => a.punkte).map(p => [p.id, { antwort: p.antwort || '', notiz: p.notiz || '' }]));
+          const basis = werte(ckStand), hier = werte(ckStand), fragen = Object.fromEntries(ckStand.checkliste.flatMap(a => a.punkte).map(p => [p.id, p.frage]));
+          document.querySelectorAll('[data-dck],[data-dckn]').forEach(el => { const [a, b] = (el.dataset.dck || el.dataset.dckn).split('.').map(Number); hier[ckStand.checkliste[a].punkte[b].id][el.dataset.dck ? 'antwort' : 'notiz'] = el.value; });
+          // Seit dem Öffnen des Formulars auf einem anderen Gerät geändert: zusammenführen, bei demselben Feld fragen
+          const r = Schutz.mischen(basis, hier, werte(j));
+          if (r.konflikte.length) {
+            const wahl = await Schutz.fragen('Die Checkliste', r.konflikte, p => `${fragen[p[0]] || p[0]}${p[1] === 'notiz' ? ' (Notiz)' : ''}`);
+            if (!wahl) { t.disabled = false; return true; }
+            r.wert = Schutz.waehlen(r.wert, r.konflikte, wahl);
+          }
+          for (const p of j.checkliste.flatMap(a => a.punkte)) Object.assign(p, { antwort: '', notiz: '' }, r.wert[p.id]);
           j.geaendert = new Date().toISOString();
           const dir = (j.ablage && j.ablage.begehung && j.ablage.begehung.ordnerId) || await Drive.parents(id);
           const hhmm = j.beginn ? new Date(j.beginn).toTimeString().slice(0, 5).replace(':', '') : 'ohneZeit';
@@ -404,9 +408,9 @@ const Desktop = (() => {
             (j.ablage && j.ablage.checklisteDocx) || ((await Drive.findFile(`Checkliste_${j.datum}_${hhmm}.docx`, dir)) || {}).id || undefined);
           const pfad = `myASI/${j.kunde.typ === 'ind' ? CONFIG.indFolder + '/' + j.kunde.name : CONFIG.asdFolder + '/' + j.kunde.nr + '_' + j.kunde.name}/040_Begehungen/${j.datum}`;
           j.ablage = { ...(j.ablage || { begehung: { pfad, ordnerId: dir } }), checklisteDocx: docxId };
-          await Drive.upload(null, 'application/json', new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' }), dir, id);
+          await Drive.upload(null, 'application/json', new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' }), dir, id, mod);
           ckEdit = null; api.toast('Checkliste gespeichert, Word-Datei aktualisiert.');
-        } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); }
+        } catch (err) { console.error(err); api.toast(`Nicht gespeichert, deine Eingaben stehen noch hier. ${err.message || err}`, 7000); t.disabled = false; return true; }
         return api.render();
       }
       case 'fotoGross': {

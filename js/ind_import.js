@@ -194,8 +194,9 @@ const IndImport = (() => {
         }
         k = { id: DB.id('ind'), typ: 'ind', name: d.name, anschrift: '', ort: '', ansprech: '', erstellt: jetzt, driveFolderId: null, ausTabelle: true, ...(hauptId ? { hauptId } : {}) };
       }
+      if (k.stammDriveId && !k.stammGeaendert && !k.stammBasis) k.stammBasis = Object.fromEntries(STAMM.map(f => [f.k, k[f.k] || '']));
       for (const f of STAMM) if (d[f.k]) k[f.k] = d[f.k];
-      k.stammGeaendert = true;
+      k.stammGeaendert = true; k.stammKonflikt = null;
       await DB.put('kunden', k);
       if (!d.haupt) neueHaupt.set(schl(d.name), k);
     }

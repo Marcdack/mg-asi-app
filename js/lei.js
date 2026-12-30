@@ -370,8 +370,9 @@ const Lei = (() => {
   // Gemeinsame Liste der freigegebenen Leistungen lesen, eigene ergänzen (neu) oder zurückgezogene herausnehmen (weg).
   // Zurückgezogene Aufträge stehen in „zurueckgezogen“. Fehlt eine eigene Leistung, ohne dort zu stehen (zwei Geräte haben gleichzeitig
   // geschrieben), wird sie wieder ergänzt und nicht im Gerät gelöscht.
-  async function uebersichtAbgleichen(appDir, neuE = [], weg = []) {
-    const f = await Drive.findFile(LISTE, appDir), l = f ? await Drive.readJson(f.id) : { format: FORMAT, eintraege: [] };
+  const uebersichtAbgleichen = (appDir, neuE = [], weg = []) => Drive.wiederholen(() => uebersichtEinmal(appDir, neuE, weg));
+  async function uebersichtEinmal(appDir, neuE, weg) {
+    const x0 = await Drive.listeLesen(LISTE, appDir, { format: FORMAT, eintraege: [] }), l = x0.l;
     if (l.format !== FORMAT) throw new Error(`${LISTE}: unbekanntes Format.`);
     const zurueck = new Set([...(l.zurueckgezogen || []), ...weg.map(x => x.auftragId)]), da = new Set([...l.eintraege, ...neuE, ...weg].map(x => x.id));
     const eigene = (await DB.all('leistungen')).filter(L => L.status === 'synchronisiert');
@@ -381,7 +382,7 @@ const Lei = (() => {
       l.eintraege = [...l.eintraege.filter(x => !ids.has(x.id)), ...dazu];
       l.zurueckgezogen = [...zurueck];
       l.geaendert = new Date().toISOString();
-      await Drive.upload(LISTE, 'application/json', jsonBlob(l), appDir, f ? f.id : undefined);
+      await Drive.listeSchreiben(LISTE, appDir, l, x0);
     }
     await DB.setting('leiListe', l);
     // Auf einem anderen Gerät zurückgezogen oder neu freigegeben: Stand der Liste gilt, eigene Entwürfe bleiben

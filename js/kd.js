@@ -425,23 +425,31 @@ const Kd = (() => {
     if (fehler.length) throw new Error('Kundendokumente: ' + fehler.join('; ') + '.');
     return eintraege.length;
   }
-  async function uebersichtAbgleichen(appDir, eintraege = []) {
+  const uebersichtAbgleichen = (appDir, eintraege = []) => Drive.wiederholen(() => uebersichtEinmal(appDir, eintraege));
+  async function uebersichtEinmal(appDir, eintraege) {
     Busy.text('Abgleich: Übersicht Kundendokumente …');
-    const f = (await Drive.list(`name='${LISTE}' and '${appDir}' in parents and trashed=false`, 'files(id,modifiedTime)', 'modifiedTime desc'))[0];
-    const l = f ? await Drive.readJson(f.id) : leer();
+    const x0 = await Drive.listeLesen(LISTE, appDir, leer()), l = x0.l, bekannt = await liste(), hin = [];
     if (l.format !== FORMAT) throw new Error('Übersicht Kundendokumente hat ein unbekanntes Format.');
     const neuA = await offeneAngaben();
     let geaendert = eintraege.length > 0;
     const weg = (await DB.setting('kdWeg')) || {};
     for (const x of l.eintraege) if (istWeg(x, weg[x.id]) && !istWeg(x, x.entfernt)) { x.entfernt = weg[x.id]; geaendert = true; }
     const fertig = [];   // [Art, Schlüssel, Feld, Zeit] der übertragenen Angaben
+    // Dasselbe Feld inzwischen auf einem anderen Gerät anders eingetragen: neuere Angabe gilt, die ersetzte steht im Infocenter
+    const pruefe = (was, alt = {}, da = {}, neu) => {
+      const t = Object.entries(neu).filter(([f, x]) => da[f] && da[f].v !== x.v && da[f].am !== x.am && !(alt[f] && alt[f].v === da[f].v))
+        .map(([f, x]) => `${Schutz.zeilen([{ pfad: [f], hier: x.v, dort: da[f].v }])[0]}. Es gilt die neuere Angabe (${da[f].am <= x.am ? 'dieses Gerät' : 'anderes Gerät'})`);
+      if (t.length) hin.push([was, t]);
+    };
     for (const t of ['asd', 'ind']) for (const [name, x] of Object.entries(neuA.allgemein[t])) {
+      pruefe('Gemerkte Angaben für Kundendokumente', bekannt.allgemein[t], l.allgemein[t], { [name]: x });
       l.allgemein[t] = mische(l.allgemein[t], { [name]: x }); fertig.push(['allgemein', t, name, x.am]);
     }
     for (const [kid, felder] of Object.entries(neuA.kunden)) {
       const k = await DB.get('kunden', kid);
       if (!k || (k.typ === 'ind' && !k.driveFolderId)) continue;   // Individual-Kunde noch ohne Drive-Ordner: später
       const key = api.kSchl(k);
+      pruefe(`Gemerkte Angaben: ${k.name}`, bekannt.kunden[key], l.kunden[key], felder);
       l.kunden[key] = mische(l.kunden[key], felder);
       for (const [name, x] of Object.entries(felder)) fertig.push(['kunden', kid, name, x.am]);
     }
@@ -449,7 +457,8 @@ const Kd = (() => {
       const ids = new Set(eintraege.map(x => x.id));
       l.eintraege = [...l.eintraege.filter(x => !ids.has(x.id)), ...eintraege];
       l.geaendert = new Date().toISOString();
-      await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined);
+      await Drive.listeSchreiben(LISTE, appDir, l, x0);
+      for (const [w, t] of hin) await Schutz.hinweis(w, t, '#kd');
     }
     await DB.setting('kdListe', l);
     const wegJetzt = (await DB.setting('kdWeg')) || {};

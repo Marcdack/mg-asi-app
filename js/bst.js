@@ -47,12 +47,8 @@ const Bst = (() => {
   const offenAnzahl = async () => (await uebertragbar()).length;
   // vorher(eintraege): Änderung am frisch gelesenen Stand, liefert true, wenn hochgeladen werden muss
   const laden = (appDir, vorher) => reihe(async () => {
-    const f = await Drive.findFile(LISTE, appDir), l = f ? await Drive.readJson(f.id) : { format: FORMAT, eintraege: {} }, neu = await uebertragbar();
-    if (l.format !== FORMAT) throw new Error(`${LISTE}: unbekanntes Format.`);
-    let n = 0;
-    for (const x of neu) if (!l.eintraege[x.key] || l.eintraege[x.key].g < x.g) { l.eintraege[x.key] = x.wert; n++; }
-    const extra = vorher ? vorher(l.eintraege) : false;
-    if (n || extra) { l.geaendert = jetzt(); await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined); }
+    const neu = await uebertragbar();
+    const { l, n } = await Schutz.eintraege({ datei: LISTE, format: FORMAT, appDir, neu, vorher, basis: await DB.setting('bstListe'), was: (key, x) => `Bestand: ${x.d ? name(x) : key}`, href: '#bst' });
     await DB.setting('bstListe', l);
     const rest = (await DB.setting('bstNeu')) || {};
     for (const x of neu) if (rest[x.key] && rest[x.key].g === x.g) delete rest[x.key];

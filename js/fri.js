@@ -53,11 +53,8 @@ const Fri = (() => {
     return out;
   }
   const stand = appDir => reihe(async () => {
-    const f = await Drive.findFile(LISTE, appDir), l = f ? await Drive.readJson(f.id) : { format: FORMAT, eintraege: {} }, neu = await uebertragbar();
-    if (l.format !== FORMAT) throw new Error(`${LISTE}: unbekanntes Format.`);
-    let n = 0;
-    for (const x of neu) if (!l.eintraege[x.key] || l.eintraege[x.key].g < x.g) { l.eintraege[x.key] = x.wert; n++; }
-    if (n) { l.geaendert = jetzt(); await Drive.upload(LISTE, 'application/json', new Blob([JSON.stringify(l, null, 2)], { type: 'application/json' }), appDir, f ? f.id : undefined); }
+    const neu = await uebertragbar();
+    const { l, n } = await Schutz.eintraege({ datei: LISTE, format: FORMAT, appDir, neu, basis: await DB.setting('friListe'), was: () => 'Fristen und Mängel', href: '#fri' });
     await DB.setting('friListe', l);
     const rest = (await DB.setting('friNeu')) || {};
     for (const x of neu) if (rest[x.alt] && rest[x.alt].g === x.g) delete rest[x.alt];

@@ -93,6 +93,8 @@
 
   // Schlüssel eines Kunden, der auf allen Geräten gleich ist (Individual-Kunden über ihren Drive-Ordner)
   // Neuer Individual-Kunde (Formular und Baustellenbetreuung). Pflicht ist nur der Firmenname, der Rest lässt sich nachtragen.
+  const stammVon = k => Object.fromEntries(IndImport.STAMM.map(f => [f.k, k[f.k] || '']));
+  const stammName = p => (IndImport.STAMM.find(f => f.k === p[0]) || {}).t;
   const indNeu = (name, stamm) => ({ id: DB.id('ind'), typ: 'ind', name, ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, ''])), ...stamm, erstellt: new Date().toISOString(), driveFolderId: null, stammGeaendert: true });
   const kSchl = k => k.typ === 'ind' && k.driveFolderId ? 'ind-ordner:' + k.driveFolderId : k.id;
 
@@ -256,6 +258,7 @@
       return `
         <h2>${e(k.name)}</h2>
         ${haupt ? `<p>Standort von <a href="#kunde/${e(haupt.id)}">${e(haupt.name)}</a></p>` : ''}
+        ${Schutz.block(k.stammKonflikt, 'stammKonflikt', k.id, e)}
         ${await Menue.kundeSeite(k, { stamm, beg, nBeg: bs.length, gfb: () => gfbAbschnitt(k), standorte: ortBlock })}`;
     },
 
@@ -319,6 +322,7 @@
 
         <h3>Gesprächs-Checkliste</h3>
         ${b.status === 'synchronisiert' ? `<p class="mut">${b.ckGeaendert ? '<span class="badge warn">geändert</span> Wird beim nächsten Abgleich in Drive und in der Word-Datei aktualisiert.' : 'Nachträglich änderbar. Änderungen gehen beim nächsten Abgleich nach Drive, die Word-Datei wird neu erzeugt.'}</p>` : ''}
+        ${Schutz.block(b.konflikt, 'ckKonflikt', id, e)}
         ${ck}
         ${await Ckl.besuchBlock(b, k, zu)}
         ${ablageHtml(b.ablage)}
@@ -376,7 +380,7 @@
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
   Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Psa.views, Psag.views, Bra.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views, Einst.views);
-  Desktop.init({ e, toast, datumDE, uhr, render: () => render() });
+  Desktop.init({ e, toast, datumDE, uhr, render: () => render(), besuchStand });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Foto.init({ toast, render: () => render(), verkleinern });
@@ -619,6 +623,16 @@
             setzen: () => besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
           return render();
         }
+        case 'ckKonflikt': {
+          await besuchAendern(b => { const r = Schutz.entscheiden(b.checkliste || {}, b.ckBasis, b.konflikt || [], t.dataset.wahl); b.checkliste = r.hier; b.ckBasis = r.basis; b.jsonMod = b.jsonMod || '-'; b.konflikt = null; }, true);
+          await updSync(); toast('Entscheidung gespeichert. Sie geht mit dem nächsten Abgleich nach Drive.', 5000); return render();
+        }
+        case 'stammKonflikt': {
+          const k = await DB.get('kunden', t.dataset.id); if (!k || !k.stammKonflikt) return render();
+          const r = Schutz.entscheiden(stammVon(k), k.stammBasis, k.stammKonflikt, t.dataset.wahl);
+          await DB.put('kunden', { ...k, ...r.hier, stammBasis: r.basis, stammKonflikt: null, stammGeaendert: true });
+          await updSync(); toast('Entscheidung gespeichert. Sie geht mit dem nächsten Abgleich nach Drive.', 5000); return render();
+        }
         case 'oeffnen': await besuchAendern(b => { b.status = 'erfassung'; }); return render();
         case 'zumInfo': location.hash = 'info'; return;
         case 'besuchHoch': return vorgangHochladen({ art: 'besuch', id: aktuell.arg }, true);
@@ -752,7 +766,8 @@
       let k;
       if (fd.kid) {   // Stammdaten bearbeiten (Feld heißt nicht „id“, sonst überdeckt es form.id)
         k = await DB.get('kunden', fd.kid); if (!k) return;
-        Object.assign(k, stamm, { stammGeaendert: true });
+        if (!k.stammGeaendert && !k.stammBasis) k.stammBasis = stammVon(k);
+        Object.assign(k, stamm, { stammGeaendert: true, stammKonflikt: null });
       } else {
         const name = sauber(fd.name);
         if (!name) return;
@@ -836,6 +851,8 @@
     const wart = (await Info.lokal()).filter(x => x.stand === 'wartet').length;
     if (!navigator.onLine) return setze(wart ? `offline · ${wart}` : 'offline', 'zumInfo', `Kein Netz${wart ? `, ${wart} Vorgänge warten auf das Hochladen` : ''}`);
     if (!(await Drive.bereit())) return setze('Anmelden', 'anmelden', 'Bei Google anmelden, damit die App Drive prüfen kann');
+    const pr = await Info.pruefen();
+    if (pr.length) return setze(`${pr.length} prüfen`, 'zumInfo', `${pr.length} ${pr.length === 1 ? 'Eintrag wurde' : 'Einträge wurden'} auf zwei Geräten geändert, siehe Infocenter`);
     if (wart) return setze(`${wart} ${wart === 1 ? 'wartet' : 'warten'}`, 'zumInfo', `${wart} Vorgänge warten auf das Hochladen`);
     const z = ((await DB.setting('infoStand')) || {}).zeit, t = z && new Date(z);
     const kurz = !t ? 'kein Stand' : t.toDateString() === new Date().toDateString() ? 'Stand ' + uhr(t) : 'Stand ' + t.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
@@ -1113,11 +1130,38 @@
     return id;
   }
 
+  // ---------- Checkliste einer Begehung auf zwei Geräten (js/schutz.js) ----------
+  // Am Desktop wird die Checkliste direkt in der Begehungsdatei geändert, am erfassenden Gerät in der eigenen Kopie.
+  // b.ckBasis und b.jsonMod: Stand, der zuletzt in beiden gleich war
+  const ckAus = j => Object.fromEntries((j.checkliste || []).flatMap(a => a.punkte).filter(p => p.antwort || p.notiz).map(p => [p.id, { w: p.antwort || '', n: p.notiz || '' }]));
+  const ckName = p => { const q = CHECKLISTE.abschnitte.flatMap(a => a.punkte).find(x => x.id === p[0]); return q && `${q.q}${p[1] === 'n' ? ' (Notiz)' : ''}`; };
+  async function ckZusammen(b) {
+    const mod = (await Drive.meta(b.jsonId, 'id,modifiedTime')).modifiedTime;
+    if (mod === b.jsonMod) return mod;
+    const j = await Drive.readJson(b.jsonId);
+    if (!b.jsonMod && !j.geaendert) return mod;   // vor diesem Schutz übertragen und am Desktop nicht geändert
+    const r = Schutz.mischen(b.ckBasis, b.checkliste || {}, ckAus(j));
+    if (r.konflikte.length) {
+      b.konflikt = Schutz.merkbar(r.konflikte, ckName); await DB.put('besuche', b);
+      throw new Error('Die Checkliste wurde auch auf einem anderen Gerät geändert. Bitte in der Begehung wählen, welche Angabe gilt');
+    }
+    b.checkliste = r.wert; b.konflikt = null;
+    return mod;
+  }
+  // Am Desktop geänderte Checkliste in die Kopie dieses Geräts übernehmen, wenn hier nichts offen ist
+  async function besuchStand(jsonId, j, mod) {
+    if (!j.geaendert) return;
+    const b = (await DB.all('besuche')).find(x => x.jsonId === jsonId);
+    if (!b || b.status !== 'synchronisiert' || b.ckGeaendert || b.jsonMod === mod) return;
+    await besuchAendern(x => { if (x.status !== 'synchronisiert' || x.ckGeaendert) return; x.checkliste = ckAus(j); x.ckBasis = ckAus(j); x.jsonMod = mod; x.docxId = (j.ablage && j.ablage.checklisteDocx) || x.docxId; }, false, b.id);
+  }
+
   // Einen abgeschlossenen Besuch nach Drive übertragen (Fotos, SDB, Checklisten, Word, JSON); liefert Anzahl Dateien
   async function besuchHochladen(b, ids, bNr, bAnz) {
     let n = 0;
     Busy.text(`Abgleich: Besuch ${bNr} von ${bAnz} übertragen …`);
     const k = await DB.get('kunden', b.kundeId);
+    const stand = b.jsonId ? await ckZusammen(b) : null;
     const kid = await kundenOrdner(k, ids, true);
     const begDir = await Drive.ensureFolder(b.datum, await Drive.ensureFolder('040_Begehungen', kid));
     const dateien = await DB.byIndex('dateien', 'besuch', b.id);
@@ -1173,7 +1217,8 @@
     };
     b.ablage = daten.ablage;
     const name = `Begehung_${b.datum}_${hhmm}.json`;
-    b.jsonId = await Drive.upload(name, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), begDir, b.jsonId || undefined);
+    b.jsonId = await Drive.upload(name, 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), begDir, b.jsonId || undefined, stand);
+    b.jsonMod = Drive.standNach(b.jsonId); b.ckBasis = Schutz.kopie(b.checkliste || {}); b.konflikt = null;
     b.status = 'synchronisiert'; b.syncAm = new Date().toISOString(); b.ckGeaendert = false;
     await DB.put('besuche', b); n++;
     return n;
@@ -1252,13 +1297,14 @@
       k.driveFolderId = f.id;
       if (hauptId) k.hauptId = hauptId;
       if (svg) k.svg = true;
-      if (!k.stammGeaendert) {   // lokale Änderungen haben Vorrang, sonst Stand aus Drive übernehmen
-        const st = await Drive.findFolder('000_Stammdaten', f.id);
-        const kj = st && await Drive.findFile('kunde.json', st);
-        if (kj) {
-          const d = await Drive.readJson(kj.id);
-          Object.assign(k, Object.fromEntries(IndImport.STAMM.map(f => [f.k, d[f.k] || ''])), { stammDriveId: kj.id });
-        }
+      // Stand aus Drive übernehmen; hier geänderte Felder bleiben, beide Seiten bei demselben Feld: Marco entscheidet beim Kunden
+      const st = await Drive.findFolder('000_Stammdaten', f.id);
+      const kj = st && await Drive.findFile('kunde.json', st);
+      if (kj) {
+        const d = stammVon(await Drive.readJson(kj.id)), r = k.stammGeaendert ? Schutz.mischen(k.stammBasis, stammVon(k), d) : { wert: d, konflikte: [] };
+        k.stammKonflikt = r.konflikte.length ? Schutz.merkbar(r.konflikte, stammName) : null;
+        if (!r.konflikte.length) Object.assign(k, r.wert, { stammBasis: d });
+        Object.assign(k, { stammDriveId: kj.id, stammMod: kj.modifiedTime });
       }
       await DB.put('kunden', k);
       return k;
@@ -1282,20 +1328,24 @@
     }
     // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner und 000_Stammdaten/kunde.json
     lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId)).sort((a, b) => !!a.hauptId - !!b.hauptId);
-    for (const k of lokal) {
+    const strittig = lokal.filter(k => k.stammKonflikt);
+    for (const k of lokal.filter(k => !k.stammKonflikt)) {
       const warNeu = !k.driveFolderId && !k.wiederAnlegen;
       const kid = await kundenOrdner(k, ids);
       const st = await Drive.ensureFolder('000_Stammdaten', kid);
       const hk = k.hauptId && await DB.get('kunden', k.hauptId);
       const daten = { format: 'mg-asi-kunde/1', typ: 'ind', ...(k.svg ? { svg: true } : {}), name: k.name, ...(hk ? { standortVon: hk.name, hauptOrdnerId: hk.driveFolderId } : {}), ...Object.fromEntries(IndImport.STAMM.map(f => [f.k, k[f.k] || ''])), geaendert: new Date().toISOString() };
       const alt = k.stammDriveId || ((await Drive.findFile('kunde.json', st)) || {}).id;
-      k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined);
+      try { k.stammDriveId = await Drive.upload('kunde.json', 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), st, alt || undefined, k.stammDriveId ? k.stammMod : null); }
+      catch (err) { if (err.konflikt) throw new Error(`Stammdaten ${k.name}: ${err.message}`); throw err; }
+      k.stammBasis = stammVon(k); k.stammMod = Drive.standNach(k.stammDriveId);
       k.stammGeaendert = false; k.driveFolderId = kid; delete k.wiederAnlegen;
       await DB.put('kunden', k); n++;
       // Neu angelegter Kunde mit dem Namen eines früher entfernten Kunden: wieder sichtbar machen
       const ans = await DB.setting('ansicht');
       if (warNeu && ans && (ans.ausgeblendet.kunden || []).includes(kSchl(k))) await Desktop.ausblenden(kSchl(k), false, 'kunden');
     }
+    if (strittig.length) throw new Error(`Stammdaten auf zwei Geräten verschieden geändert, bitte beim Kunden wählen: ${strittig.map(k => k.name).join(', ')}`);
     return n;
   }
 
