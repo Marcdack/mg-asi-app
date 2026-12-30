@@ -1,5 +1,5 @@
 // Feststellungen vor Ort (Marco 29.12.2026): Mangel direkt bei der Begehung mit Foto, Notiz, Zuständigem und Frist erfassen.
-// Ablage im Besuch unter feststellungen: [{ id, bereich, notiz, wer, frist (JJJJ-MM-TT), sofort }]. Fotos tragen in „dateien“ das Feld fst = id.
+// Ablage im Besuch unter feststellungen: [{ id, bereich, notiz, massnahme, wer, frist (JJJJ-MM-TT), sofort }]. Fotos tragen in „dateien“ das Feld fst = id.
 // Beim Abgleich gehen sie in Begehung_*.json (feststellungen) und in die Word-Checkliste. Am PC übernimmt js/fst.js sie wie markierte
 // Mängel aus den Checklisten in Bericht, GfB und BA-Vorschläge. Die App bewertet nichts: nur „sofort“ wird zu P1, sonst P3 bzw. NV ohne Notiz.
 const Vof = (() => {
@@ -11,7 +11,7 @@ const Vof = (() => {
   const fristText = x => x.sofort ? 'sofort' : x.frist ? 'bis ' + api.datumDE(x.frist) : '';
 
   function neu(b, bereich) {
-    const x = { id: DB.id('vo'), bereich: bereich || b.aktBereich || 'Allgemein', notiz: '', wer: '', frist: '', sofort: false };
+    const x = { id: DB.id('vo'), bereich: bereich || b.aktBereich || 'Allgemein', notiz: '', massnahme: '', wer: '', frist: '', sofort: false };
     (b.feststellungen = b.feststellungen || []).push(x); auf = x.id;
     return x;
   }
@@ -26,6 +26,7 @@ const Vof = (() => {
       ${zu ? '' : `<div class="row vof-foto"><label class="btn ye grow">${fs.length ? 'Weiteres Foto' : 'Foto aufnehmen'}<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1" data-vofref="${e(x.id)}"></label>
         <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto" data-vofref="${e(x.id)}"></label></div>`}
       <label class="f"><span>Was ist festgestellt? (Zustand, Stelle)</span><textarea rows="3" data-vof="notiz" data-id="${e(x.id)}" placeholder="z. B. Paletten im Fluchtweg Halle 2, Durchgang nur noch etwa 60 cm" ${dis}>${e(x.notiz)}</textarea></label>${Dik.knopf(`[data-vof="notiz"][data-id="${x.id}"]`, zu)}
+      <label class="f"><span>Was ist zu tun? (Maßnahme, steht im Kurzbericht)</span><textarea rows="2" data-vof="massnahme" data-id="${e(x.id)}" placeholder="z. B. Fluchtweg sofort freiräumen und dauerhaft frei halten" ${dis}>${e(x.massnahme || '')}</textarea></label>${Dik.knopf(`[data-vof="massnahme"][data-id="${x.id}"]`, zu)}
       <label class="f"><span>Bereich</span><select data-vof="bereich" data-id="${e(x.id)}" ${dis}>${[...new Set([...(b.bereiche || []), x.bereich])].map(y => `<option ${y === x.bereich ? 'selected' : ''}>${e(y)}</option>`).join('')}<option value="__neu">+ neuer Bereich</option></select></label>
       <label class="f"><span>Zuständig im Betrieb</span><input type="text" list="vofPersonen" data-vof="wer" data-id="${e(x.id)}" value="${e(x.wer)}" autocomplete="off" placeholder="Name oder Funktion" ${dis}></label>
       ${zu ? (fristText(x) ? `<p class="mut">Frist: ${e(fristText(x))}</p>` : '') : `<div class="f"><span class="mut">Frist</span><div class="seg" role="group" aria-label="Frist">${knopf('sofort', 'sofort', !!x.sofort)}${FRISTEN.map(([n, t]) => knopf(n, t, !x.sofort && x.frist === plusTage(b.datum, n))).join('')}</div></div>
@@ -56,13 +57,13 @@ const Vof = (() => {
   }
   const allesSichern = () => Promise.all([...wartet.keys()].map(sichern));
   function eingabe(ev) {
-    const t = ev.target; if (!t.dataset || !['notiz', 'wer'].includes(t.dataset.vof)) return;
+    const t = ev.target; if (!t.dataset || !['notiz', 'massnahme', 'wer'].includes(t.dataset.vof)) return;
     const schl = t.dataset.id + '|' + t.dataset.vof, alt = wartet.get(schl); if (alt) clearTimeout(alt.t);
     wartet.set(schl, { besuch: api.aktuell().arg, id: t.dataset.id, feld: t.dataset.vof, wert: t.value, t: setTimeout(() => sichern(schl), 400) });
   }
   async function geaendert(t) {   // change: Auswahl und Datum
     const feld = t.dataset.vof, id = t.dataset.id;
-    if (feld === 'notiz' || feld === 'wer') { await allesSichern(); return; }
+    if (['notiz', 'massnahme', 'wer'].includes(feld)) { await allesSichern(); return; }
     let wert = t.value;
     if (feld === 'bereich' && wert === '__neu') { wert = (prompt('Name des Bereichs, z. B. Werkstatt, Lager, Büro') || '').trim(); if (!wert) return api.render(); }
     await allesSichern();
@@ -138,7 +139,7 @@ const Vof = (() => {
 
   // Für die Begehungsdatei; fotos = übertragene Fotos mit Dateinamen
   function daten(b, fotos) {
-    return liste(b).map((x, i) => ({ id: x.id, nr: i + 1, bereich: x.bereich, notiz: x.notiz.trim(), wer: x.wer.trim(), frist: x.frist, sofort: !!x.sofort,
+    return liste(b).map((x, i) => ({ id: x.id, nr: i + 1, bereich: x.bereich, notiz: x.notiz.trim(), massnahme: (x.massnahme || '').trim(), wer: x.wer.trim(), frist: x.frist, sofort: !!x.sofort,
       fotos: fotosVon(fotos, x.id).map(f => f.dateiname).filter(Boolean) })).filter(x => x.notiz || x.fotos.length);
   }
 

@@ -55,11 +55,12 @@ const Dateien = (() => {
     }
   };
 
-  async function teilen(file) {
+  // mehr: { title, text } für das Teilen-Menü (Betreff und Text einer E-Mail)
+  async function teilen(file, mehr = {}) {
     if (!navigator.canShare || !navigator.canShare({ files: [file] })) { api.toast('Teilen wird für diese Datei nicht unterstützt. Bitte herunterladen.', 5000); return; }
-    try { await navigator.share({ files: [file], title: file.name }); bereit = null; }
+    try { await navigator.share({ files: [file], title: file.name, ...mehr }); bereit = null; }
     catch (err) {
-      if (err.name === 'NotAllowedError') { bereit = { file }; api.toast('Datei geladen. Bitte „Jetzt teilen“ tippen.', 5000); }
+      if (err.name === 'NotAllowedError') { bereit = { file, mehr }; api.toast('Datei geladen. Bitte „Jetzt teilen“ tippen.', 5000); }
       else if (err.name !== 'AbortError') api.toast('Teilen fehlgeschlagen: ' + err.message, 5000);
     }
     api.render();
@@ -88,7 +89,7 @@ const Dateien = (() => {
         api.toast('Lade Datei …');
         await teilen(await holen(t.dataset.id, t.dataset.name, t.dataset.mime)); return true;
       }
-      case 'dateiTeilenJetzt': if (bereit) await teilen(bereit.file); return true;
+      case 'dateiTeilenJetzt': if (bereit) await teilen(bereit.file, bereit.mehr); return true;
     }
     return false;
   }
@@ -101,5 +102,5 @@ const Dateien = (() => {
     return `myASI/${k.svg ? CONFIG.svgFolder : CONFIG.indFolder}/${h ? `${h.driveFolderName || san(h.name)}/Standorte/` : ''}${k.driveFolderName || san(k.name)}`;
   }
 
-  return { views, aktion, bereitHtml, kundenPfad, init: a => { api = a; } };
+  return { views, aktion, teilen, bereitHtml, kundenPfad, init: a => { api = a; } };
 })();
