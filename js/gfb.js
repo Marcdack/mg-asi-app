@@ -42,6 +42,8 @@ const GfB = (() => {
     const c = await DB.setting('gfbSchema');
     if (c && !neu) return c;
     if (!navigator.onLine) { if (c) return c; throw new Error('Vorlagen noch nicht im Gerät. Einmal mit Netz öffnen.'); }
+    // Beim bloßen Öffnen nie ein Anmeldefenster (Marco 30.12.2026), nur über „Vorlagen laden“
+    if (!neu && !(await Drive.bereit())) throw new Error('Vorlagen noch nicht im Gerät. Bitte bei Google anmelden.');
     const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
     const f = (await Drive.list(`name='${SCHEMA_DATEI}' and '${app}' in parents and trashed=false`, 'files(id,name,modifiedTime)', 'modifiedTime desc'))[0];
     if (!f) throw new Error(`${SCHEMA_DATEI} fehlt in myASI/_app. Claude muss die Vorlagen bereitstellen.`);
@@ -181,7 +183,8 @@ const GfB = (() => {
     const kunden = (await DB.all('kunden')).filter(k => !k.hauptId || true).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const zeilen = []; for (const p of ps) zeilen.push(await zeile(p, true));
     let s = null; try { s = await quellen(); } catch (err) { s = null; }
-    const neu = () => `<div class="card">
+    const neu = () => `${s ? '' : `<div class="card"><p>Die Vorlagen sind noch nicht im Gerät. Einmal mit Netz laden, dafür ist die Google-Anmeldung nötig. Danach geht das Ausfüllen auch offline.</p>
+        <button class="btn" data-act="gfbSchemaNeu">Vorlagen laden</button></div>`}<div class="card">
         <p class="mut">Kunde wählen. Danach Vorlage(n) aus myASI wählen und die Basis-Checkliste ausfüllen.</p>
         <div class="row"><select id="gfbKunde" style="flex:1"><option value="">Kunde wählen …</option>
           ${kunden.map(k => `<option value="${e(k.id)}">${e(k.name)}${k.typ === 'asd' ? ' (' + e(k.nr || '') + ')' : ' (Individual)'}</option>`).join('')}</select>

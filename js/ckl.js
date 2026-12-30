@@ -66,6 +66,7 @@ const Ckl = (() => {
     const c = await DB.setting('cklKatalog');
     if (c && !neuAusDrive) return c;
     if (!navigator.onLine) return c || null;
+    if (!neuAusDrive && !(await Drive.bereit())) return null;   // beim bloßen Öffnen nie ein Anmeldefenster
     const app = await Drive.ensureFolder(CONFIG.appDataFolder, CONFIG.rootFolderId);
     const f = (await Drive.list(`name='${KATALOG}' and '${app}' in parents and trashed=false`, 'files(id,name,modifiedTime)', 'modifiedTime desc'))[0];
     if (!f) return c || null;
