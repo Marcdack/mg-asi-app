@@ -129,8 +129,9 @@ const Bau = (() => {
   const begehung = (id, fn) => aendern('baubegehungen', id, fn);
   // Neuer Individual-Kunde nur mit Firmennamen. Gibt es den Namen schon, wird der vorhandene Datensatz angeboten: gleicher Name hieße gleicher Ordner in Drive.
   let neuName = '', neuFuer = 'svg', neuKunde = '';
-  // Für wen der Auftrag läuft, folgt aus dem Kunden. Ältere Baustellen ohne Angabe bleiben unverändert.
-  const FUER = [['svg', 'SVG'], ['privat', 'privat']], fuerKunde = k => k.typ === 'asd' || k.svg ? 'svg' : 'privat', fuer = b => b.stamm.fuer || (b.kunde.typ === 'ind' ? 'privat' : ''), istSvg = b => b.stamm.fuer === 'svg';
+  // Neue Aufträge laufen für die SVG, auch bei Individual-Kunden; „privat“ nur nach Auswahl und nie bei ASD- oder SVG-Kunden (Marco 30.12.2026).
+  // Vorhandene Baustellen bleiben unverändert.
+  const FUER = [['svg', 'SVG'], ['privat', 'privat']], fuerNeu = (k, art) => k.typ === 'ind' && !k.svg && art === 'privat' ? 'privat' : 'svg', fuer = b => b.stamm.fuer || (b.kunde.typ === 'ind' ? 'privat' : ''), istSvg = b => b.stamm.fuer === 'svg';
   // Dokumentenkopf ist auch bei privaten Aufträgen SVG, bis der MG-Kopf ausgewählt wird (Marco 30.12.2026)
   const kopfOpt = b => fuer(b) === 'privat' ? { hinweis: 'Dieser Auftrag ist als privat geführt. Für deinen eigenen Kopf hier „MG Marco Guddack“ wählen.' } : {};
   const fuerBadge = b => fuer(b) ? `<span class="badge ${fuer(b) === 'svg' ? 'ok' : 'ind'}">${fuer(b) === 'svg' ? 'SVG' : 'privat'}</span>` : '';
@@ -139,13 +140,13 @@ const Bau = (() => {
     const t = l.filter(b => (['svg', 'privat'].includes(fuer(b)) ? fuer(b) : 'ohne') === id);
     return { id, symbol, titel, klein: k, marke: zahl(t), wenn: id !== 'ohne' || t.length > 0, html: () => `<div class="list card">${html(t) || '<span class="mut">keine</span>'}</div>` };
   });
-  const REGEL = (k, b) => istSvg(b) ? `SiGeKo-Auftrag der SVG: keine Übertragung nach myASI, Ablage nur unter myASI/${CONFIG.svgFolder}, nicht unter ASD_Kunden.` : k.typ === 'ind' ? 'Privater SiGeKo-Auftrag: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.';
+  const REGEL = (k, b) => istSvg(b) ? `SiGeKo-Auftrag der SVG: keine Übertragung nach myASI, Ablage nur unter myASI/${k.typ === 'ind' && !k.svg ? CONFIG.indFolder : `${CONFIG.svgFolder}, nicht unter ASD_Kunden`}.` : k.typ === 'ind' ? 'Privater SiGeKo-Auftrag: keine Übertragung nach myASI, Ablage nur unter myASI/Individual_Kunden.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang.';
   async function neuerKunde(name, svg) {
     const ans = ((await DB.setting('ansicht')) || {}).ausgeblendet || {}, gleich = x => api.sauber(x.name).replace(/\s+/g, ' ').toLowerCase() === name.toLowerCase();
-    const weg = new Set((ans.geloescht || []).map(x => x.key)), vor = (await DB.all('kunden')).find(k => k.typ === 'ind' && !!k.svg === svg && !k.hauptId && gleich(k) && !weg.has(api.kSchl(k)));
+    const weg = new Set((ans.geloescht || []).map(x => x.key)), da = (await DB.all('kunden')).filter(k => k.typ === 'ind' && !k.hauptId && gleich(k) && !weg.has(api.kSchl(k))), vor = da.find(k => !!k.svg === svg) || (svg ? da[0] : null);
     if (vor) {
       const aus = (ans.kunden || []).includes(api.kSchl(vor));
-      if (!confirm(`Den ${svg ? 'SVG' : 'Individual'}-Kunden „${vor.name}“ gibt es schon${aus ? ', er ist in der App entfernt' : ''}. Vorhandenen Kunden ${aus ? 'wieder anzeigen und ' : ''}verwenden?`)) return null;
+      if (!confirm(`Den ${vor.svg ? 'SVG' : 'Individual'}-Kunden „${vor.name}“ gibt es schon${aus ? ', er ist in der App entfernt' : ''}. Vorhandenen Kunden ${aus ? 'wieder anzeigen und ' : ''}verwenden?`)) return null;
       if (aus && !navigator.onLine) { api.toast('Wieder anzeigen gilt für alle Geräte und braucht deshalb Netz.', 5000); return null; }
       if (aus) await Desktop.ausblenden(api.kSchl(vor), false, 'kunden');
       return vor.id;
@@ -162,9 +163,9 @@ const Bau = (() => {
     if (k) neuName = neuKunde = '';
     return k;
   }
-  async function neueBaustelle(kundeId) {
+  async function neueBaustelle(kundeId, art) {   // art: 'privat' nur nach Auswahl
     const k = await DB.get('kunden', kundeId); if (!k) throw new Error('Kunde nicht gefunden.');
-    const b = { id: DB.id('bs'), kundeId, kunde: { key: api.kSchl(k), typ: k.typ, ...(k.svg ? { svg: true } : {}), nr: k.nr || null, name: k.name }, status: 'aktiv', stamm: { fuer: fuerKunde(k), rolle: ROLLEN[0], bauherr: k.name }, stammG: jetzt(),
+    const b = { id: DB.id('bs'), kundeId, kunde: { key: api.kSchl(k), typ: k.typ, ...(k.svg ? { svg: true } : {}), nr: k.nr || null, name: k.name }, status: 'aktiv', stamm: { fuer: fuerNeu(k, art), rolle: ROLLEN[0], bauherr: k.name }, stammG: jetzt(),
       firmen: [], maengel: [], begehungen: [], erstellt: jetzt(), geaendert: jetzt(), offen: true };
     await DB.put('baustellen', b); return b;
   }
@@ -209,7 +210,7 @@ const Bau = (() => {
   const views = {
     async bau(arg) {
       if (!arg || arg.startsWith('-')) return liste(arg);
-      if (arg.startsWith('neu~')) { const b = await neueBaustelle(arg.slice(4)); location.replace('#bau/' + b.id); return '<p class="mut">Wird angelegt …</p>'; }
+      if (arg.startsWith('neu~')) { const [, kid, art] = arg.split('~'), b = await neueBaustelle(kid, art); location.replace('#bau/' + b.id); return '<p class="mut">Wird angelegt …</p>'; }
       const b = await DB.get('baustellen', arg);
       return b ? baustelleHtml(b) : '<p>Baustelle nicht im Gerät. „Alles abgleichen“ holt sie aus Drive.</p>';
     },
@@ -226,9 +227,9 @@ const Bau = (() => {
     const alleK = await DB.all('kunden'), kunden = alleK.filter(k => !kWeg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const opt = f => kunden.filter(f).map(k => `<option value="${e(k.id)}" ${k.id === neuKunde ? 'selected' : ''}>${e(k.name)}</option>`).join('');
     return `<label class="f"><span>Auftrag für</span>${wahlHtml([['svg', 'SVG'], ['privat', 'privat (optional)']], neuFuer, 'id="bauFuer"', '', null)}</label>
-        <label class="f"><span>${titel}</span><select id="bauKunde"><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
+        <label class="f"><span>${titel}</span><select id="bauKunde"><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('Individual-Kunden', opt(k => k.typ === 'ind' && !k.svg))}${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
         <label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als ${neuFuer === 'svg' ? 'SVG-Kunde' : 'Individual-Kunde'} angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p>
-        <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>`;
+        <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen, bei vorhandenen Individual-Kunden in deren Kundenordner.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>`;
   }
   async function liste(arg) {
     const aus = await Desktop.entfernt('baustellen'), zeige = await Desktop.zeigeWeg('baustellen'), alle = sortiert(await DB.all('baustellen'));
@@ -248,7 +249,7 @@ const Bau = (() => {
     const aus = await Desktop.entfernt('baustellen'), l = sortiert((await DB.all('baustellen')).filter(b => (b.kunde.key === api.kSchl(k) || b.kundeId === k.id) && !aus.has(b.id)));
     return `<details class="card" id="kBau"><summary class="btn"><b>Baustellen (${l.length})</b></summary>
       <div class="list card">${l.map(b => `<div class="lrow">${baustelleZeile(b)}</div>`).join('') || '<span class="mut">keine</span>'}</div>
-      <p><a class="btn pri" href="#bau/neu~${e(k.id)}">Neue Baustelle (${fuerKunde(k) === 'svg' ? 'SVG' : 'privat'})</a></p></details>`;
+      <p><a class="btn pri" href="#bau/neu~${e(k.id)}">Neue Baustelle (SVG)</a>${fuerNeu(k, 'privat') === 'privat' ? ` <a class="btn" href="#bau/neu~${e(k.id)}~privat">Privater Auftrag</a>` : ''}</p></details>`;
   }
 
   function pflichtHtml(s) {
@@ -417,7 +418,7 @@ const Bau = (() => {
   async function aktion(t) {
     const id = api.aktuell().arg, x = t.dataset.id;
     switch (t.dataset.act) {
-      case 'bauNeu': { const k = await kundeAusFormular(); if (k) location.hash = 'bau/neu~' + k; return true; }
+      case 'bauNeu': { const k = await kundeAusFormular(); if (k) location.hash = `bau/neu~${k}~${neuFuer}`; return true; }
       case 'bauFirmaNeu': await baustelle(id, b => b.firmen.push({ id: DB.id('f'), name: '', gewerk: '', ansprech: '', telefon: '', g: jetzt() })); await api.render(); { const l = document.querySelectorAll('#bauFirmen input'); if (l.length) l[l.length - 4].focus(); } return true;
       case 'bauFirmaWeg':
         if (!confirm('Firma aus der Baustelle entfernen? Bereits erfasste Mängel behalten den Firmennamen.')) return true;
@@ -697,5 +698,5 @@ const Bau = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kopfOpt, fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kopfOpt, fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, auftragFuer: () => neuFuer, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();
