@@ -80,6 +80,9 @@ const Lei = (() => {
     for (const p of await DB.all('pruefungen')) if (p.status !== 'erfassung') dazu('pruefung', p.kundeId, p.datum, p.beginn, p.ende, p.teil === 'regal' ? 'Regalprüfung' : 'Leiterprüfung', { nr: +((p.leistung || {}).nr) || 0 });
     // ASA-Sitzungen erst mit Protokoll, vorher sind es nur geplante Zeiten. Den Speicher gibt es erst mit dem ASA-Modul.
     for (const s of await DB.all('sitzungen').catch(() => [])) if (s.stufe === 'protokoll' && s.status !== 'entwurf') dazu('asa', s.kundeId, s.datum, s.beginn, s.ende, 'ASA-Sitzung', { anlass: 'ASA-Sitzung' });
+    // Prüfungen und Sitzungen, die auf einem anderen Gerät erfasst wurden (Übersichten aus Drive), Kunde als „asd-<Nr>“
+    for (const p of ((await DB.setting('friQuellen')) || {}).pruefungen || []) if (p.kunde.typ === 'asd') dazu('pruefung', 'asd-' + p.kunde.nr, p.datum, p.beginn, p.ende, p.teil === 'regal' ? 'Regalprüfung' : 'Leiterprüfung', { nr: p.leistungNr });
+    for (const s of await Asa.protokolleDrive()) dazu('asa', s.kunde, s.datum, s.beginn, s.ende, 'ASA-Sitzung', { anlass: 'ASA-Sitzung' });
     return [...out.values()].sort((a, b) => (b.datum + b.von).localeCompare(a.datum + a.von));
   }
   async function quellenOffen(kundeId) {

@@ -49,6 +49,7 @@ const Asa = (() => {
     const lokal = (await DB.byIndex('sitzungen', 'kunde', k.id)).filter(n => n.stufe === 'protokoll' && n.status !== 'entwurf').map(n => eintragVon(n, k)), ids = new Set(lokal.map(x => x.id)), key = api.kSchl(k);
     return [...lokal, ...(await eintraege()).filter(x => x.stufe === 'protokoll' && x.kunde === key && !ids.has(x.id))].sort((a, b) => (b.datum + b.beginn).localeCompare(a.datum + a.beginn));
   }
+  const protokolleDrive = async () => (await eintraege()).filter(x => x.stufe === 'protokoll');   // für die Zeiten im Modul Leistung
   const gemeldet = async () => ({ ...((await liste()).erledigt || {}), ...((await DB.setting('asaErl')) || {}) });
   async function offene(k) { const p = (await protokolle(k))[0], erl = await gemeldet(); return p ? p.offen.filter(m => !(erl[m.id] && erl[m.id].ja)) : []; }
 
@@ -576,5 +577,5 @@ const Asa = (() => {
       }
     });
   }
-  return { views, aktion, init, kundenBlock, abgleich, uebersicht, vorlagenLaden, stand };
+  return { protokolleDrive, views, aktion, init, kundenBlock, abgleich, uebersicht, vorlagenLaden, stand };
 })();

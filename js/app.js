@@ -4,7 +4,7 @@
   const $sync = document.getElementById('syncBtn');
   const $toast = document.getElementById('toast');
   const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const heute = () => new Date().toISOString().slice(0, 10);
+  const heute = () => new Date().toLocaleDateString('sv-SE');   // Ortszeit: toISOString wäre kurz nach Mitternacht noch der Vortag
   const uhr = d => d ? new Date(d).toTimeString().slice(0, 5) : '';
   const datumDE = iso => iso ? iso.split('-').reverse().join('.') : '';
   const sauber = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
@@ -701,6 +701,7 @@
     try {
       if (t.dataset.act === 'fotoKopie') { await DB.setting('fotoKopie', t.checked); toast(t.checked ? 'Kopie ins Gerät: an.' : 'Kopie ins Gerät: aus.'); return; }
       if (t.dataset.vof) { await Vof.geaendert(t); return; }
+      if (t.dataset.feld === 'datum' && !t.value) { toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); return render(); }
       if (t.dataset.feld) {
         await besuchAendern(b => {
           if (t.dataset.feld === 'beginn' || t.dataset.feld === 'ende') b[t.dataset.feld] = zeitAus(b.datum, t.value);

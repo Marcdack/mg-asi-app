@@ -162,13 +162,20 @@ const Pr = (() => {
     await DB.put('pruefungen', p);
     return p;
   }
+  // Was der Auftraggeber unterschreibt. Ändert es sich danach, gilt die Unterschrift nicht mehr (wie js/unterschrift.js).
+  // Nicht dazu zählen Name, Status, Endzeit (setzt der Abschluss) und Bestandsverweise.
+  const inhalt = p => JSON.stringify([p.datum, p.beginn, p.pruefart, p.anlagen, p.leitern, p.org, p.bemerkung, p.fotoNr], (k, v) => ['bid', 'geaendert'].includes(k) ? undefined : v);
   let kette = Promise.resolve();
   function aendern(id, fn) {
     const lauf = kette.then(async () => {
       const p = await DB.get('pruefungen', id);
       if (!p) throw new Error('Prüfung nicht gefunden.');
+      const vorher = inhalt(p), sig = p.sig;
       fn(p); p.geaendert = new Date().toISOString();
+      const weg = sig && p.sig === sig && p.status === 'erfassung' && inhalt(p) !== vorher;
+      if (weg) { p.sig = null; p.sigAm = null; }
       await DB.put('pruefungen', p);
+      if (weg) { api.toast('Inhalt geändert: Die Unterschrift des Auftraggebers wurde verworfen, bitte neu einholen.', 6000); setTimeout(() => api.render(), 0); }
       return p;
     });
     kette = lauf.catch(() => {});
@@ -398,7 +405,7 @@ const Pr = (() => {
               <p><button type="button" class="btn" data-act="prUnterschrift">Unterschrift neu einholen</button> <button type="button" class="btn" data-act="prSigWeg">Unterschrift verwerfen</button></p>`
               : `<p><button type="button" class="btn ye" data-act="prUnterschrift">1. Unterschrift des Auftraggebers einholen</button></p>`}
             <p><button type="button" class="btn ${p.sig ? 'ye' : ''}" data-act="prAbschluss">${p.sig ? '2. ' : ''}Speichern &amp; abgleichen</button></p>
-            <p class="mut">Ablauf: zuerst die Unterschrift des Auftraggebers einholen, danach „Speichern &amp; abgleichen“. Es folgt die Rückfrage, ob alles in Ordnung ist, und die Bestätigung zum Hochladen. Hochgeladen wird nur diese Prüfung (Fotos, Erfassungsdatei, Prüfprotokoll Word und PDF als ENTWURF nach ${e(ORDNER)}). Ändert sich nach der Unterschrift noch etwas, die Unterschrift bitte neu einholen.</p>` : ''}
+            <p class="mut">Ablauf: zuerst die Unterschrift des Auftraggebers einholen, danach „Speichern &amp; abgleichen“. Es folgt die Rückfrage, ob alles in Ordnung ist, und die Bestätigung zum Hochladen. Hochgeladen wird nur diese Prüfung (Fotos, Erfassungsdatei, Prüfprotokoll Word und PDF als ENTWURF nach ${e(ORDNER)}). Ändert sich nach der Unterschrift noch etwas, wird sie verworfen und muss neu eingeholt werden.</p>` : ''}
           ${p.status !== 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}" ${p.status === 'synchronisiert' && p.sig ? 'disabled' : ''}></label>
             ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">`
               : `<p><button type="button" class="btn" data-act="prUnterschrift">Nachträglich vom Auftraggeber unterschreiben lassen</button></p>`}
@@ -446,6 +453,7 @@ const Pr = (() => {
     }
     const pfad = el.dataset.prf, t = pfad.split('.'), feld = t.pop();
     const wert = el.type === 'checkbox' ? el.checked : el.value;
+    if (pfad === 'datum' && !wert) { if (!still) { api.toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); api.render(); } return; }
     const p = await aendern(id, x => {
       if (['beginn', 'ende'].includes(pfad)) { x[pfad] = zeitAus(x.datum, wert); return; }
       if (pfad === 'datum') { const b = hhmm(x.beginn), en = hhmm(x.ende); x.datum = wert; x.beginn = zeitAus(wert, b); x.ende = zeitAus(wert, en); return; }
@@ -792,7 +800,7 @@ const Pr = (() => {
       const m = [];
       p.anlagen.forEach((a, i) => R_PUNKTE.forEach(pk => { const v = a.punkte[pk.id] || {}; if (BEFUND.has(v.w)) m.push({ a, i, pk, v }); }));
       B.push(titel('Mängel und Maßnahmen'));
-      B.push(m.length ? tabelle([450, 1100, 1700, 2600, 700, 2100, 988], ['Nr.', 'Anlage, Ort', 'Prüfpunkt, Bauteil', 'Befund', 'Ampel', 'Maßnahme, Frist', 'Foto'],
+      B.push(m.length ? tabelle([450, 1100, 1700, 2450, 850, 2100, 988], ['Nr.', 'Anlage, Ort', 'Prüfpunkt, Bauteil', 'Befund', 'Ampel', 'Maßnahme, Frist', 'Foto'],
         m.map((r, j) => [String(j + 1), `A${r.i + 1}${r.v.ort ? ', ' + r.v.ort : ''}`, `${r.pk.id} ${r.pk.q}${r.v.bauteil ? '\n' + r.v.bauteil : ''}`, r.v.n || '',
           { t: wertTxt(R_WERTE, r.v.w), fill: FARBE[r.v.w], b: 1 }, `${codesTxt(r.v, '\n')}${r.v.frist ? '\n' + r.v.frist : ''}`, fotosZu(`a.${r.a.id}.p.${pp(r.pk.id)}`)]))
         : txt('Zum Zeitpunkt der Prüfung wurden keine Schäden festgestellt.'));
@@ -804,7 +812,7 @@ const Pr = (() => {
         const schild = fotoZelle(r => r === `a.${a.id}`);
         if (schild) B.push(tabelle([3200, 6438], null, [[{ t: 'Fotos Anlage / Belastungsschild', b: 1, fill: 'EEF3F3' }, schild]]));
         B.push(par('', { after: 80 }));
-        B.push(tabelle([550, 2900, 950, 3038, 2200], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Ort, Befund / Bemerkung, Maßnahmen', 'Foto'],
+        B.push(tabelle([550, 2900, 1100, 2888, 2200], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Ort, Befund / Bemerkung, Maßnahmen', 'Foto'],
           R.flatMap(g => [[{ t: g.g, b: 1, fill: 'EEF3F3', span: 5 }],
             ...g.p.flatMap(pk => { const v = a.punkte[pk.id] || {}, ref = `a.${a.id}.p.${pp(pk.id)}`; return [[pk.id, `${pk.q}\n(${pk.gr})`, { t: wertTxt(R_WERTE, v.w) || 'offen', fill: FARBE[v.w] || '' },
               [[v.ort, v.bauteil, v.n].filter(Boolean).join('; '), codesTxt(v, '\n'), v.frist ? 'Frist: ' + v.frist : ''].filter(Boolean).join('\n'), fotoZelle(r => r === ref)]]; })])));
@@ -824,7 +832,7 @@ const Pr = (() => {
       B.push(titel('Mängel und Fotos je Leiter'));
       B.push(m.length ? tabelle([700, 2900, 2338, 1500, 2200], ['Leiter', 'Prüfpunkt', 'Befund / Bemerkung', 'Maßnahme', 'Foto'], m) : txt('Keine Mängel festgestellt.'));
       B.push(titel('Organisation'));
-      B.push(tabelle([550, 3900, 950, 2038, 2200], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung', 'Foto'],
+      B.push(tabelle([550, 3750, 1100, 2038, 2200], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung', 'Foto'],
         L_ORG.flatMap(pk => { const v = p.org[pk.id] || {}, ref = `o.${pp(pk.id)}`; return [[pk.id, pk.q, { t: wertTxt(O_WERTE, v.w) || 'offen', fill: v.w === 'mangel' ? FARBE.mangel : '' }, v.n || '', fotoZelle(r => r === ref)]]; })));
     }
     if ((p.bemerkung || '').trim()) { B.push(titel('Bemerkungen des Prüfers')); String(p.bemerkung).split('\n').forEach(l => B.push(txt(l))); }
@@ -933,7 +941,7 @@ const Pr = (() => {
           regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };
         const auf = await Drive.ensureFolder('auftraege', appDir);
-        await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_pruefbericht_${san(k.nr || k.name)}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
+        await Drive.upload(`Auftrag_${jetzt.slice(0, 10)}_pruefbericht_${san(k.nr || k.name)}_${p.teil}_${p.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), auf);
         p.auftragAngelegt = jetzt;
       }
       p.ablage = daten.ablage; p.status = 'synchronisiert'; p.syncAm = new Date().toISOString();

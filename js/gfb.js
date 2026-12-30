@@ -469,6 +469,7 @@ const GfB = (() => {
   async function eingabe(el) {
     if (!cur) return;
     if (el.dataset.gfb) {
+      if (el.dataset.gfb === 'kopf.datum' && !el.value) { api.toast('Ohne Datum geht es nicht, das bisherige bleibt.', 4000); el.value = cur.kopf.datum; return; }
       setze(el.dataset.gfb, el.value);
       if (el.dataset.gfb === 'kopf.sifa') await DB.setting('gfbSifa', el.value);
     } else if (el.dataset.gfbw) {
