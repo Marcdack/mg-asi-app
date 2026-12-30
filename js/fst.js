@@ -243,8 +243,8 @@ const Fst = (() => {
   const alleFotos = x => [...new Set([...x.fotos, ...((x.ausFoto && x.ausFoto.fotos) || [])])];
   const massn = x => x.massnahmen.length ? x.massnahmen : (x.ausFoto && x.ausFoto.massnahmen) || [];   // Maßnahmen aus dem Foto nur, wenn noch keine eingetragen ist
   const wert = (x, k) => skala(x[k]) || skala(x.ausFoto && x.ausFoto[k]) || null;
-  const BESTAETIGEN = 'Vorschlag aus der Fotoauswertung, vor Ort zu bestätigen';
-  const grundlage = x => x.quelle === 'foto' ? 'Fotoauswertung' : x.quelle === 'checkliste' ? `${/^checkliste/i.test(x.liste) ? '' : 'Checkliste '}${x.liste}${x.nr ? ' Nr. ' + x.nr : ''}` : 'Feststellung bei der Begehung';
+  const BESTAETIGEN = 'Vorschlag, vor Ort zu bestätigen';
+  const grundlage = x => x.quelle === 'foto' ? 'Begehung' : x.quelle === 'checkliste' ? `${/^checkliste/i.test(x.liste) ? '' : 'Checkliste '}${x.liste}${x.nr ? ' Nr. ' + x.nr : ''}` : 'Feststellung bei der Begehung';
   function baInfo(x) {
     const g = x.ba.gegenstand || x.titel;
     const fb = BA.farbe({ kopf: { gegenstand: g, taetigkeit: [x.titel, x.feststellung].join(' ') } });

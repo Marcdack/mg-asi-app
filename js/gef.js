@@ -418,7 +418,7 @@ const Gef = (() => {
         <label class="f"><span>Unternehmen</span><input type="text" data-gefk="unternehmen" value="${e(n.kopf.unternehmen)}" ${dis}></label>
         <label class="f"><span>Standort</span><input type="text" data-gefk="standort" value="${e(n.kopf.standort)}" ${dis}></label>
         <label class="f"><span>Verantwortlich im Betrieb</span><input type="text" data-gefk="verantwortlich" value="${e(n.kopf.verantwortlich)}" ${dis}></label>
-        ${n.form === 'lang' ? `<label class="f"><span>Fachkundige Person / Sifa</span><input type="text" data-gefk="sifa" value="${e(n.kopf.sifa || '')}" ${dis}></label>` : ''}</div>
+        ${n.form === 'lang' ? `<label class="f"><span>Fachkundige Person / SiFa</span><input type="text" data-gefk="sifa" value="${e(n.kopf.sifa || '')}" ${dis}></label>` : ''}</div>
       <h3>Sicherheitsdatenblätter (${n.sdbs.length})</h3>
       ${fest ? '' : `<div class="card"><p><label class="btn ye">PDF auswählen<input type="file" accept="application/pdf,.pdf" multiple hidden data-gefsdb="${e(n.id)}"></label>
         ${k.driveFolderId ? `<button type="button" class="btn" data-act="gefOrdner" data-id="${e(n.id)}" data-busy="Kundenordner wird gelesen">Neue aus dem Kundenordner</button>` : ''}</p>

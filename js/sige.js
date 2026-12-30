@@ -272,7 +272,7 @@ const Sige = (() => {
     const klein = (t, o = {}) => ({ ...o, xml: par(run(t, { sz: 14, b: o.b }), { after: 0, jc: 'center' }) }), kv = z => tabelle([4200, BR - 4200], null, z.filter(q => q[1]).map(([a, c]) => [{ t: a, b: 1, fill: 'EEF3F3' }, c]));
     if (p.logo && k.id) { const l = await Logo.bild(k); if (l) O.push(par(bild(l.blob, l.w, l.h, 4.5 * CM, 1.6 * CM, 'Kundenlogo'), { after: 40, jc: 'right' })); }
     O.push(par(run('Sicherheits- und Gesundheitsschutzplan (SiGe-Plan)', { b: 1, sz: 32 }), { after: 40 }), T(s.name, { b: 1, sz: 24 }), T(`Stand ${nr} vom ${api.datumDE(datum)}`, { sz: 22 }));
-    O.push(T(`ENTWURF, erzeugt von der App am ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 160 }));
+    O.push(T(`ENTWURF, Stand ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 160 }));
     O.push(titel('1 Bauvorhaben und Beteiligte'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Plan-Nr.', p.nummer], ['Art des Bauvorhabens', s.art], ['Bauherr', s.bauherr], ['Beauftragter Dritter (§ 4 BaustellV)', s.dritter], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')],
       ['Aufgestellt durch', `${PERSON}, ${s.rolle}`], ['Bauzeit', s.beginn || s.ende ? `${s.beginn ? api.datumDE(s.beginn) : 'offen'} bis ${s.ende ? api.datumDE(s.ende) : 'offen'}` : ''],
       ['Vorankündigung (§ 2 Abs. 2 BaustellV)', pf.vorankuendigung === null ? 'noch nicht beurteilt, Angaben fehlen' : pf.vorankuendigung ? 'erforderlich' : 'nach den eingetragenen Werten nicht erforderlich'],

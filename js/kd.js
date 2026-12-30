@@ -136,7 +136,7 @@ const Kd = (() => {
   }
   // Unterschriften: Spalten der Unterschriftentabelle in der Word-Vorlage. Am Handy unterschreibt, wer dort steht, Marco nur in Spalten der Fachkraft.
   // Ausgabenachweis (Marco 30.12.2026): bleibt leeres Formular, keine Personendaten in der App.
-  const EIGEN = /Fachkraft für Arbeitssicherheit|Prüferin|Prüfer/, sigSpalten = async (n, v) => n.art === 'pdf' || !v || v.fehler || /Ausgabenachweis/i.test(n.name) ? [] : Uf.felderVon(v.blob);
+  const EIGEN = /\bSiFa\b|Fachkraft für Arbeitssicherheit|Prüferin|Prüfer/, sigSpalten = async (n, v) => n.art === 'pdf' || !v || v.fehler || /Ausgabenachweis/i.test(n.name) ? [] : Uf.felderVon(v.blob);
   // Dokument mit Unterschriften (nur Endfassung, nicht die Vorschau eines Entwurfs)
   async function wordFertig(n, v) {
     const ein = await Zip.lesen(await word(n, v)), sigs = {}, s = await Uf.sifa(true);

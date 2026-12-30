@@ -401,7 +401,47 @@ const Ckl = (() => {
     else { const pn = doc.createElementNS(W, 'w:p'); pn.appendChild(run(doc, wert, vr)); tc.appendChild(pn); }
   }
 
-  async function wordFuellen(l, d, kopf, fotoNamen) {
+  // Individual- und SVG-Kunden ohne ASD-Vertrag (Marco 30.12.2026): In den ausgefüllten Checklisten darf nichts von ASD stehen.
+  // Entfernt die Logos im Kopf, den Datenschutzverweis der ASD-Vorlage in der Fußzeile und die Dateieigenschaften der Vorlage. ASD-Kunden: Original unverändert.
+  const neutralName = s => String(s || '').replace(/\s*\b(ASD|BBG|IV)\b/g, '').replace(/^\s*-\s*/, '').replace(/\s+/g, ' ').trim();
+  function neutral(ein, titel) {
+    const enc = new TextEncoder(), dec = new TextDecoder(), R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', bilder = new Set();
+    for (const x of ein.filter(x => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(x.name))) {
+      const d = new DOMParser().parseFromString(dec.decode(x.data), 'application/xml'); let neu = false;
+      if (/header|footer/.test(x.name)) {
+        const mitBild = el => ['blip', 'imagedata'].some(n => el.getElementsByTagNameNS('*', n).length);
+        for (const el of [...d.getElementsByTagNameNS('*', 'AlternateContent'), ...d.getElementsByTagNameNS(W, 'drawing'), ...d.getElementsByTagNameNS(W, 'pict'), ...d.getElementsByTagNameNS(W, 'object')]) {
+          if (!d.documentElement.contains(el) || !mitBild(el)) continue;
+          for (const b of el.getElementsByTagName('*')) for (const a of ['embed', 'link', 'id']) { const r = b.getAttributeNS(R, a); if (r) bilder.add(x.name + '|' + r); }
+          el.remove(); neu = true;
+        }
+      }
+      for (const p of [...d.getElementsByTagNameNS(W, 'p')]) {
+        const ts = [...p.getElementsByTagNameNS(W, 't')].filter(t => { let n = t.parentNode; while (n && n.localName !== 'p') n = n.parentNode; return n === p; });
+        const s = ts.map(t => t.textContent).join('');
+        if (/footer/.test(x.name) && /Datenschutzbestimmungen/.test(s)) { ts.forEach(t => { t.textContent = ''; }); neu = true; }
+        else if (/\bASD\b/.test(s)) throw new Error(`In der Vorlage „${titel}“ steht „ASD“ im Text. Für Individual-Kunden so nicht verwendbar, bitte im Chat melden.`);
+      }
+      if (neu) { let s = new XMLSerializer().serializeToString(d); if (!s.startsWith('<?xml')) s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + s; x.data = enc.encode(s); }
+      const s = dec.decode(x.data), o = s.replace(/ASD_(?=\w)/g, 'AS_').replace(/_ASD\b/g, '_AS');   // Namen von Textmarken (AZ_ASD, ASD_LOGO), auch in Feldern
+      if (o !== s) x.data = enc.encode(o);
+    }
+    // Verknüpfungen der entfernten Logos und danach nicht mehr verwendete Bilder
+    for (const x of ein.filter(x => /^word\/_rels\/(header|footer)\d*\.xml\.rels$/.test(x.name))) {
+      const teil = 'word/' + x.name.slice(11, -5), d = new DOMParser().parseFromString(dec.decode(x.data), 'application/xml');
+      for (const r of [...d.getElementsByTagNameNS('*', 'Relationship')]) if (bilder.has(teil + '|' + r.getAttribute('Id'))) r.remove();
+      x.data = enc.encode(new XMLSerializer().serializeToString(d));
+    }
+    const rels = ein.filter(x => /\.rels$/.test(x.name)).map(x => dec.decode(x.data)).join('');
+    const x = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])), jetzt = new Date().toISOString().slice(0, 19) + 'Z';
+    for (const y of ein) {
+      if (y.name === 'docProps/core.xml') y.data = enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${x(titel)}</dc:title><dc:creator>Marco Guddack</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${jetzt}</dcterms:created></cp:coreProperties>`);
+      if (y.name === 'docProps/app.xml') y.data = enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"/>');
+    }
+    return ein.filter(y => !/^word\/media\//.test(y.name) || rels.includes(y.name.slice(5)));
+  }
+
+  async function wordFuellen(l, d, kopf, fotoNamen, ohneAsd) {
     const ein = await Zip.lesen(await Drive.blob(l.id));
     const di = ein.find(x => x.name === 'word/document.xml');
     const doc = new DOMParser().parseFromString(new TextDecoder().decode(di.data), 'application/xml');
@@ -477,11 +517,11 @@ const Ckl = (() => {
     let xml = new XMLSerializer().serializeToString(doc);
     if (!xml.startsWith('<?xml')) xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + xml;
     di.data = new TextEncoder().encode(xml);
-    return Zip.schreiben(ein);
+    return Zip.schreiben(ohneAsd ? neutral(ein, l.name) : ein);
   }
 
   // Ergebnis für die Begehungsdatei (JSON): nur beantwortete Fragen; Mängel für Bericht, GfB und BA
-  function export_(b, kat, fotoNamen) {
+  function export_(b, kat, fotoNamen, ohneAsd) {
     const s = stand(b);
     return s.listen.map(id => {
       const l = listeVon(kat, id); if (!l) return null;
@@ -493,7 +533,7 @@ const Ckl = (() => {
           fotos: (d.fotos[qi] || []).map(fid => fotoNamen[fid]).filter(Boolean), massnahmeVorlage: q.massnahme || '' };
         return (x.antwort || x.optionen.length || x.angabe || x.bemerkung || x.mangel || x.fotos.length) ? x : null;
       }).filter(Boolean);
-      return { id, name: l.name, art: l.art, datei: l.datei, fragenGesamt: l.fragen.length, beantwortet: fragen.length, docxId: (b.cklDocx || {})[id] || null, fragen };
+      return { id, name: l.name, art: l.art, datei: ohneAsd ? neutralName(l.datei) : l.datei, fragenGesamt: l.fragen.length, beantwortet: fragen.length, docxId: (b.cklDocx || {})[id] || null, fragen };
     }).filter(Boolean);
   }
 
@@ -509,13 +549,13 @@ const Ckl = (() => {
     for (const id of s.listen) {
       const l = listeVon(kat, id); if (!l) continue;
       Busy.text(`Abgleich: Checkliste ${++i} von ${s.listen.length} (${l.name}) …`);
-      const blob = await wordFuellen(l, s.d[id] || leer(), kopf, fotoNamen);
+      const blob = await wordFuellen(l, s.d[id] || leer(), kopf, fotoNamen, k.typ !== 'asd');
       const dir = l.gruppe === 'gfb' ? (gfbDir = gfbDir || await Drive.ensureFolder('050_Gefährdungsbeurteilungen', kid)) : begDir;
       const name = `Checkliste_${san(l.name)}_${b.datum}${b.kennung ? '_' + b.kennung : ''}.docx`;
       b.cklDocx[id] = await Drive.upload(name, DOCX, blob, dir, b.cklDocx[id] || undefined);
     }
-    return export_(b, kat, fotoNamen);
+    return export_(b, kat, fotoNamen, k.typ !== 'asd');
   }
 
-  return { views, aktion, init, katalog, einlesen, vorschlag, besuchBlock, einstellungenHtml, fotoVerknuepfen, fotoMitnehmen, abgleich, wordFuellen, export: export_, _test: { kundenText, fortschritt } };
+  return { views, aktion, init, katalog, einlesen, vorschlag, besuchBlock, einstellungenHtml, fotoVerknuepfen, fotoMitnehmen, abgleich, wordFuellen, neutral, neutralName, export: export_, _test: { kundenText, fortschritt } };
 })();

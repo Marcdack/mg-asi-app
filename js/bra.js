@@ -10,7 +10,7 @@ const Bra = (() => {
   let api;
   const LISTE = 'brandschutz.json', FORMAT = 'mg-asi-brandschutz/1', ORDNER = '080_Brandschutz', WAS = 'Brandschutzbegehung';
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  const ROLLE = 'Fachkraft für Arbeitssicherheit, Ausbildung zum Brandschutzbeauftragten';
+  const ROLLE = 'SiFa, Brandschutzbeauftragter';
   const e = s => api.e(s), jetzt = () => new Date().toISOString(), heute = () => new Date().toLocaleDateString('sv-SE'), str = s => String(s ?? '').trim();
   const san = s => String(s || '').replace(/[\/\\:*?"<>|]/g, '_').trim();
 

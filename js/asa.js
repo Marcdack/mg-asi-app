@@ -13,7 +13,7 @@ const Asa = (() => {
   const LISTE = 'asa_sitzungen.json', FORMAT = 'mg-asi-asa/1', SATZ = 'mg-asi-asa-sitzung/1';
   const STUFE = { einladung: 'Einladung', protokoll: 'Protokoll' };
   // Mitglieder nach § 11 ASiG, danach beratende und weitere Teilnehmer
-  const ROLLEN = ['Unternehmer / Beauftragter', 'Betriebs-/Personalrat', 'Betriebsarzt / Betriebsärztin', 'Fachkraft für Arbeitssicherheit',
+  const ROLLEN = ['Unternehmer / Beauftragter', 'Betriebs-/Personalrat', 'Betriebsarzt / Betriebsärztin', 'SiFa',
     'Sicherheitsbeauftragte/r', 'Schwerbehindertenvertretung', 'Sonstige'];
   const OFFENE = 'Offene Maßnahmen aus der letzten Sitzung';
   // Vorbelegung und Auswahl der Themen, angelehnt an die Beratungsthemen in BGN ASI 0.50
@@ -66,7 +66,8 @@ const Asa = (() => {
   // ---------- Vorgang ----------
   const person = (rolle, x = {}) => ({ id: DB.id('tn'), rolle, funktion: '', name: '', firma: '', email: '', anwesend: '', sig: null, ...x });
   // Marco als anwesende Fachkraft ohne eigene Unterschrift am Handy: Sein Unterschriftsbild wird beim Speichern eingesetzt
-  const eigen = t => t.rolle === ROLLEN[3] && t.anwesend === 'ja' && !t.sig && (t.name || '').includes(Bau.teile.PERSON);
+  const istSifa = r => r === ROLLEN[3] || r === 'Fachkraft für Arbeitssicherheit';   // bis 0.6.98 ausgeschrieben
+  const eigen = t => istSifa(t.rolle) && t.anwesend === 'ja' && !t.sig && (t.name || '').includes(Bau.teile.PERSON);
   async function sifa(k) {
     const l = await DB.setting('kdListe'), a = l && l.allgemein && l.allgemein[k.typ] && l.allgemein[k.typ]['SiFa Name'];
     return (await DB.setting('asaSifa')) || (a && a.v) || (await DB.setting('gefSifa')) || '';
@@ -144,7 +145,7 @@ const Asa = (() => {
       'Termin': [api.datumDE(n.datum), p ? zeitText(n.beginn, n.ende) : zeitText(n.plan.beginn, n.plan.ende)].filter(Boolean).join(', ') + (p && k.typ === 'asd' && n.ort ? `\nOrt: ${n.ort}` : ''),
       'Nächste Sitzung': n.naechste ? api.datumDE(n.naechste) : 'noch nicht festgelegt' };
   }
-  const funktion = t => t.funktion ? (t.rolle === 'Sonstige' ? t.funktion : `${t.rolle}, ${t.funktion}`) : t.rolle;
+  const funktion = t => t.funktion ? (t.rolle === 'Sonstige' ? t.funktion : `${t.rolle}, ${t.funktion}`) : istSifa(t.rolle) ? ROLLEN[3] : t.rolle;
   // Maßnahmen je Thema, nummeriert wie im Protokoll (Thema 3, Maßnahme 3.1)
   const jeThema = n => n.themen.map((t, i) => ({ t, nr: i + 1, ms: n.massnahmen.filter(m => m.thema === t.id).map((m, j) => ({ m, nr: `${i + 1}.${j + 1}` })) }));
   const herkunft = m => m.alt && m.seit ? ` (aus Sitzung vom ${api.datumDE(m.seit)})` : '';
@@ -163,7 +164,7 @@ const Asa = (() => {
   async function word(n, k, v) {
     if (!v) throw new Error('Vorlage fehlt im Gerät (mit Netz „Vorlagen laden“).');
     const { TEILE, parse, ser, absaetze, ersetzen, logoWord } = Kd.werkzeug, ein = await Zip.lesen(v.blob), bilder = [];
-    const f = felder(n, k, n.teilnehmer.find(t => t.rolle === ROLLEN[3] && t.name));
+    const f = felder(n, k, n.teilnehmer.find(t => istSifa(t.rolle) && t.name));
     for (const x of ein.filter(x => TEILE.test(x.name))) {
       const doc = parse(x.data);
       for (const ts of absaetze(doc)) if (!ZEILE.test(ts.map(t => t.textContent).join(''))) ersetzen(ts, name => sauber(f[name]));
@@ -407,7 +408,7 @@ const Asa = (() => {
   function teilnehmer(n, t, dis) {
     const p = n.stufe === 'protokoll', ref = `data-id="${e(n.id)}" data-e="${e(t.id)}"`, ein = (f, l, typ = 'text', x = '') => `<label class="f"><span>${l}</span><input type="${typ}" data-asat="${f}" data-e="${e(t.id)}" value="${e(t[f])}" ${x} ${dis}></label>`;
     return `<div class="asae"><div class="gefbf">
-      <label class="f"><span>Rolle</span><select data-asat="rolle" data-e="${e(t.id)}" ${dis}>${ROLLEN.map(r => `<option ${r === t.rolle ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <label class="f"><span>Rolle</span><select data-asat="rolle" data-e="${e(t.id)}" ${dis}>${ROLLEN.map(r => `<option ${r === (istSifa(t.rolle) ? ROLLEN[3] : t.rolle) ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       ${ein('name', 'Name', 'text', 'list="asaKontakte"')}${ein('firma', 'Firma')}${ein('funktion', 'Funktion / Tätigkeit (freiwillig)')}${p ? '' : ein('email', 'E-Mail (freiwillig)', 'email')}</div>
       ${p ? `<div class="asaz">${seg('asaDa', [['ja', 'anwesend'], ['nein', 'nicht anwesend']], t.anwesend, ref, dis)}
         ${t.sig ? `<img class="bn-sig" src="${e(t.sig.png)}" alt="Unterschrift ${e(t.name)}" style="max-height:56px">` : ''}
@@ -514,7 +515,7 @@ const Asa = (() => {
         const h = pruefen(n); if (n.stufe === 'protokoll' && n.teilnehmer.some(eigen) && !(await Uf.sifa(true))) h.push(`${Uf.FEHLT}, im Protokoll bleibt das Feld leer.`); if (h.length && !confirm(`${h.join('\n')}\n\nTrotzdem speichern?`)) break;
         await Vorgang.abschliessen({ was: `ASA-${STUFE[n.stufe]}`, sync: () => api.sync({ art: 'sitzung', id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('sitzungen', id)) || {}).status === 'synchronisiert',
-          setzen: async () => { const s = n.teilnehmer.find(p => p.rolle === ROLLEN[3] && p.name); if (s && !(await sifa(k))) await DB.setting('asaSifa', s.name);
+          setzen: async () => { const s = n.teilnehmer.find(p => istSifa(p.rolle) && p.name); if (s && !(await sifa(k))) await DB.setting('asaSifa', s.name);
             // Eigene Unterschrift im Protokoll, wenn Marco als Fachkraft teilgenommen und nicht selbst am Handy unterschrieben hat
             const u = n.stufe === 'protokoll' && s && eigen(s) ? await Uf.sifa(true) : null; let sig = null;
             if (u) { const bmp = await createImageBitmap(u); sig = { png: await alsUrl(u), w: bmp.width, h: bmp.height, am: new Date().toISOString() }; bmp.close(); }

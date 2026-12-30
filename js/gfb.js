@@ -294,7 +294,7 @@ const GfB = (() => {
   const kinder = (el, name) => [...el.childNodes].filter(n => n.nodeType === 1 && n.namespaceURI === W && n.localName === name);
   const text = el => [...el.getElementsByTagNameNS(W, 't')].map(t => t.textContent).join('').trim();
 
-  async function wordFuellen(ck, v, p) {
+  async function wordFuellen(ck, v, p, ohneAsd) {
     const eintraege = await Zip.lesen(await vorlageBlob(ck));
     const di = eintraege.find(x => x.name === 'word/document.xml');
     const doc = new DOMParser().parseFromString(new TextDecoder().decode(di.data), 'application/xml');
@@ -361,7 +361,7 @@ const GfB = (() => {
     let xml = new XMLSerializer().serializeToString(doc);
     if (!xml.startsWith('<?xml')) xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + xml;
     di.data = new TextEncoder().encode(xml);
-    return Zip.schreiben(eintraege);
+    return Zip.schreiben(ohneAsd ? Ckl.neutral(eintraege, Ckl.neutralName(kurz(ck.vorlage))) : eintraege);
   }
 
   // ---------- Drive ----------
@@ -379,9 +379,9 @@ const GfB = (() => {
       const ck = ckVon(s, v.id); if (!ck) continue;
       const blob = ck._kat
         ? await Ckl.wordFuellen(ck._kat, { w: v.w, t: v.t, f: v.f || {}, n: v.n, m: {}, fotos: {} },
-          { kunde: p.kunde.name, nr: p.kunde.nr, sifa: p.kopf.sifa, beratungMit: p.kopf.beratungMit, betriebsteil: p.kopf.betriebsteil || p.bereich, datum: p.kopf.datum ? api.datumDE(p.kopf.datum) : '' }, {})
-        : await wordFuellen(ck, v, p);
-      const name = `Checkliste-GfB_${san(kurz(ck.vorlage))}_${p.kopf.datum}${p.erstellt ? '_' + new Date(p.erstellt).toTimeString().slice(0, 5).replace(':', '') : ''}.docx`;
+          { kunde: p.kunde.name, nr: p.kunde.nr, sifa: p.kopf.sifa, beratungMit: p.kopf.beratungMit, betriebsteil: p.kopf.betriebsteil || p.bereich, datum: p.kopf.datum ? api.datumDE(p.kopf.datum) : '' }, {}, k.typ !== 'asd')
+        : await wordFuellen(ck, v, p, k.typ !== 'asd');
+      const name = `Checkliste-GfB_${san(k.typ === 'asd' ? kurz(ck.vorlage) : Ckl.neutralName(kurz(ck.vorlage)))}_${p.kopf.datum}${p.erstellt ? '_' + new Date(p.erstellt).toTimeString().slice(0, 5).replace(':', '') : ''}.docx`;
       const alt = p.drive.docx[v.id];
       p.drive.docx[v.id] = await Drive.upload(alt ? name : name, DOCX, blob, dir, alt || undefined);
     }
