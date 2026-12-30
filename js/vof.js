@@ -25,7 +25,7 @@ const Vof = (() => {
       ${fs.length ? `<div class="prthumbs">${fs.map(f => `<img data-fthumb="${e(f.id)}" data-foto="${e(f.id)}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${f.nr}" title="antippen: öffnen">`).join('')}</div>` : ''}
       ${zu ? '' : `<div class="row vof-foto"><label class="btn ye grow">${fs.length ? 'Weiteres Foto' : 'Foto aufnehmen'}<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1" data-vofref="${e(x.id)}"></label>
         <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto" data-vofref="${e(x.id)}"></label></div>`}
-      <label class="f"><span>Was ist festgestellt? (Zustand, Stelle)</span><textarea rows="3" data-vof="notiz" data-id="${e(x.id)}" placeholder="z. B. Paletten im Fluchtweg Halle 2, Durchgang nur noch etwa 60 cm" ${dis}>${e(x.notiz)}</textarea></label>
+      <label class="f"><span>Was ist festgestellt? (Zustand, Stelle)</span><textarea rows="3" data-vof="notiz" data-id="${e(x.id)}" placeholder="z. B. Paletten im Fluchtweg Halle 2, Durchgang nur noch etwa 60 cm" ${dis}>${e(x.notiz)}</textarea></label>${Dik.knopf(`[data-vof="notiz"][data-id="${x.id}"]`, zu)}
       <label class="f"><span>Bereich</span><select data-vof="bereich" data-id="${e(x.id)}" ${dis}>${[...new Set([...(b.bereiche || []), x.bereich])].map(y => `<option ${y === x.bereich ? 'selected' : ''}>${e(y)}</option>`).join('')}<option value="__neu">+ neuer Bereich</option></select></label>
       <label class="f"><span>Zuständig im Betrieb</span><input type="text" list="vofPersonen" data-vof="wer" data-id="${e(x.id)}" value="${e(x.wer)}" autocomplete="off" placeholder="Name oder Funktion" ${dis}></label>
       ${zu ? (fristText(x) ? `<p class="mut">Frist: ${e(fristText(x))}</p>` : '') : `<div class="f"><span class="mut">Frist</span><div class="seg" role="group" aria-label="Frist">${knopf('sofort', 'sofort', !!x.sofort)}${FRISTEN.map(([n, t]) => knopf(n, t, !x.sofort && x.frist === plusTage(b.datum, n))).join('')}</div></div>
@@ -41,7 +41,7 @@ const Vof = (() => {
     return `<h3>Feststellungen (${l.length})</h3>
       ${zu ? '' : `<div class="card"><div class="row"><label class="btn ye grow">+ Feststellung mit Foto<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1" data-vofref="neu"></label>
         <button type="button" class="btn" data-act="vofNeu">ohne Foto</button></div>
-        <p class="mut">Für jeden Mangel eine Feststellung: Foto, kurze Notiz, wer kümmert sich, bis wann. Diktieren geht über das Mikrofon der Tastatur. Die Fotos werden immer übertragen.</p></div>`}
+        <p class="mut">Für jeden Mangel eine Feststellung: Foto, kurze Notiz, wer kümmert sich, bis wann. Mit „Sprechen“ schreibt die App mit. Die Fotos werden immer übertragen.</p></div>`}
       <datalist id="vofPersonen">${personen.map(p => `<option value="${e(p)}">`).join('')}</datalist>
       ${l.map((x, i) => karte(x, i, b, fotos, zu)).join('')}`;
   }

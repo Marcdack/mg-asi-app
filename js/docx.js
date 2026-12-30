@@ -49,6 +49,7 @@ const Docx = (() => {
         tabelle(s.punkte.map(p => [p.frage, antwort(p), p.notiz || '']))),
       ...((daten.feststellungen || []).length ? [absatz('Feststellungen vor Ort', true, 24, 80).replace('<w:spacing w:after="80"/>', '<w:keepNext/><w:spacing w:before="240" w:after="80"/>') +
         tabelle(daten.feststellungen.map(f => [`${f.nr}. ${f.bereich}: ${f.notiz || 'ohne Notiz'}`, [f.wer, f.sofort ? 'sofort' : f.frist ? 'bis ' + datumDE(f.frist) : ''].filter(Boolean).join(', ') || 'k. A.', (f.fotos || []).join(', ')]), ['Feststellung', 'Zuständig, Frist', 'Fotos'])] : []),
+      ...(daten.notizen ? [absatz('Allgemeine Notizen', true, 24, 80).replace('<w:spacing w:after="80"/>', '<w:keepNext/><w:spacing w:before="240" w:after="80"/>'), ...daten.notizen.split('\n').map(z => absatz(z, false, 20, 40))] : []),
       absatz(' ', false, 16),
       absatz(`Checkliste Version ${daten.checklisteVersion || ''}. Stand ${new Date().toLocaleString('de-DE')}. „k. A.“ = im Gespräch keine Angabe.`, false, 16)
     ].join('');
