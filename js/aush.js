@@ -39,6 +39,21 @@ const Aush = (() => {
       <p class="mut"><b>Reicht als QR-Code nicht sicher aus</b>, bitte auf Papier bereithalten und unter „Auf Papier einsehbar“ nennen: Tarifverträge (§ 8 TVG), Betriebsvereinbarungen (§ 77 Abs. 2 BetrVG), Ladenschlussrecht in Verkaufsstellen (Bremen: § 13 Abs. 6 Bremisches Ladenschlussgesetz), Entgeltverzeichnisse bei Heimarbeit (§ 8 HAG).</p>
       <p class="mut">Ab drei Jugendlichen zusätzlich Beginn und Ende der Arbeitszeit und der Pausen bekannt machen (§ 48 JArbSchG).</p></details>`;
   }
+  // Leere Angaben sperren nichts, die Zeilen bleiben im Ausdruck zum Ausfüllen von Hand. Gesetzlich verlangte werden genannt.
+  function leer(f) {
+    const ohne = n => !String(f[n] || '').trim(), an = id => gewaehlt(f).some(x => x.id === id);
+    return [ohne('Zugang ohne eigenes Handy') && 'Zugang ohne eigenes Handy (die Vorschriften müssen für alle Beschäftigten zugänglich sein)',
+      ohne('Aufsichtsbehörde') && an('jarbschg') && 'Aufsichtsbehörde mit Anschrift (wenn Jugendliche beschäftigt sind, § 47 JArbSchG)',
+      (ohne('Berufsgenossenschaft') || ohne('BG Geschäftsstelle')) && 'Berufsgenossenschaft mit Geschäftsstelle (§ 138 SGB VII)',
+      ohne('Beschwerdestelle AGG') && 'Beschwerdestelle (§ 12 Abs. 5 und § 13 AGG)',
+      ohne('Ansprechperson im Betrieb') && 'Ansprechperson (der Schlusssatz des Aushangs verweist auf sie)'].filter(Boolean);
+  }
+  // Felder mit gelbem Rahmen (Marco 31.12.2026); die Aufsichtsbehörde nur, wenn das Jugendarbeitsschutzgesetz ausgewählt ist
+  const pflicht = f => ['Zugang ohne eigenes Handy', 'Berufsgenossenschaft', 'BG Geschäftsstelle', 'Beschwerdestelle AGG', ...(gewaehlt(f).some(x => x.id === 'jarbschg') ? ['Aufsichtsbehörde'] : [])];
+  function leerHtml(f, e) {
+    const l = leer(f); if (!l.length) return '';
+    return `<div class="hint"><b>Noch leer, vor dem Aushängen von Hand eintragen:</b><ul style="margin:4px 0 0;padding-left:18px">${l.map(x => `<li>${e(x)}</li>`).join('')}</ul>Das Erstellen geht trotzdem.</div>`;
+  }
   // neue Auswahl nach dem Antippen, null = zu viele
   function umschalten(f, id, an) {
     const l = new Set(gewaehlt(f).map(x => x.id)); if (an) l.add(id); else l.delete(id);
@@ -84,5 +99,5 @@ const Aush = (() => {
     if (![...typen.documentElement.children].some(x => x.localName === 'Default' && /^png$/i.test(x.getAttribute('Extension')))) { const d = typen.createElementNS(typen.documentElement.namespaceURI, 'Default'); d.setAttribute('Extension', 'png'); d.setAttribute('ContentType', 'image/png'); typen.documentElement.insertBefore(d, typen.documentElement.firstChild); }
     rt.data = ser(rels); ct.data = ser(typen);
   }
-  return { FELD, KATALOG, MAX, start, gewaehlt, html, umschalten, einsetzen };
+  return { FELD, KATALOG, MAX, start, gewaehlt, html, leerHtml, pflicht, umschalten, einsetzen };
 })();
