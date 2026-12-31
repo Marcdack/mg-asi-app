@@ -38,7 +38,12 @@ const Anordnen = (() => {
     linien();
   }
 
-  async function laden() { if (!ordnung) ordnung = (await DB.setting('kachelOrdnung')) || {}; }
+  // Umbenannte Kacheln behalten ihren Platz, auch in Anordnungen anderer Geräte. Bei jeder Umbenennung hier eintragen: alter -> neuer Titel.
+  const UMBENANNT = { 'Neu von Claude': 'Rückmeldungen' };   // Marco 31.12.2026, v0.6.112
+  const sauber = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, l]) => Array.isArray(l) && l.every(x => typeof x === 'string'))
+    .map(([s, l]) => [s, [...new Set(l.map(t => UMBENANNT[t] || t))]]));
+  const gespeichert = async () => sauber(await DB.setting('kachelOrdnung'));
+  async function laden() { if (!ordnung) ordnung = await gespeichert(); }
 
   // Nach jedem Zeichnen der Ansicht, noch bevor sie sichtbar wird
   function zeichnen(name) {
@@ -58,7 +63,7 @@ const Anordnen = (() => {
   let geaendert = false, schreibt = Promise.resolve();
   function aendern(fn) {
     const p = schreibt.catch(() => {}).then(async () => {
-      const o = (await DB.setting('kachelOrdnung')) || {};   // frisch lesen, ein zweites Fenster kann geändert haben
+      const o = await gespeichert();   // frisch lesen, ein zweites Fenster kann geändert haben
       const g = await geteilt();
       fn(o); ordnung = o; await DB.setting('kachelOrdnung', o);
       await DB.setting('kachelGeteilt', { ...g, offen: true });
@@ -74,10 +79,12 @@ const Anordnen = (() => {
   const DATEI = 'kachelordnung.json';
   const NAMEN = { start: 'Start', desk: 'Desktop', leiste: 'Seitenleiste', kunde: 'Kundenseite', mehr: 'Mehr', info: 'Infocenter', sig: 'SiGeKo', einstellungen: 'Einstellungen' };
   const NIE_SICHTBAR = { Handy: ['leiste', 'desk'], PC: ['start', 'mehr'] };   // Bereiche der jeweils anderen Bauart: ohne Abfrage mitführen
-  const geteilt = async () => (await DB.setting('kachelGeteilt')) || { offen: Object.keys((await DB.setting('kachelOrdnung')) || {}).length > 0 };   // vor v0.6.109 Angeordnetes einmal teilen
+  const geteilt = async () => {
+    const g = await DB.setting('kachelGeteilt');
+    return g ? { ...g, ...(g.letzte ? { letzte: { ...g.letzte, ordnung: sauber(g.letzte.ordnung) } } : {}) } : { offen: Object.keys(await gespeichert()).length > 0 };
+  };   // vor v0.6.109 Angeordnetes einmal teilen
   const text = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
   const abweichend = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-  const sauber = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, l]) => Array.isArray(l) && l.every(x => typeof x === 'string')));
 
   // Aus Drive lesen, eigene Änderung hochladen. Liegt dort eine noch nicht entschiedene fremde Anordnung, erst fragen, dann hochladen.
   let kette = Promise.resolve();
@@ -86,7 +93,7 @@ const Anordnen = (() => {
     const x = await Drive.listeLesen(DATEI, dir, null), ich = await Info.geraet();
     await schreibt.catch(() => {});
     const da = x.l && x.l.format === 'mg-asi-kacheln/1' && x.l.id ? { ...x.l, ordnung: sauber(x.l.ordnung) } : null;
-    const g = await geteilt(), o = (await DB.setting('kachelOrdnung')) || {};
+    const g = await geteilt(), o = await gespeichert();
     if (da && da.id !== g.gesehen && da.id !== (g.letzte || {}).id) {
       for (const s of NIE_SICHTBAR[ich.art] || []) if (da.ordnung[s]) o[s] = da.ordnung[s]; else delete o[s];
       ordnung = o; await DB.setting('kachelOrdnung', o);
@@ -98,7 +105,7 @@ const Anordnen = (() => {
     const neu = { format: 'mg-asi-kacheln/1', id: DB.id('k'), zeit: new Date().toISOString(), geraet: ich.name, ordnung: o };
     await Drive.listeSchreiben(DATEI, dir, neu, x);
     await schreibt.catch(() => {});   // währenddessen weiter angeordnet: bleibt offen
-    await DB.setting('kachelGeteilt', { ...g, letzte: neu, gesehen: neu.id, offen: text((await DB.setting('kachelOrdnung')) || {}) !== text(o) });
+    await DB.setting('kachelGeteilt', { ...g, letzte: neu, gesehen: neu.id, offen: text(await gespeichert()) !== text(o) });
     return 1;
   }
   const fehlt = async () => { const g = await geteilt(); return !g.geladen || (!!g.offen && !(g.letzte && g.letzte.id !== g.gesehen)); };

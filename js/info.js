@@ -172,7 +172,7 @@ const Info = (() => {
   const views = {
     async info(nur) {
       const { e, datumDE } = api, d = await sammeln();
-      // „claude“: Rückfragen, neue Ergebnisse und offene Aufträge zusammen (Kachel „Neu von Claude“ am Handy)
+      // „claude“: Rückfragen, neue Ergebnisse und offene Aufträge zusammen (Kachel „Rückmeldungen“ am Handy)
       const teile = nur === 'claude' ? ['klaerung', 'ergebnisse', 'auftraege'] : STUFEN[nur] ? [nur] : [];
       const sek = (key, inhalt, zusatz = '') => !teile.includes(key) ? '' : `<h3>${STUFEN[key]} (${d[key].length})</h3>${zusatz}<div class="list card">${inhalt || '<span class="mut">keine</span>'}</div>`;
       const vorgang = x => {
@@ -193,7 +193,7 @@ const Info = (() => {
       const kopf = `${stand}${teile.length ? '' : pruefHtml(await pruefen())}
         ${d.fehlerAuftraege ? `<div class="hint">${d.fehlerAuftraege} Datei(en) zu Aufträgen konnten nicht gelesen werden, die Zahlen können zu niedrig sein.</div>` : ''}
         ${!d.geladen && !['entwuerfe', 'wartet'].includes(nur) ? '<div class="hint">Aufträge wurden auf diesem Gerät noch nicht geladen. „Alles abgleichen“ holt sie aus Drive.</div>' : ''}`;
-      if (teile.length) return `<h2>${nur === 'claude' ? 'Neu von Claude' : STUFEN[nur]}</h2>${kopf}
+      if (teile.length) return `<h2>${nur === 'claude' ? 'Rückmeldungen' : STUFEN[nur]}</h2>${kopf}
         ${sek('klaerung', d.klaerung.map(auftrag).join(''))}
         ${sek('ergebnisse', d.ergebnisse.map(auftrag).join(''), d.ergebnisse.length > 1 ? '<p><button type="button" class="btn" data-act="infoGesehen" data-alle="1">Alle als gesehen markieren</button></p>' : '')}
         ${sek('auftraege', d.auftraege.map(auftrag).join(''), d.auftraege.length ? '<div class="hint">Claude bearbeitet Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst.</div>' : '')}

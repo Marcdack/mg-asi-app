@@ -1,5 +1,5 @@
 // Menüführung (Marco 29.12.2026): „zuerst der Kunde“, alle Menüs an Handy und PC als gleiche Kacheln (kachel, seite, kundeSeite).
-// Am Handy: Start mit Kundensuche und sechs Kacheln, Seite „Mehr“. Am PC: Seite „Desktop“ (js/desktop.js) mit eigenem Aussehen, das so bleiben soll, dazu die Seitenleiste.
+// Am Handy: Start mit Kundensuche und vier Kacheln, Seite „Mehr“ (dort SiGeKo; „Etikett scannen“ steht unter Regale und Leitern, Marco 31.12.2026). Am PC: Seite „Desktop“ (js/desktop.js) mit eigenem Aussehen, das so bleiben soll, dazu die Seitenleiste.
 const Menue = (() => {
   const ZULETZT = 5, ZEIGE = 3;
   let api, suche = '', sucheIn = '';
@@ -37,7 +37,7 @@ const Menue = (() => {
     helm: '<path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 8V5h4v3"/>', code: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h3v3H8zM13 13h3v3h-3zM14 8h2M8 14v2"/>'
   };
   const kachel = (ziel, symbol, titel, klein, marke = '', art = '') => { const t = ziel.startsWith('href') ? 'a' : ziel === 'label' ? 'label' : 'button type="button"'; return `<${t} class="mkachel ${art}" ${ziel}><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOL[symbol]}</svg>${marke}<b>${titel}</b>${klein ? `<small>${klein}</small>` : ''}</${t.split(' ')[0]}>`; };
-  const kacheln = l => `<div class="mkacheln">${l.map(([h, s, t, k]) => kachel(`href="${h}"`, s, t, k)).join('')}</div>`;
+  const kacheln = l => `<div class="mkacheln">${l.map(([h, s, t, k, m]) => kachel(`href="${h}"`, s, t, k, m)).join('')}</div>`;
   const zahl = (t, art = '') => t === '' ? '' : `<span class="badge ${art}">${t}</span>`;
   // Startseite eines Moduls als Kacheln (Marco 29.12.2026, Handy und PC). Bereich mit id: eigene Seite #<name>/-<id>, sonst Ziel in href oder act.
   // Der Strich unterscheidet Bereiche von Vorgängen (#gfb/<id>). marke: Anzahl oder [Text, Farbklasse], wenn: false blendet die Kachel aus.
@@ -103,7 +103,7 @@ const Menue = (() => {
       sucheFuer('start');
       const { e } = api, kunden = await sichtbareKunden(), nach = new Map(kunden.map(k => [k.id, k]));
       const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => nach.get(id)).filter(Boolean);
-      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz(), bst = await baustellenAktiv();
+      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz();
       const neu = inf.klaerung ? zahl(inf.klaerung + ' klären', 'fr-d') : zahl(inf.ergebnisse || '');
       return `${!((await DB.setting('clientId')) || CONFIG.clientId) ? '<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen/anmeldung">Einstellungen</a></div>' : ''}
         ${suchfeld()}
@@ -115,9 +115,7 @@ const Menue = (() => {
             ${kachel('href="#begneu"', 'beg', 'Neue Begehung', 'Kunde wählen', '', 'haupt')}
             ${kachel('href="#weiter"', 'stift', 'Weiter&shy;arbeiten', ent.length ? 'offene Entwürfe' : 'keine Entwürfe', zahl(ent.length || ''))}
             ${kachel('href="#fri"', 'uhr', 'Fristen und Mängel', dr ? 'was ist fällig' : 'nichts dringend', dr ? zahl(dr + ' dringend', 'fr-d') : '')}
-            ${kachel('href="#info/claude"', 'fach', 'Neu von Claude', 'Ergebnisse, Rückfragen', neu)}
-            ${kachel('href="#sig"', 'helm', 'SiGeKo', 'Baustellen', zahl(bst || ''))}
-            ${kachel('data-act="bstFinden"', 'code', 'Etikett scannen', 'Regal oder Leiter')}
+            ${kachel('href="#info/claude"', 'fach', 'Rückmeldungen', 'Ergebnisse, Rückfragen', neu)}
           </div>
           ${await Info.standZeile()}
         </div>`;
@@ -146,9 +144,9 @@ const Menue = (() => {
     },
 
     async mehr() {
-      const kunden = await DB.all('kunden');
+      const kunden = await DB.all('kunden'), bst = await baustellenAktiv();
       return `<h2>Mehr</h2>
-        <h3 class="mg">Übersichten über alle Kunden</h3>${kacheln(Desktop.module.map(([id, ...r]) => ['#' + id, ...r]))}
+        <h3 class="mg">Übersichten über alle Kunden</h3>${kacheln(Desktop.module.map(([id, s, t, k]) => ['#' + id, s, t, k, id === 'sig' ? zahl(bst || '') : '']))}
         <h3 class="mg">Stand und App</h3>${kacheln([['#besuche', 'beg', 'Besuche', 'Gerät und Drive'], ['#info', 'fach', 'Infocenter', 'Entwürfe, Abgleich, Aufträge'], ['#myasi', 'laden', 'ASD-Kunden aktualisieren', 'aus myASI'], ['#einstellungen', 'regler', 'Einstellungen', 'Version ' + CONFIG.appVersion]])}
         <div class="card"><div class="mut">${kunden.filter(k => k.typ === 'asd').length} ASD-Kunden, ${kunden.filter(k => k.typ === 'ind').length} Individual- und SVG-Kunden im Gerät</div><div class="mut" id="speicher"></div></div>`;
     }
