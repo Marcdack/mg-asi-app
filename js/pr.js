@@ -239,7 +239,7 @@ const Pr = (() => {
   async function fotosVon(id) { return (await DB.byIndex('dateien', 'besuch', id)).filter(d => d.art === 'prfoto').sort((a, b) => a.nr - b.nr); }
 
   // ---------- Ansichten ----------
-  const segBtns = (pfad, liste, w, dis, klasse) => `<div class="seg prw ${klasse || ''}" role="group">${liste.map(([v, t]) =>
+  const segBtns = (pfad, liste, w, dis, klasse, pf) => `<div class="seg prw ${klasse || ''}" role="group" ${pf ? `data-pf="${pf}" data-pfo` : ''}>${liste.map(([v, t]) =>
     `<button type="button" data-act="prw" data-pfad="${e(pfad)}" data-v="${v}" aria-pressed="${w === v}" ${dis}>${e(t)}</button>`).join('')}</div>`;
   const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam" title="Foto zu diesem Punkt aufnehmen">Foto<input type="file" accept="image/*" capture="environment" hidden data-prfoto="${e(ref)}" data-kamera="1"></label><label class="btn prcam" title="Foto(s) aus der Galerie zu diesem Punkt">Galerie<input type="file" accept="image/*" multiple hidden data-prfoto="${e(ref)}"></label>`;
   const daumen = (fotos, ref, dis) => { const f = fotos.filter(x => (x.ref || '') === ref); return f.length ? `<div class="prthumbs">${f.map(x => `<img data-prthumb="${e(x.id)}" data-foto="${e(x.id)}" data-fototitel="Foto ${x.nr}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${x.nr}" title="Foto ${x.nr} antippen: öffnen oder aus der App entfernen">`).join('')}</div>` : ''; };
@@ -249,11 +249,11 @@ const Pr = (() => {
     return `<div class="ck pp" id="${domId(pfad)}">
       <div class="q"><b>${e(pk.id)}</b> ${e(pk.q)}</div>
       <div class="mut prkr">${e(pk.kr)} <i>(${e(pk.gr)})</i></div>
-      ${segBtns(pfad, R_WERTE, v.w, dis, 'ampel')}
+      ${segBtns(pfad, R_WERTE, v.w, dis, 'ampel', 'G')}
       ${BEFUND.has(v.w) ? `<div class="prbef">
-        <div class="row"><label class="f grow"><span>Ort (Gang/Feld/Ebene)</span><input type="text" data-prf="${pfad}.ort" value="${e(v.ort || '')}" ${dis}></label>
+        <div class="row"><label class="f grow"><span>Ort (Gang/Feld/Ebene)</span><input type="text" data-pf="F" data-prf="${pfad}.ort" value="${e(v.ort || '')}" ${dis}></label>
           <label class="f grow"><span>Bauteil</span><input type="text" data-prf="${pfad}.bauteil" value="${e(v.bauteil || '')}" ${dis}></label></div>
-        <div class="f"><span>Maßnahmen (mehrere möglich)</span><div class="prcodes">${CODES.map(([c, t]) => `<label class="chk"><input type="checkbox" data-prcode="${pfad}" value="${c}" ${codesVon(v).includes(c) ? 'checked' : ''} ${dis}> ${c}: ${e(t)}</label>`).join('')}</div></div>
+        <div class="f" data-pf="F" data-prmass="${pfad}"><span>Maßnahmen (mehrere möglich)</span><div class="prcodes">${CODES.map(([c, t]) => `<label class="chk"><input type="checkbox" data-prcode="${pfad}" value="${c}" ${codesVon(v).includes(c) ? 'checked' : ''} ${dis}> ${c}: ${e(t)}</label>`).join('')}</div></div>
         <label class="f"><span>Frist</span><input type="text" data-prf="${pfad}.frist" value="${e(v.frist || '')}" ${dis}></label></div>` : ''}
       <div class="row prnote"><input type="text" class="grow" placeholder="${BEFUND.has(v.w) ? 'Befund / Art der Abweichung' : 'Bemerkung'}" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
       ${daumen(fotos, pfad, dis)}
@@ -262,7 +262,7 @@ const Pr = (() => {
   function orgPunkt(p, pk, fotos, dis) {
     const pfad = `o.${pp(pk.id)}`, v = p.org[pk.id] || {};
     return `<div class="ck pp" id="${domId(pfad)}"><div class="q"><b>${e(pk.id)}</b> ${e(pk.q)}</div>
-      ${segBtns(pfad, O_WERTE, v.w, dis)}
+      ${segBtns(pfad, O_WERTE, v.w, dis, '', 'F')}
       <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung" data-prf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${kamera(pfad, dis)}</div>
       ${daumen(fotos, pfad, dis)}</div>`;
   }
@@ -300,8 +300,8 @@ const Pr = (() => {
   function anlageHtml(p, a, i, fotos, dis) {
     const z = anlageStand(a);
     const feld = f => f.opt
-      ? `<label class="f"><span>${e(f.t)}</span><select data-prf="a.${a.id}.stamm.${f.k}" ${dis}><option value=""></option>${f.opt.map(o => `<option ${a.stamm[f.k] === o ? 'selected' : ''}>${e(o)}</option>`).join('')}</select></label>`
-      : `<label class="f"><span>${e(f.t)}${(a.stammQuelle || {})[f.k] === 'schild' ? ' <span class="badge prschildb" title="per Texterkennung vom Schildfoto übernommen, vom Prüfer bestätigt">vom Schild</span>' : ''}</span><input type="text" ${f.num ? 'inputmode="numeric"' : ''} data-prf="a.${a.id}.stamm.${f.k}" value="${e(a.stamm[f.k] || '')}" ${dis}></label>`;
+      ? `<label class="f"><span>${e(f.t)}</span><select ${f.k === 'bereich' ? 'data-pf="G"' : ''} data-prf="a.${a.id}.stamm.${f.k}" ${dis}><option value=""></option>${f.opt.map(o => `<option ${a.stamm[f.k] === o ? 'selected' : ''}>${e(o)}</option>`).join('')}</select></label>`
+      : `<label class="f"><span>${e(f.t)}${(a.stammQuelle || {})[f.k] === 'schild' ? ' <span class="badge prschildb" title="per Texterkennung vom Schildfoto übernommen, vom Prüfer bestätigt">vom Schild</span>' : ''}</span><input type="text" ${f.k === 'bereich' ? 'data-pf="G"' : ''} ${f.num ? 'inputmode="numeric"' : ''} data-prf="a.${a.id}.stamm.${f.k}" value="${e(a.stamm[f.k] || '')}" ${dis}></label>`;
     return `<details class="card pran" id="an_${e(a.id)}" ${i === 0 || !a.stamm.bereich ? 'open' : ''}>
       <summary><b>Anlage ${i + 1}${a.stamm.bereich ? ': ' + e(a.stamm.bereich) : ''}</b> <span class="badge ${z.rot ? 'warn' : ''}">${e(z.ergebnis)}</span>
         <span class="mut">${z.rot ? z.rot + ' rot · ' : ''}${z.orange ? z.orange + ' orange · ' : ''}${z.gruen ? z.gruen + ' grün · ' : ''}${z.offen ? z.offen + ' offen' : ''}</span></summary>
@@ -309,7 +309,7 @@ const Pr = (() => {
       ${Bst.etikettZeile(a, `a.${a.id}`, dis)}
       <details class="sec" ${a.id === offenSchild || (a.schild && a.schild.vorschlag) ? 'open' : ''}><summary>Weitere Stammdaten der Anlage (Schild, PRSES, Lasten)</summary><div class="body">${R_STAMM.filter(f => !['bereich', 'art'].includes(f.k)).map(feld).join('')}
         <div class="row">${kamera(`a.${a.id}`, dis)}<span class="mut">Foto Belastungsschild/Typenschild</span></div>${daumen(fotos, `a.${a.id}`, dis)}${schildHtml(a, fotos, dis)}</div></details>
-      ${R.map(g => `<h3 class="prg">${e(g.g)}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
+      ${R.map((g, gi) => `<h3 class="prg">${e(g.g)}${gi ? '' : '<span data-pfsum="G"></span>'}</h3>${g.p.map(pk => regalPunkt(p, a, pk, fotos, dis)).join('')}`).join('')}
       <h3 class="prg">Prüfplakette</h3>
       <div class="row"><label class="chk"><input type="checkbox" data-prf="a.${a.id}.plakette.an" ${a.plakette.an ? 'checked' : ''} ${dis}> Prüfplakette angebracht</label>
         <label class="f"><span>nächste Prüfung (Monat/Jahr)</span><input type="month" data-prf="a.${a.id}.plakette.bis" value="${e(a.plakette.bis || '')}" ${dis}></label></div>
@@ -318,11 +318,11 @@ const Pr = (() => {
     </details>`;
   }
   function leiterHtml(p, l, i, fotos, dis) {
-    const sel = (k, liste, leer) => `<select data-prf="l.${l.id}.${k}" ${dis}><option value="">${leer || ''}</option>${liste.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${e(v)}" ${l[k] === v ? 'selected' : ''}>${e(t)}</option>`; }).join('')}</select>`;
+    const sel = (k, liste, leer) => `<select ${{ erg: 'data-pf="P"', art: 'data-pf="G"' }[k] || ''} data-prf="l.${l.id}.${k}" ${dis}><option value="">${leer || ''}</option>${liste.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${e(v)}" ${l[k] === v ? 'selected' : ''}>${e(t)}</option>`; }).join('')}</select>`;
     const nM = Object.values(l.punkte).filter(v => v.w === 'mangel').length;
     return `<details class="card prle" id="le_${e(l.id)}" ${!l.erg || i === p.leitern.length - 1 || l.id === p._neu ? 'open' : ''}>
       <summary><b>Leiter ${e(l.nr || i + 1)}</b> ${l.art ? e(wertTxt(L_ARTEN, l.art)) : ''} ${l.erg ? `<span class="badge ${l.erg === 'io' ? 'ok' : 'warn'}">${e(wertTxt(L_ERG, l.erg))}</span>` : '<span class="badge">offen</span>'}${nM ? ` <span class="mut">${nM} Mangel</span>` : ''}</summary>
-      <div class="row"><label class="f grow"><span>Nr. beim Kunden</span><input type="text" data-prf="l.${l.id}.nr" value="${e(l.nr)}" ${dis}></label>
+      <div class="row"><label class="f grow"><span>Nr. beim Kunden</span><input type="text" data-pf="G" data-prf="l.${l.id}.nr" value="${e(l.nr)}" ${dis}></label>
         <label class="f grow"><span>Art</span>${sel('art', L_ARTEN)}</label></div>
       <div class="row"><label class="f grow"><span>Werkstoff</span>${sel('werkstoff', L_WERKSTOFF)}</label>
         <label class="f grow"><span>Standort</span><input type="text" data-prf="l.${l.id}.standort" value="${e(l.standort)}" ${dis}></label></div>
@@ -369,7 +369,7 @@ const Pr = (() => {
           ${!zu ? '<p><button type="button" class="btn" data-act="prAnlageNeu">+ Weitere Regalanlage</button></p>' : ''}`;
       } else {
         const z = leiterStand(p);
-        inhalt = `<details class="card" open><summary><b>Organisation (einmal je Termin)</b></summary>${L_ORG.map(pk => orgPunkt(p, pk, fotos, dis)).join('')}</details>
+        inhalt = `<details class="card" open><summary><b>Organisation (einmal je Termin)</b><span data-pfsum="F"></span></summary>${L_ORG.map(pk => orgPunkt(p, pk, fotos, dis)).join('')}</details>
           <h3>Leitern und Tritte (${p.leitern.length}) <span class="mut">${z.io} i. O. · ${z.mangel} Mangel · ${z.aus} ausgesondert${z.offen ? ' · ' + z.offen + ' offen' : ''}</span></h3>
           ${p.leitern.map((l, i) => leiterHtml(p, l, i, fotos, dis)).join('')}
           ${!zu ? '<p><button type="button" class="btn" data-act="prLeiterNeu">+ Weitere Leiter</button></p>' : ''}`;
@@ -377,13 +377,13 @@ const Pr = (() => {
       return `<h2>${TEIL[p.teil]}</h2>
         <p class="mut">${e(k.name || '')} · ${e(kundeArt(k))}</p>
         <div class="card">
-          <div class="row"><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></div>
+          <div class="row"><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span>${Pflicht.badge(p)}</div>${zu ? Pflicht.kasten(p) : ''}
           <div class="row" style="margin-top:8px">
-            <label class="f grow"><span>Datum</span><input type="date" data-prf="datum" value="${e(p.datum)}" ${dis}></label>
+            <label class="f grow"><span>Datum</span><input type="date" data-pf="P" data-prf="datum" value="${e(p.datum)}" ${dis}></label>
             <label class="f grow"><span>Beginn</span><input type="time" data-prf="beginn" value="${e(hhmm(p.beginn))}" ${dis}></label>
             <label class="f grow"><span>Ende</span><input type="time" data-prf="ende" value="${e(hhmm(p.ende))}" ${dis}></label>
           </div>
-          ${p.teil === 'regal' ? `<label class="f"><span>Prüfart</span><select data-prf="pruefart" ${dis}>${PRUEFARTEN.map(x => `<option ${p.pruefart === x ? 'selected' : ''}>${e(x)}</option>`).join('')}</select></label>` : ''}
+          ${p.teil === 'regal' ? `<label class="f"><span>Prüfart</span><select data-pf="G" data-prf="pruefart" ${dis}>${PRUEFARTEN.map(x => `<option ${p.pruefart === x ? 'selected' : ''}>${e(x)}</option>`).join('')}</select></label>` : ''}
           ${k.typ === 'asd' ? `<label class="f"><span>Leistungsnummer ASD (optional)</span><input type="text" inputmode="numeric" data-prf="leistung.nr" value="${e(p.leistung.nr || '')}" ${dis}></label>
             <p class="mut">Wird nur mitgeschrieben, nichts geht nach myASI. Nummer vorher gegen den Leistungskatalog prüfen; eine eigene Nummer für Regal-/Leiterprüfung ist bisher nicht bekannt.</p>` : ''}
         </div>
@@ -423,7 +423,7 @@ const Pr = (() => {
     const alle = (await DB.all('pruefungen')).sort((a, b) => (b.datum + b.id).localeCompare(a.datum + a.id));
     const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
     const pruefungen = () => `
-      <div class="list card">${alle.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
+      <div class="list card">${alle.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${e(kunden[p.kundeId] ? kunden[p.kundeId].name : '?')}<br><span class="mut">${TEIL[p.teil]} · ${api.datumDE(p.datum)}</span></span>${Pflicht.badge(p)}<span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine Prüfungen in diesem Gerät</span>'}</div>
       <p class="mut">Grundlagen: Regal nach Vorlage Rev02 (DIN EN 15635, DGUV Information 208-043 und 208-061), Leiter nach DGUV Information 208-016 und TRBS 2121 Teil 2. Wissensbasis in Drive: myASI/_Module/06_Regal_und_Leiterpruefung.</p>`;
     const waehlen = teil => () => Menue.kundeWaehlen('pr', k => `#pr/neu~${encodeURIComponent(k.id)}~${teil}`);
     return Menue.seite('pr', arg, 'Regal- und Leiterprüfung', [
@@ -440,7 +440,7 @@ const Pr = (() => {
     const l = (await DB.byIndex('pruefungen', 'kunde', k.id)).filter(p => !teil || p.teil === teil).sort((a, b) => b.datum.localeCompare(a.datum));
     const neu = t => `<a class="btn pri" href="#pr/neu~${e(k.id)}~${t}">Neue ${TEIL[t]}</a>`;
     return `<details class="card" id="kPr${teil}"><summary class="btn"><b>${teil ? TEIL[teil] + 'en' : 'Regal- und Leiterprüfungen'} (${l.length})</b></summary>
-      <div class="list card">${l.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${api.datumDE(p.datum)} · ${TEIL[p.teil]}</span><span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine in diesem Gerät</span>'}</div>
+      <div class="list card">${l.map(p => `<div class="lrow"><a href="#pr/${e(p.id)}"><span class="grow">${api.datumDE(p.datum)} · ${TEIL[p.teil]}</span>${Pflicht.badge(p)}<span class="badge ${p.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[p.status]}</span></a>${Vorgang.wegKnopf('prLoeschen', p.id)}</div>`).join('') || '<span class="mut">keine in diesem Gerät</span>'}</div>
       <p>${teil ? neu(teil) : `${neu('regal')} ${neu('leiter')}`} ${await Bst.knopf(k, teil)}</p>
     </details>`;
   }
@@ -630,8 +630,9 @@ const Pr = (() => {
         const anz = Math.max(1, Math.min(50, parseInt(feld && feld.value, 10) || 1));
         const p0 = await DB.get('pruefungen', id), v0 = p0.leitern.find(l => l.id === lid);
         if (!v0) return true;
-        if (!v0.erg) { api.toast('Bitte zuerst das Ergebnis dieser Leiter wählen.', 5000); return true; }
-        if (!confirm(`${anz} weitere Leiter(n) wie Leiter ${v0.nr || p0.leitern.indexOf(v0) + 1} anlegen?\n\nÜbernommen werden Art, Werkstoff, Standort, Typ, Norm, alle Prüfpunkte, Ergebnis „${wertTxt(L_ERG, v0.erg)}“ und Plakette. Fotos und Bemerkungen nicht.`)) return true;
+        const ok = v0.erg ? 'ok' : await Pflicht.fragen('Leitern übernehmen', [{ s: 'P', t: 'Ergebnis dieser Leiter', z: `[data-prf="l.${lid}.erg"]` }], { folge: `${anz === 1 ? 'Die weitere Leiter wird' : `${anz} weitere Leitern werden`} ohne Ergebnis angelegt und ${anz === 1 ? 'gilt' : 'gelten'} als nicht geprüft.` });
+        if (!ok) return true;
+        if (ok === 'ok' && !confirm(`${anz} weitere Leiter(n) wie Leiter ${v0.nr || p0.leitern.indexOf(v0) + 1} anlegen?\n\nÜbernommen werden Art, Werkstoff, Standort, Typ, Norm, alle Prüfpunkte, Ergebnis „${wertTxt(L_ERG, v0.erg)}“ und Plakette. Fotos und Bemerkungen nicht.`)) return true;
         const p = await aendern(id, x => {
           const v = x.leitern.find(l => l.id === lid); if (!v) return;
           let pos = x.leitern.indexOf(v), nr = v.nr;
@@ -661,25 +662,23 @@ const Pr = (() => {
         const p = await DB.get('pruefungen', id);
         if (await Logo.fehlt(p.logo, await DB.get('kunden', p.kundeId))) return true;
         const fotos = await fotosVon(id);
-        const warn = pruefen(p, fotos), fehlt = await Bst.offenIn(p, await DB.get('kunden', p.kundeId));
+        const { luecken, warn } = pruefen(p, fotos), fehlt = await Bst.offenIn(p, await DB.get('kunden', p.kundeId));
         if (fehlt.length) warn.push(`Im Bestand, aber nicht in dieser Prüfung: ${fehlt.slice(0, 8).map(Bst.name).join('; ')}${fehlt.length > 8 ? ` und ${fehlt.length - 8} weitere` : ''}`);
-        let ende = p.ende;
-        if (!ende) {
-          const j = new Date();
-          if (!confirm(`Es ist kein Ende eingetragen. Ende auf jetzt (${hhmm(j.toISOString())} Uhr) setzen?\n\nAbbrechen: Ende selbst eintragen.`)) return true;
-          ende = j.toISOString();
-        }
+        const ende = p.ende || new Date().toISOString();
+        if (!p.ende) warn.push({ t: `Kein Ende eingetragen. „Trotzdem weiter“ setzt das Ende auf jetzt (${hhmm(ende)} Uhr).`, z: '[data-prf="ende"]' });
         if (p.beginn && new Date(ende) <= new Date(p.beginn)) { api.toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return true; }
-        if (warn.length && !confirm('Hinweise:\n- ' + warn.join('\n- ') + '\n\nTrotzdem abschließen?')) return true;
-        Busy.aus();
+        if (!(await Uf.sifa(true))) luecken.push({ s: 'G', t: 'Unterschrift des Prüfers (in Drive nicht gefunden, das Feld bleibt leer)' });
         // Unterschrift ist ein eigener Schritt davor (Marco 22.12.); hier nur noch prüfen, ob sie vorliegt
-        if (!p.sig && !confirm('Es liegt keine Unterschrift des Auftraggebers vor. Ohne Unterschrift speichern?\n\nAbbrechen: zuerst „Unterschrift des Auftraggebers einholen“.')) return true;
+        if (!p.sig) warn.push('Keine Unterschrift des Auftraggebers, das Feld bleibt frei für die Unterschrift auf Papier');
+        const ok = await Pflicht.fragen(TEIL[p.teil], luecken, { hin: warn, kunde: await DB.get('kunden', p.kundeId), folge: 'Fehlendes steht im Protokoll als „offen“ oder „nicht geprüft“, nie als „i. O.“. Die Prüfung bleibt als unvollständig markiert und lässt sich ergänzen.' });
+        if (!ok) return true;
+        Busy.aus();
         const png = p.sig || null;
-        if (!Vorgang.okFrage(TEIL[p.teil])) return true;
+        if (ok !== 'weiter' && !Vorgang.okFrage(TEIL[p.teil])) return true;
         await Vorgang.abschliessen({ was: TEIL[p.teil], okSchonGefragt: true, sync: () => api.sync({ art: 'pruefung', id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('pruefungen', id)) || {}).status === 'synchronisiert',
           setzen: async () => {
-            await aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
+            await aendern(id, x => { x.ende = ende; if (png && !x.sig) { x.sig = png; x.sigAm = new Date().toISOString(); } x.pfOffen = Pflicht.vermerk(luecken); x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); });
             await inBestand(id);
           } });
         return true;
@@ -731,27 +730,32 @@ const Pr = (() => {
     return false;
   }
   // Hinweise vor dem Abschluss (nicht blockierend)
+  // luecken: fehlende Angaben nach Stufen (js/pflicht.js), warn: übrige Hinweise
   function pruefen(p, fotos) {
-    const w = [];
+    const w = [], L = [], dazu = (s, t, z) => L.push({ s, t, z });
     const mitFoto = new Set(fotos.map(f => f.ref || ''));
     if (p.teil === 'regal') {
       p.anlagen.forEach((a, i) => {
         const z = anlageStand(a);
-        if (z.offen) w.push(`Anlage ${i + 1}: ${z.offen} Prüfpunkt(e) ohne Eintrag`);
-        if (!a.stamm.bereich) w.push(`Anlage ${i + 1}: Bereich/Halle fehlt`);
-        const ohne = R_PUNKTE.filter(pk => BEFUND.has((a.punkte[pk.id] || {}).w) && (!mitFoto.has(`a.${a.id}.p.${pp(pk.id)}`) || !(a.punkte[pk.id].ort || '').trim()));
-        if (ohne.length) w.push(`Anlage ${i + 1}: Befund ohne Foto oder Ort bei ${ohne.map(x => x.id).join(', ')}`);
+        if (z.offen) dazu('G', `Anlage ${i + 1}: ${z.offen} Prüfpunkt(e) ohne Eintrag`, `#an_${a.id} .seg.pflicht`);
+        if (!a.stamm.bereich) dazu('G', `Anlage ${i + 1}: Bereich/Halle`, `[data-prf="a.${a.id}.stamm.bereich"]`);
+        const bef = R_PUNKTE.filter(pk => BEFUND.has((a.punkte[pk.id] || {}).w)), pf = pk => `a.${a.id}.p.${pp(pk.id)}`, namen = l => l.map(x => x.id).join(', ');
+        const ort = bef.filter(pk => !(a.punkte[pk.id].ort || '').trim()), mass = bef.filter(pk => !codesVon(a.punkte[pk.id]).length), foto = bef.filter(pk => !mitFoto.has(pf(pk)));
+        if (ort.length) dazu('F', `Anlage ${i + 1}: Ort des Befunds bei ${namen(ort)}`, `[data-prf="${pf(ort[0])}.ort"]`);
+        if (mass.length) dazu('F', `Anlage ${i + 1}: Maßnahme zum Befund bei ${namen(mass)}`, `[data-prmass="${pf(mass[0])}"]`);
+        if (foto.length) w.push(`Anlage ${i + 1}: Befund ohne Foto bei ${namen(foto)}`);
       });
     } else {
       const oOffen = L_ORG.filter(pk => !(p.org[pk.id] || {}).w).length;
-      if (oOffen) w.push(`Organisation: ${oOffen} Punkt(e) ohne Eintrag`);
+      if (oOffen) dazu('F', `Organisation: ${oOffen} Punkt(e) ohne Eintrag`, '.seg.pflicht');
       p.leitern.forEach((l, i) => {
-        if (!l.erg) w.push(`Leiter ${l.nr || i + 1}: kein Ergebnis`);
-        if (!l.art) w.push(`Leiter ${l.nr || i + 1}: Art fehlt`);
+        if (!l.erg) dazu('P', `Leiter ${l.nr || i + 1}: Ergebnis`, `[data-prf="l.${l.id}.erg"]`);
+        if (!(l.nr || '').trim()) dazu('G', `Leiter ${i + 1}: Nummer beim Kunden`, `[data-prf="l.${l.id}.nr"]`);
+        if (!l.art) dazu('G', `Leiter ${l.nr || i + 1}: Art`, `[data-prf="l.${l.id}.art"]`);
         if (l.erg === 'io' && Object.values(l.punkte).some(v => v.w === 'mangel')) w.push(`Leiter ${l.nr || i + 1}: Ergebnis i. O., aber Mangel angekreuzt`);
       });
     }
-    return w;
+    return { luecken: L, warn: w };
   }
 
   // ---------- Prüfprotokoll als Word (ohne Vorlage, Arial 10 pt) ----------
@@ -803,7 +807,7 @@ const Pr = (() => {
       B.push(titel('Mängel und Maßnahmen'));
       B.push(m.length ? tabelle([450, 1100, 1700, 2450, 850, 2100, 988], ['Nr.', 'Anlage, Ort', 'Prüfpunkt, Bauteil', 'Befund', 'Ampel', 'Maßnahme, Frist', 'Foto'],
         m.map((r, j) => [String(j + 1), `A${r.i + 1}${r.v.ort ? ', ' + r.v.ort : ''}`, `${r.pk.id} ${r.pk.q}${r.v.bauteil ? '\n' + r.v.bauteil : ''}`, r.v.n || '',
-          { t: wertTxt(R_WERTE, r.v.w), fill: FARBE[r.v.w], b: 1 }, `${codesTxt(r.v, '\n')}${r.v.frist ? '\n' + r.v.frist : ''}`, fotosZu(`a.${r.a.id}.p.${pp(r.pk.id)}`)]))
+          { t: wertTxt(R_WERTE, r.v.w), fill: FARBE[r.v.w], b: 1 }, `${codesTxt(r.v, '\n') || 'Maßnahme offen'}${r.v.frist ? '\n' + r.v.frist : ''}`, fotosZu(`a.${r.a.id}.p.${pp(r.pk.id)}`)]))
         : txt('Zum Zeitpunkt der Prüfung wurden keine Schäden festgestellt.'));
       B.push(txt('Maßnahmen-Code: i instand setzen, m montieren/ergänzen, e ersetzen, z zentrisch einlagern, s entladen und sperren, u umlagern/Last reduzieren, o organisieren, io in Ordnung (keine Maßnahme). Spalten „verantwortlich“ und „erledigt am“ führt der Betreiber.', { sz: 18, before: 60 }));
       // Je Anlage: Stammdaten und Prüfliste
@@ -821,10 +825,10 @@ const Pr = (() => {
     } else {
       const s = leiterStand(p);
       B.push(titel('Ergebnis der Prüfung'));
-      B.push(txt(`${p.leitern.length} Leiter(n) und Tritt(e) geprüft: ${s.io} ohne Mangel, ${s.mangel} mit Mangel (instand setzen), ${s.aus} ausgesondert${s.offen ? ', ' + s.offen + ' ohne Ergebnis' : ''}.`));
+      B.push(txt(`${s.offen ? `${p.leitern.length} Leiter(n) und Tritt(e) erfasst, ${p.leitern.length - s.offen} geprüft:` : `${p.leitern.length} Leiter(n) und Tritt(e) geprüft:`} ${s.io} ohne Mangel, ${s.mangel} mit Mangel (instand setzen), ${s.aus} ausgesondert${s.offen ? ', ' + s.offen + ' nicht geprüft' : ''}.`));
       B.push(tabelle([800, 1700, 1200, 1900, 1800, 1100, 1138], ['Nr.', 'Art', 'Werkstoff', 'Standort', 'Ergebnis', 'Plakette bis', 'Foto'],
-        p.leitern.flatMap((l, i) => [[l.nr || String(i + 1), wertTxt(L_ARTEN, l.art), l.werkstoff, [l.standort, l.etikett ? 'Etikett ' + l.etikett : ''].filter(Boolean).join('\n'), { t: wertTxt(L_ERG, l.erg) || 'offen', fill: FARBE[l.erg] || '' },
-          l.erg === 'aus' ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')]])));
+        p.leitern.flatMap((l, i) => [[l.nr || String(i + 1), wertTxt(L_ARTEN, l.art) || 'offen', l.werkstoff, [l.standort, l.etikett ? 'Etikett ' + l.etikett : ''].filter(Boolean).join('\n'), { t: wertTxt(L_ERG, l.erg) || 'nicht geprüft', fill: FARBE[l.erg] || '' },
+          l.erg === 'aus' || !l.erg ? '' : monatDE(l.bis), fotos.filter(f => (f.ref || '').startsWith(`l.${l.id}`)).map(f => f.nr).join(', ')]])));
       const m = [];
       p.leitern.forEach((l, i) => { leiterZu(l).forEach(pk => { const v = l.punkte[pk.id] || {}, ref = `l.${l.id}.p.${pp(pk.id)}`, mitFoto = fotos.some(f => f.ref === ref);
           if (v.w === 'mangel' || mitFoto) m.push([l.nr || String(i + 1), `${pk.id} ${pk.q}`, v.n || (v.w === 'mangel' ? '' : wertTxt(L_WERTE, v.w) || ''), v.w === 'mangel' ? wertTxt(L_ERG, l.erg) : '', fotoZelle(r => r === ref)]); });
@@ -916,7 +920,7 @@ const Pr = (() => {
           punkte: R_PUNKTE.map(pk => ({ id: pk.id, frage: pk.q, kriterium: pk.kr, grundlage: pk.gr, ...(a.punkte[pk.id] || {}) })) })) : undefined,
         organisation: p.teil === 'leiter' ? L_ORG.map(pk => ({ id: pk.id, frage: pk.q, ...(p.org[pk.id] || {}) })) : undefined,
         leitern: p.teil === 'leiter' ? p.leitern.map((l, j) => ({ nr: l.nr || String(j + 1), etikett: l.etikett || '', bestandId: l.bid || null, art: wertTxt(L_ARTEN, l.art), werkstoff: l.werkstoff, standort: l.standort, typ: l.typ, norm: l.norm,
-          ergebnis: wertTxt(L_ERG, l.erg), plaketteBis: l.erg === 'aus' ? null : l.bis, bemerkung: l.n || '',
+          ergebnis: wertTxt(L_ERG, l.erg) || 'nicht geprüft', plaketteBis: l.erg === 'aus' || !l.erg ? null : l.bis, bemerkung: l.n || '',
           punkte: leiterZu(l).map(pk => ({ id: pk.id, frage: pk.q, ...(l.punkte[pk.id] || {}) })) })) : undefined,
         fotos: fotos.map(f => ({ nr: f.nr, datei: f.dateiname, driveId: f.driveId, zuordnung: f.ref || null, zuordnungText: refText(p, f.ref), aufgenommen: f.aufgenommen })),
         uebertragen: new Date().toISOString()

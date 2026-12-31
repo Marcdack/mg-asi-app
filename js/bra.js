@@ -159,29 +159,30 @@ const Bra = (() => {
     const out = [];
     for (const p of PUNKTE) { const x = v.p[p.k] || {}; if (x.w === 'nio') out.push({ ...x, ref: p.k, punkt: p.n, titel: str(x.titel) || p.titel, gr: p.gr, g: p.g }); }
     for (const x of v.x) out.push({ ...x, w: 'nio', ref: 'x.' + x.id, punkt: '', gr: str(x.gr), g: 'Weitere Feststellungen' });
-    for (const p of PUNKTE) { const x = v.p[p.k] || {}; if (x.w === 'offen') out.push({ n: x.n, w: 'offen', code: 'NV', ref: p.k, punkt: p.n, titel: p.q, gr: p.gr, g: p.g, ort: '', wer: '', frist: '' }); }
+    for (const p of PUNKTE) { const x = v.p[p.k] || {}; if (x.w === 'offen' || (!x.w && v.status !== 'entwurf')) out.push({ n: str(x.n) || (x.w ? '' : 'nicht geprüft'), w: 'offen', code: 'NV', ref: p.k, punkt: p.n, titel: p.q, gr: p.gr, g: p.g, ort: '', wer: '', frist: '' }); }
     return out.map((x, i) => ({ ...x, f: 'F' + String(i + 1).padStart(2, '0') }));
   }
 
   // ---------- Ansichten ----------
   const domId = p => 'bp_' + p.replace(/\./g, '-');
-  const feld = (t, pfad, w, dis, x = {}) => `<label class="f ${x.kl || ''}"><span>${t}</span>${x.opt ? `<select data-braf="${e(pfad)}" ${dis}>${Psa.opt(x.opt, w || '', x.leer)}</select>` : x.rows ? `<textarea rows="${x.rows}" data-braf="${e(pfad)}" ${x.ph ? `placeholder="${e(x.ph)}"` : ''} ${dis}>${e(w || '')}</textarea>` : `<input type="${x.typ || 'text'}" ${x.zahl ? 'inputmode="decimal"' : ''} data-braf="${e(pfad)}" value="${e(w || '')}" ${x.ph ? `placeholder="${e(x.ph)}"` : ''} ${dis}>`}</label>${x.dik ? Dik.knopf(`[data-braf="${pfad}"]`, dis) : ''}`;
+  const pf = x => x.pf ? Pflicht.attr(x.pf) : '';
+  const feld = (t, pfad, w, dis, x = {}) => `<label class="f ${x.kl || ''}"><span>${t}</span>${x.opt ? `<select data-braf="${e(pfad)}"${pf(x)} ${dis}>${Psa.opt(x.opt, w || '', x.leer)}</select>` : x.rows ? `<textarea rows="${x.rows}" data-braf="${e(pfad)}"${pf(x)} ${x.ph ? `placeholder="${e(x.ph)}"` : ''} ${dis}>${e(w || '')}</textarea>` : `<input type="${x.typ || 'text'}" ${x.zahl ? 'inputmode="decimal"' : ''} data-braf="${e(pfad)}"${pf(x)} value="${e(w || '')}" ${x.ph ? `placeholder="${e(x.ph)}"` : ''} ${dis}>`}</label>${x.dik ? Dik.knopf(`[data-braf="${pfad}"]`, dis) : ''}`;
   const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam">Foto<input type="file" accept="image/*" capture="environment" hidden data-brafoto="${e(ref)}" data-kamera="1"></label><label class="btn prcam">Galerie<input type="file" accept="image/*" multiple hidden data-brafoto="${e(ref)}"></label>`;
   const daumen = (fotos, ref, dis) => { const l = fotos.filter(x => x.ref === ref); return l.length ? `<div class="prthumbs">${l.map(x => `<img data-fthumb="${e(x.id)}" data-foto="${e(x.id)}" data-fototitel="Foto ${x.nr}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${x.nr}">`).join('')}</div>` : ''; };
-  const mangelHtml = (pfad, x, dis) => `${feld('Titel (höchstens 80 Zeichen)', pfad + '.titel', x.titel, dis)}<div class="row">${feld('Priorität', pfad + '.code', x.code, dis, { opt: CODES, leer: 'bitte wählen', kl: 'grow' })}${feld('Ort', pfad + '.ort', x.ort, dis, { kl: 'grow', ph: 'z. B. Lager, Tor 3' })}</div>
-      ${feld('Mögliche Folge', pfad + '.folge', x.folge, dis, { rows: 2 })}${feld('Sofortmaßnahme (freiwillig, bei P1 nötig)', pfad + '.sofort', x.sofort, dis)}${feld('Dauerhafte Maßnahme', pfad + '.mass', x.mass, dis, { rows: 2, dik: 1 })}
-      <div class="row">${feld('Art (STOP)', pfad + '.stop', x.stop, dis, { opt: STOP, leer: '–', kl: 'grow' })}${feld('Verantwortlich', pfad + '.wer', x.wer, dis, { kl: 'grow', ph: 'Funktion, z. B. Lagerleitung' })}</div>${feld('Frist, leer = sofort', pfad + '.frist', x.frist, dis, { typ: 'date' })}`.replace('>–<', '>keine<');
+  const mangelHtml = (pfad, x, dis) => `${feld('Titel (höchstens 80 Zeichen)', pfad + '.titel', x.titel, dis, { pf: 'P' })}<div class="row">${feld('Priorität', pfad + '.code', x.code, dis, { opt: CODES, leer: 'bitte wählen', kl: 'grow', pf: 'P' })}${feld('Ort', pfad + '.ort', x.ort, dis, { kl: 'grow', ph: 'z. B. Lager, Tor 3' })}</div>
+      ${feld('Mögliche Folge', pfad + '.folge', x.folge, dis, { rows: 2 })}${feld('Sofortmaßnahme (bei P1)', pfad + '.sofort', x.sofort, dis, { pf: x.code === 'P1' ? 'P' : '' })}${feld('Dauerhafte Maßnahme', pfad + '.mass', x.mass, dis, { rows: 2, dik: 1, pf: str(x.sofort) ? '' : 'P' })}
+      <div class="row">${feld('Art (STOP)', pfad + '.stop', x.stop, dis, { opt: STOP, leer: '–', kl: 'grow' })}${feld('Verantwortlich', pfad + '.wer', x.wer, dis, { kl: 'grow', pf: 'F', ph: 'Funktion, z. B. Lagerleitung' })}</div>${feld('Frist, leer = sofort', pfad + '.frist', x.frist, dis, { typ: 'date' })}`.replace('>–<', '>keine<');
   function punktHtml(p, v, fotos, dis) {
-    const x = v.p[p.k] || {}, pf = 'p.' + p.k;
+    const x = v.p[p.k] || {}, pn = 'p.' + p.k;
     return `<div class="ck pp" id="${domId(p.k)}"><div class="q"><b>${p.n}</b> ${e(p.q)}<br><span class="mut">${e(p.gr)}</span></div>
-      <div class="seg prw" role="group">${WERTE.map(([a, t]) => `<button type="button" data-act="braWert" data-id="${p.k}" data-v="${a}" aria-pressed="${x.w === a}" ${dis}>${t}</button>`).join('')}</div>
-      ${x.w === 'nio' ? `${feld('Was ist festgestellt?', pf + '.n', x.n, dis, { rows: 2, dik: 1 })}<div class="row prnote">${kamera(p.k, dis)}</div>` : `<div class="row prnote brnote"><input type="text" class="grow" placeholder="${x.w === 'offen' ? 'Was fehlt zur Beurteilung?' : 'Bemerkung'}" data-braf="${pf}.n" value="${e(x.n || '')}" ${dis}>${kamera(p.k, dis)}</div>`}${daumen(fotos, p.k, dis)}
-      ${x.w === 'nio' ? `<p class="mut">Titel, Folge und Maßnahme sind Vorschläge, bitte anpassen.</p>${mangelHtml(pf, x, dis)}` : ''}</div>`;
+      <div class="seg prw" role="group" data-pf="P" data-pfo>${WERTE.map(([a, t]) => `<button type="button" data-act="braWert" data-id="${p.k}" data-v="${a}" aria-pressed="${x.w === a}" ${dis}>${t}</button>`).join('')}</div>
+      ${x.w === 'nio' ? `${feld('Was ist festgestellt?', pn + '.n', x.n, dis, { rows: 2, dik: 1, pf: 'P' })}<div class="row prnote">${kamera(p.k, dis)}</div>` : `<div class="row prnote brnote"><input type="text" class="grow" placeholder="${x.w === 'offen' ? 'Was fehlt zur Beurteilung?' : 'Bemerkung'}" data-braf="${pn}.n" value="${e(x.n || '')}" ${dis}>${kamera(p.k, dis)}</div>`}${daumen(fotos, p.k, dis)}
+      ${x.w === 'nio' ? `<p class="mut">Titel, Folge und Maßnahme sind Vorschläge, bitte anpassen.</p>${mangelHtml(pn, x, dis)}` : ''}</div>`;
   }
-  const grZahl = (g, v) => { const l = PUNKTE.filter(p => p.g === g), w = p => (v.p[p.k] || {}).w, m = l.filter(p => w(p) === 'nio').length, o = l.filter(p => !w(p)).length; return `<b>${e(g)}</b> <span class="mut">${l.length - o}/${l.length} beurteilt</span>${m ? ` <span class="badge fr-d">${m} n. i. O.</span>` : ''}`; };
+  const grZahl = (g, v) => { const l = PUNKTE.filter(p => p.g === g), w = p => (v.p[p.k] || {}).w, m = l.filter(p => w(p) === 'nio').length, o = l.filter(p => !w(p)).length; return `<b>${e(g)}</b> <span class="mut">${l.length - o}/${l.length} beurteilt</span>${m ? ` <span class="badge fr-d">${m} n. i. O.</span>` : ''} ${Pflicht.sum('PF')}`; };
   function flaecheHtml(f, dis, eins) {
     const p = 'f.' + f.id;
-    return `<div class="ck">${feld('Bereich', p + '.name', f.name, dis, { ph: 'z. B. Lager' })}<div class="row">${feld('Grundfläche in m²', p + '.qm', f.qm, dis, { zahl: 1, kl: 'grow' })}${feld('Geschosse', p + '.gesch', f.gesch, dis, { zahl: 1, kl: 'grow' })}${feld('Brandgefährdung', p + '.gef', f.gef, dis, { opt: [['normal', 'normal'], ['erhöht', 'erhöht']], leer: 'bitte wählen', kl: 'grow' })}</div>
+    return `<div class="ck">${feld('Bereich', p + '.name', f.name, dis, { ph: 'z. B. Lager' })}<div class="row">${feld('Grundfläche in m²', p + '.qm', f.qm, dis, { zahl: 1, kl: 'grow', pf: 'F' })}${feld('Geschosse', p + '.gesch', f.gesch, dis, { zahl: 1, kl: 'grow' })}${feld('Brandgefährdung', p + '.gef', f.gef, dis, { opt: [['normal', 'normal'], ['erhöht', 'erhöht']], leer: 'bitte wählen', kl: 'grow', pf: 'F' })}</div>
       ${f.l.map(l => `<div class="row">${feld('Anzahl Löscher', `${p}.l.${l.id}.n`, l.n, dis, { zahl: 1, kl: 'grow' })}${feld('Brandklasse A', `${p}.l.${l.id}.a`, l.a, dis, { opt: Object.entries(LE_A).map(([t, n]) => [t, `${t} (${n} LE)`]), leer: 'keine', kl: 'grow' })}${feld('Brandklasse B', `${p}.l.${l.id}.b`, l.b, dis, { opt: Object.entries(LE_B).map(([t, n]) => [t, `${t} (${n} LE)`]), leer: 'keine', kl: 'grow' })}</div>${dis || f.l.length < 2 ? '' : `<p><button type="button" class="btn del" data-act="braWeg" data-id="${p}.l.${l.id}">Löschertyp entfernen</button></p>`}`).join('')}
       <div id="${domId(p)}-erg">${bedarfHtml(f)}</div>${dis ? '' : `<p class="row wrap"><button type="button" class="btn" data-act="braLoeNeu" data-id="${f.id}">+ weiterer Löschertyp</button>${eins ? '' : ` <button type="button" class="btn del" data-act="braWeg" data-id="${p}">Bereich entfernen</button>`}</p>`}</div>`;
   }
@@ -207,15 +208,15 @@ const Bra = (() => {
     return `${Psa.kopfTitel(WAS, k)}${Psa.kopfKarte(v)}
         <p>${v.besuchId ? `Zusatz zur Begehung${b ? ` vom <a href="#besuch/${e(b.id)}">${api.datumDE(b.datum)}</a>` : ''}. Beim Speichern kommen die Mängel als Feststellungen und alle Fotos in diese Begehung.` : 'Eigenständige Begehung mit eigenem Bericht.'}</p>
         ${v.vorher ? `<p class="mut">Bereiche, Löscher und Fristen sind aus der Begehung vom ${api.datumDE(v.vorher)} übernommen, bitte prüfen.</p>` : ''}
-        ${feld('Datum', 'datum', v.datum, dis, { typ: 'date' })}${feld('Begangene Bereiche', 'bereiche', v.bereiche, dis, { ph: 'z. B. Lager, Werkstatt, Büro' })}${feld('Teilgenommen (Funktion)', 'teilnehmer', v.teilnehmer, dis, { ph: 'z. B. Lagerleitung' })}
-        <div class="row">${feld('Beschäftigte', 'besch', v.besch, dis, { zahl: 1, kl: 'grow' })}${feld('Schichten', 'schichten', v.schichten, dis, { zahl: 1, kl: 'grow' })}</div></div>
+        ${feld('Datum', 'datum', v.datum, dis, { typ: 'date', pf: 'P' })}${feld('Begangene Bereiche', 'bereiche', v.bereiche, dis, { ph: 'z. B. Lager, Werkstatt, Büro', pf: 'F' })}${feld('Teilgenommen (Funktion)', 'teilnehmer', v.teilnehmer, dis, { ph: 'z. B. Lagerleitung' })}
+        <div class="row">${feld('Beschäftigte', 'besch', v.besch, dis, { zahl: 1, kl: 'grow', pf: 'F' })}${feld('Schichten', 'schichten', v.schichten, dis, { zahl: 1, kl: 'grow' })}</div></div>
       <h3>Prüfpunkte</h3>${LISTE_P.map(([g], i) => `<details class="card" id="bg_${i}"><summary id="bgs_${i}">${grZahl(g, v)}</summary>${PUNKTE.filter(p => p.g === g).map(p => punktHtml(p, v, fotos, dis)).join('')}
         ${dis ? '' : `<p><button type="button" class="btn" data-act="braRest" data-id="${i}">Übrige Punkte sind i. O.</button></p>`}</details>`).join('')}
-      <h3>Weitere Feststellungen (${v.x.length})</h3>${v.x.map(x => `<div class="card" id="${domId('x.' + x.id)}">${feld('Was ist festgestellt?', `x.${x.id}.n`, x.n, dis, { rows: 2, dik: 1 })}${feld('Grundlage (freiwillig)', `x.${x.id}.gr`, x.gr, dis)}<div class="row prnote">${kamera('x.' + x.id, dis)}</div>${daumen(fotos, 'x.' + x.id, dis)}${mangelHtml('x.' + x.id, x, dis)}${dis ? '' : Vorgang.wegKnopf('braWeg', 'x.' + x.id)}</div>`).join('')}
+      <h3>Weitere Feststellungen (${v.x.length})</h3>${v.x.map(x => `<div class="card" id="${domId('x.' + x.id)}">${feld('Was ist festgestellt?', `x.${x.id}.n`, x.n, dis, { rows: 2, dik: 1, pf: 'P' })}${feld('Grundlage (freiwillig)', `x.${x.id}.gr`, x.gr, dis)}<div class="row prnote">${kamera('x.' + x.id, dis)}</div>${daumen(fotos, 'x.' + x.id, dis)}${mangelHtml('x.' + x.id, x, dis)}${dis ? '' : Vorgang.wegKnopf('braWeg', 'x.' + x.id)}</div>`).join('')}
       ${dis ? '' : '<p><button type="button" class="btn" data-act="braXNeu">+ Weitere Feststellung</button></p>'}
       ${dis && !v.notizen ? '' : `<h3>Allgemeine Notizen</h3><div class="card">${feld('Eindrücke, Absprachen, Merkpunkte ohne einzelnen Mangel', 'notizen', v.notizen, dis, { rows: 4, dik: 1 })}<p class="mut">Nur für die Bearbeitung, steht nicht in der Prüfliste für den Kunden.</p></div>`}
       ${freiHtml(v, fotos, dis)}
-      <details class="card" id="bg_fl"><summary><b>Löscherbedarf</b> <span class="mut">Grundausstattung nach ASR A2.2</span></summary>${v.fl.map(f => flaecheHtml(f, dis, v.fl.length < 2)).join('')}${dis ? '' : '<p><button type="button" class="btn" data-act="braFlNeu">+ Bereich</button></p>'}
+      <details class="card" id="bg_fl"><summary><b>Löscherbedarf</b> <span class="mut">Grundausstattung nach ASR A2.2</span> ${Pflicht.sum('F')}</summary>${v.fl.map(f => flaecheHtml(f, dis, v.fl.length < 2)).join('')}${dis ? '' : '<p><button type="button" class="btn" data-act="braFlNeu">+ Bereich</button></p>'}
         <p class="mut">LE = Löschmitteleinheiten. Es zählt die Brandklasse mit dem kleineren Wert, nicht vorhandene Brandklassen auf „keine“ lassen. Zusätzliche Löscher bei erhöhter Brandgefährdung gehören nicht zur Grundausstattung.</p></details>
       <details class="card" id="bg_bsh"><summary><b>Brandschutzhelfer</b></summary><div id="braHelfer">${helferHtml(v)}</div><div class="row">${feld('Vorhanden', 'helfer', v.helfer, dis, { zahl: 1, kl: 'grow' })}${feld('davon Ausbildung aktuell', 'helferOk', v.helferOk, dis, { zahl: 1, kl: 'grow' })}${feld('Vorgeschlagene Zahl', 'helferSoll', v.helferSoll, dis, { zahl: 1, kl: 'grow' })}</div></details>
       <details class="card" id="bg_fr"><summary><b>Fristen</b></summary>${fristHtml(v, dis)}<p class="mut">Die Startwerte stehen unter Fristen und Mängel. Änderungen hier gelten für diesen Kunden.</p></details>
@@ -231,7 +232,7 @@ const Bra = (() => {
   async function vorgaenge(k) {   // im Gerät und aus Drive, neueste zuerst; k: nur dieser Kunde
     const lokal = (await DB.all('brand')).filter(v => !k || v.kundeId === k.id), ids = new Set(lokal.map(v => v.id)), nach = Object.fromEntries((await DB.all('kunden')).map(x => [x.id, x]));
     const t = (name, d, z) => `${k ? '' : e(name) + '<br>'}<span class="${k ? '' : 'mut'}">${WAS} · ${api.datumDE(d)}${z ? ' · Zusatz' : ''}</span>`;
-    return [...lokal.map(v => ({ d: v.datum + v.zeit, h: `<div class="lrow"><a href="#bra/${e(v.id)}"><span class="grow">${t((nach[v.kundeId] || {}).name || '?', v.datum, v.besuchId)}</span><span class="badge ${v.status === 'synchronisiert' ? 'ok' : ''}">${Psa.STATUS[v.status]}</span></a>${Vorgang.wegKnopf('braLoeschen', v.id)}</div>` })),
+    return [...lokal.map(v => ({ d: v.datum + v.zeit, h: `<div class="lrow"><a href="#bra/${e(v.id)}"><span class="grow">${t((nach[v.kundeId] || {}).name || '?', v.datum, v.besuchId)}</span><span class="badge ${v.status === 'synchronisiert' ? 'ok' : ''}">${Psa.STATUS[v.status]}</span>${Pflicht.badge(v)}</a>${Vorgang.wegKnopf('braLoeschen', v.id)}</div>` })),
       ...(await alle()).filter(x => !ids.has(x.id) && (!k || gehoert(x, k))).map(x => ({ d: x.datum + x.zeit, h: `<div class="lrow"><a href="https://drive.google.com/file/d/${e(x.pdfId || x.docxId)}/view" target="_blank" rel="noopener"><span class="grow">${t(x.kundeName, x.datum, x.zusatz)}</span><span class="badge ok">in Drive ↗</span></a>${Vorgang.wegKnopf('braLoeschen', x.id)}</div>` }))].sort((a, b) => b.d.localeCompare(a.d)).map(x => x.h);
   }
   // Vorlagen der Gruppe Brandschutz (Brandschutzordnung, Aushänge) als Kacheln
@@ -292,6 +293,10 @@ const Bra = (() => {
     if (t[0] === 'f') { const x = v.fl.find(y => y.id === t[1]); if (x) setze(domId('f.' + x.id) + '-erg', bedarfHtml(x)); }
     if (t[0] === 'fr' || f === 'datum') for (const x of fristen(v)) setze(domId('fr.' + x.k), fristStand(x));
     if (f === 'besch') setze('braHelfer', helferHtml(v));
+    if (t[0] === 'p' || t[0] === 'x') {   // Sofortmaßnahme und Maßnahme: was Pflicht ist, hängt von Priorität und Sofortmaßnahme ab
+      const x = ziel(v, t), m = (n, an) => { const d = document.querySelector(`[data-braf="${t.join('.')}.${n}"]`); if (d) d.dataset.pf = an ? 'P' : ''; };
+      if (x) { m('sofort', x.code === 'P1'); m('mass', !str(x.sofort)); }
+    }
   }
   async function neuZeichnen(id, p) {
     const v = await DB.get('brand', id), d = document.getElementById(domId(p.k)); if (d) d.outerHTML = punktHtml(p, v, await fotosVon(id), '');
@@ -299,28 +304,31 @@ const Bra = (() => {
     Foto.nachRender && Foto.nachRender();
   }
   function pruefen(v) {
-    const sperre = [], hin = [], l = befunde(v), m = l.filter(x => x.w === 'nio'), nz = (x, t) => { if (x.length) (t[0] === '!' ? sperre : hin).push(`${t.replace('!', '')}: ${x.map(y => y.punkt || y.titel || 'weitere Feststellung').join(', ')}`); };
-    const ohne = PUNKTE.filter(p => !(v.p[p.k] || {}).w).map(p => p.n);
-    if (ohne.length) sperre.push(`Noch nicht beurteilt: ${ohne.join(', ')}. Was nicht geprüft wurde, bitte auf „offen“ setzen.`);
-    nz(m.filter(x => !str(x.n)), '!Festgestelltes nicht beschrieben'); nz(m.filter(x => !x.code), '!Priorität fehlt'); nz(m.filter(x => !str(x.titel)), '!Titel fehlt');
-    nz(m.filter(x => !str(x.mass) && !str(x.sofort)), '!Maßnahme fehlt'); nz(m.filter(x => x.code === 'P1' && !str(x.sofort)), '!Sofortmaßnahme fehlt bei P1');
-    nz(m.filter(x => !str(x.wer)), 'Verantwortliche nicht angegeben'); nz(m.filter(x => !x.frist && x.code !== 'P1'), 'Ohne Frist, gilt als sofort'); nz(l.filter(x => x.w === 'offen' && !str(x.n)), 'Offen ohne Angabe, was fehlt');
-    if (!str(v.bereiche)) hin.push('Begangene Bereiche nicht angegeben');
+    const L = [], hin = [], l = befunde(v), m = l.filter(x => x.w === 'nio'), name = x => x.punkt || str(x.titel) || 'weitere Feststellung', sel = (x, f) => `[data-braf="${x.ref.startsWith('x.') ? x.ref : 'p.' + x.ref}.${f}"]`;
+    const nz = (s, x, t, f) => { if (x.length) L.push({ s, t: `${t}: ${x.map(name).join(', ')}`, z: sel(x[0], f) }); }, hz = (x, t) => { if (x.length) hin.push(`${t}: ${x.map(name).join(', ')}`); };
+    const ohne = PUNKTE.filter(p => !(v.p[p.k] || {}).w);
+    if (ohne.length) L.push({ s: 'P', t: `${ohne.length} ${ohne.length === 1 ? 'Prüfpunkt' : 'Prüfpunkte'} nicht beurteilt: ${ohne.slice(0, 12).map(p => p.n).join(', ')}${ohne.length > 12 ? ' und weitere' : ''}`, z: '#' + domId(ohne[0].k) });
+    nz('P', m.filter(x => !str(x.n)), 'Mangel ohne Beschreibung', 'n'); nz('P', m.filter(x => !str((x.ref.startsWith('x.') ? x : v.p[x.ref]).titel)), 'Mangel ohne Titel', 'titel'); nz('P', m.filter(x => !x.code), 'Mangel ohne Priorität', 'code');
+    nz('P', m.filter(x => !str(x.mass) && !str(x.sofort)), 'Mangel ohne Maßnahme', 'mass'); nz('P', m.filter(x => x.code === 'P1' && !str(x.sofort)), 'P1 ohne Sofortmaßnahme', 'sofort');
+    nz('F', m.filter(x => !str(x.wer)), 'Mangel ohne Verantwortliche', 'wer'); hz(m.filter(x => !x.frist && x.code !== 'P1'), 'Ohne Frist, gilt als sofort'); hz(l.filter(x => x.w === 'offen' && !str(x.n)), 'Offen ohne Angabe, was fehlt');
+    if (!str(v.bereiche)) L.push({ s: 'F', t: 'Begangene Bereiche', z: '[data-braf="bereiche"]' });
+    if (!zahlVon(v.besch)) L.push({ s: 'F', t: 'Zahl der Beschäftigten (für die Brandschutzhelfer)', z: '[data-braf="besch"]' });
+    const qm = v.fl.find(f => !bedarf(f).qm), gef = v.fl.find(f => !f.gef);
+    if (qm) L.push({ s: 'F', t: 'Grundfläche je Bereich (für den Löscherbedarf)', z: `[data-braf="f.${qm.id}.qm"]` });
+    if (gef) L.push({ s: 'F', t: 'Brandgefährdung je Bereich', z: `[data-braf="f.${gef.id}.gef"]` });
     // Widersprüche zwischen Rechnung und Beurteilung
     const w = k => (v.p[k] || {}).w, fl = v.fl.filter(f => bedarf(f).qm), helfer = str(v.helfer) === '' ? null : Math.round(zahlVon(v.helfer));
-    if (!fl.length) hin.push('Löscherbedarf nicht berechnet, keine Grundfläche eingetragen');
     if (fl.some(f => bedarf(f).fehlt) && w('4_1') === 'io') hin.push('Nach der Berechnung fehlen Löschmitteleinheiten, Punkt 4.1 steht auf i. O.');
-    if (fl.some(f => !f.gef)) hin.push('Brandgefährdung nicht für alle Bereiche angegeben');
     if (helfer !== null && helfer < helferMin(v) && w('1_6') === 'io') hin.push('Weniger Brandschutzhelfer als 5 % der Beschäftigten, Punkt 1.6 steht auf i. O.');
     for (const [k, p] of [['loescher', '4_7'], ['unterw', '1_5'], ['helfer', '1_7'], ['uebung', '2_10']]) if (fristen(v).find(f => f.k === k).stand === 'ueber' && w(p) === 'io') hin.push(`Frist überfällig (${FRISTEN.find(f => f[0] === k)[1]}), Punkt ${VON[p].n} steht auf i. O.`);
-    return { sperre, hin };
+    return { luecken: L, hin };
   }
   // Zusatz: Mängel als vor Ort erfasste Feststellungen in den Besuch schreiben, Fotos als Kopie. Erneutes Speichern ersetzt sie.
   async function inBesuch(id) {
     const v = await DB.get('brand', id), b = v.besuchId && await DB.get('besuche', v.besuchId); if (!v.besuchId) return false;
     if (!b || b.status !== 'erfassung') return !!v.inBegehung;
     const l = befunde(v).filter(x => x.w === 'nio'), vor = `br_${v.id}_`, fid = x => vor + x.ref, fotos = await fotosVon(id);
-    const bereich = 'Brandschutz', neu = l.map(x => ({ id: fid(x), bereich, notiz: `${str(x.titel)}. ${str(x.n)}${str(x.ort) ? ` Ort: ${str(x.ort)}.` : ''}${x.gr ? `\nGrundlage: ${x.gr}` : ''}`, massnahme: [x.sofort, x.mass].map(str).filter(Boolean).join('. ').replace(/([.!?])\. /, '$1 '), wer: str(x.wer), frist: x.code === 'P1' ? '' : x.frist || '', sofort: x.code === 'P1' }));
+    const bereich = 'Brandschutz', neu = l.map(x => ({ id: fid(x), bereich, notiz: `${str(x.titel) || 'Brandschutzmangel'}. ${str(x.n) || 'Beschreibung offen.'}${str(x.ort) ? ` Ort: ${str(x.ort)}.` : ''}${x.gr ? `\nGrundlage: ${x.gr}` : ''}`, massnahme: [x.sofort, x.mass].map(str).filter(Boolean).join('. ').replace(/([.!?])\. /, '$1 '), wer: str(x.wer), frist: x.code === 'P1' ? '' : x.frist || '', sofort: x.code === 'P1' }));
     // Kopien heißen brk_<Foto>. Ausschnitte, die in der Begehung entstanden sind, gehören nicht dazu und bleiben.
     const alt = (await DB.byIndex('dateien', 'besuch', b.id)).filter(f => f.id.startsWith('brk_') && (f.br === v.id || String(f.fst || '').startsWith(vor))), soll = fotos.filter(f => mitDrive(f) || l.some(x => x.ref === f.ref));
     for (const f of alt) if (!soll.some(x => 'brk_' + x.id === f.id)) await DB.del('dateien', f.id);
@@ -338,15 +346,14 @@ const Bra = (() => {
     await kette; const v = await DB.get('brand', id), k = await DB.get('kunden', v.kundeId);
     if (!k) { api.toast('Kunde ist nicht im Gerät.'); return; }
     if (await Logo.fehlt(v.logo, k)) return;
-    const { sperre, hin } = pruefen(v), b = v.besuchId && await DB.get('besuche', v.besuchId); Busy.aus();
-    if (sperre.length) { await Vorgang.meldung('Vor dem Speichern ergänzen', sperre.join('\n')); return; }
+    const { luecken, hin } = pruefen(v), b = v.besuchId && await DB.get('besuche', v.besuchId); Busy.aus();
     if (v.besuchId && (!b || b.status !== 'erfassung')) hin.push('Die zugehörige Begehung ist schon abgeschlossen oder nicht im Gerät. Neue oder geänderte Mängel und Fotos kommen nicht mehr hinein, die Mängel stehen nur in der Prüfliste und unter Fristen und Mängel');
     if (!(await fotosVon(id)).some(mitDrive)) hin.push('Keine Fotos aufgenommen oder ausgewählt, eine Fotoauswertung ist dann nicht möglich');
     if (!(await Uf.sifa(true))) hin.push(`${Uf.FEHLT}, das Feld bleibt leer`);
     if (!v.sig) hin.push('Keine Unterschrift des Kunden, das Feld bleibt für die Unterschrift auf Papier frei');
-    if (hin.length && !confirm('Hinweise:\n- ' + hin.join('\n- ') + '\n\nTrotzdem speichern?')) return;
+    if (!(await Pflicht.fragen(WAS, luecken, { hin, kunde: k, folge: 'Nicht beurteilte Prüfpunkte stehen in der Prüfliste als „nicht geprüft“, fehlende Texte als „offen“. Die Begehung bleibt als unvollständig markiert und lässt sich ergänzen.' }))) return;
     await Vorgang.abschliessen({ was: WAS, sync: () => api.sync({ art: 'brand', id }), render: api.render, toast: api.toast, angekommen: async () => ((await DB.get('brand', id)) || {}).status === 'synchronisiert',
-      setzen: async () => { const in_ = b && b.status === 'erfassung' ? await inBesuch(id) : false; await aendern(id, x => { x.status = 'bereit'; x.inBegehung = in_; }); } });
+      setzen: async () => { const in_ = b && b.status === 'erfassung' ? await inBesuch(id) : false; await aendern(id, x => { x.pfOffen = Pflicht.vermerk(luecken); x.status = 'bereit'; x.inBegehung = in_; }); } });
   }
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id || ''; if (!act || !act.startsWith('bra')) return false;
@@ -428,13 +435,13 @@ const Bra = (() => {
     const W = Word.Formular, d = Word.dokument(), O = [], DE = api.datumDE, bef = befunde(v), fNr = Object.fromEntries(bef.map(x => [x.ref, x.f])), fotos = await fotosVon(v.id);
     const farbe = (t, f) => ({ t, b: 1, jc: 'center', fill: f ? W.F[f] : '' }), wert = { io: farbe('i. O.', 'gruen'), nio: farbe('n. i. O.', 'rot'), offen: farbe('offen', 'gelb'), entf: { t: 'entfällt', jc: 'center' } };
     await Psa.anfang(d, O, v, k, 'Prüfliste Brandschutzbegehung', '§§ 5 und 10 Arbeitsschutzgesetz, § 4 und Anhang 2.2, 2.3 Arbeitsstättenverordnung, ASR A2.2, ASR A2.3', vorschau);
-    O.push(W.daten([['Unternehmen', k.name], ['Anschrift', Psa.adresse(k)], ['Datum, Anlass', `${DE(v.datum)}, ${v.besuchId ? 'Zusatz zur Begehung Arbeitssicherheit' : 'eigenständige Brandschutzbegehung'}`], ['Begangene Bereiche', v.bereiche], ['Begehung durch', `${Psa.PERSON}, ${ROLLE}`], ['Teilgenommen', v.teilnehmer], ['Beschäftigte / Schichten', [v.besch || 'nicht angegeben', v.schichten].filter(Boolean).join(' / ')]]));
+    O.push(W.daten([['Unternehmen', k.name], ['Anschrift', Psa.adresse(k)], ['Datum, Anlass', `${DE(v.datum)}, ${v.besuchId ? 'Zusatz zur Begehung Arbeitssicherheit' : 'eigenständige Brandschutzbegehung'}`], ['Begangene Bereiche', str(v.bereiche) || 'offen'], ['Begehung durch', `${Psa.PERSON}, ${ROLLE}`], ['Teilgenommen', v.teilnehmer], ['Beschäftigte / Schichten', [v.besch || 'nicht angegeben', v.schichten].filter(Boolean).join(' / ')]]));
     O.push(W.titel('Prüfpunkte'), W.raster([1.1, 6.2, 3.9, 1.7, 4.1], ['Nr.', 'Prüfpunkt', 'Grundlage', 'Ergebnis', 'Bemerkung'], LISTE_P.flatMap(([g]) => [g, ...PUNKTE.filter(p => p.g === g).map(p => { const x = v.p[p.k] || {}; return [p.n, p.q, p.gr, wert[x.w] || farbe('nicht geprüft', 'gelb'), [x.w === 'nio' ? `siehe ${fNr[p.k]}` : str(x.n)].filter(Boolean).join('')]; })])));
     O.push(W.klein(`Ergebnis: i. O. / n. i. O. / offen / entfällt. ${v.besuchId ? 'Die Mängel stehen auch im Bericht der Begehung Arbeitssicherheit.' : 'F-Nummern: Feststellungen unten.'} Die ASR geben Lösungen mit Vermutungswirkung vor. Andere Lösungen mit gleicher Sicherheit sind möglich, der Betrieb muss sie begründen.`));
     const m = bef.filter(x => x.w === 'nio'), z = [];
     for (const x of m) {
       let bild = ''; for (const f of fotos.filter(y => y.ref === x.ref)) { const s = await d.masse(f.blob); bild += Word.par(d.bild(f.blob, s.w, s.h, 3 * 360000, 3.6 * 360000, `Foto ${f.nr}`), { after: 0, jc: 'center' }) + Word.txt(`Foto ${f.nr}`, { sz: 14, after: 0, jc: 'center' }); }
-      z.push([{ t: x.f, b: 1 }, `${x.titel}\n${str(x.n)}${str(x.ort) ? `\nOrt: ${x.ort}` : ''}${str(x.folge) ? `\nFolge: ${x.folge}` : ''}`, [str(x.sofort) ? `Sofort: ${x.sofort}` : '', str(x.mass)].filter(Boolean).join('\n'), `${x.code}\n${x.wer || ''}\n${x.frist ? 'bis ' + DE(x.frist) : 'sofort'}`, bild ? { xml: bild } : '']);
+      z.push([{ t: x.f, b: 1 }, `${str(x.titel) || 'ohne Titel'}\n${str(x.n) || 'Beschreibung offen'}${str(x.ort) ? `\nOrt: ${x.ort}` : ''}${str(x.folge) ? `\nFolge: ${x.folge}` : ''}`, [str(x.sofort) ? `Sofort: ${x.sofort}` : x.code === 'P1' ? 'Sofort: offen' : '', str(x.mass)].filter(Boolean).join('\n') || 'offen', `${x.code || 'Priorität offen'}\n${str(x.wer) || 'verantwortlich: offen'}\n${x.frist ? 'bis ' + DE(x.frist) : 'sofort'}`, bild ? { xml: bild } : '']);
     }
     O.push(W.titel('Feststellungen und Maßnahmen'), z.length ? W.raster([1.1, 5.4, 4.6, 2.7, 3.2], ['Nr.', 'Festgestellt', 'Maßnahme', 'Priorität, verantwortlich, Frist', 'Foto'], z) : Word.txt('Keine Mängel festgestellt.'));
     if (z.length) O.push(W.klein('P1 Sofortmaßnahme, P2 hohe Priorität, P3 mittlere Priorität, P4 Verbesserung.'));
@@ -456,7 +463,7 @@ const Bra = (() => {
   // ---------- Abgleich ----------
   // Feststellungen im Datenmodell des Berichts V5; Fotos mit Dateinamen
   const modell = (v, fotos) => befunde(v).map((x, i) => ({ nr: String(i + 1).padStart(2, '0'), punkt: x.punkt, fotos: fotos.filter(f => f.ref === x.ref).map(f => f.dateiname), ort: str(x.ort), titel: str(x.titel).slice(0, 80), feststellung: str(x.n), bewertung: str(x.folge), grundlage: x.gr, code: x.code, sofort: str(x.sofort), dauerhaft: str(x.mass), stop: x.stop || '', verantwortlich: str(x.wer), frist: x.frist || '', status: 'offen' }));
-  const eintrag = v => ({ zeit: v.zeit, zusatz: !!v.besuchId, inBegehung: !!v.inBegehung, p: Object.fromEntries(PUNKTE.map(p => [p.k, (v.p[p.k] || {}).w || ''])), maengel: befunde(v).filter(x => x.w === 'nio').map(x => ({ ref: x.ref, titel: x.titel, text: str(x.n), mass: [x.sofort, x.mass].map(str).filter(Boolean).join('; '), code: x.code, wer: str(x.wer), frist: x.frist || '' })),
+  const eintrag = v => ({ zeit: v.zeit, zusatz: !!v.besuchId, inBegehung: !!v.inBegehung, p: Object.fromEntries(PUNKTE.map(p => [p.k, (v.p[p.k] || {}).w || ''])), maengel: befunde(v).filter(x => x.w === 'nio').map(x => ({ ref: x.ref, titel: str(x.titel) || 'ohne Titel', text: str(x.n) || 'Beschreibung offen', mass: [x.sofort, x.mass].map(str).filter(Boolean).join('; '), code: x.code, wer: str(x.wer), frist: x.frist || '' })),
     fristen: fristen(v).filter(f => f.stand !== 'entf').map(f => ({ k: f.k, t: f.t, bis: f.bis })), basis: { fl: v.fl, fr: v.fr, bereiche: v.bereiche, besch: v.besch, schichten: v.schichten, helfer: v.helfer, helferOk: v.helferOk, helferSoll: v.helferSoll } });
   async function abgleich(kundenOrdner, appDir, nurId) {
     const offen = (await DB.all('brand')).filter(v => v.status === 'bereit' && (!nurId || v.id === nurId)), fehler = []; let n = 0, i = 0;

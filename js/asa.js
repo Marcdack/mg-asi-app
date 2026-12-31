@@ -140,7 +140,7 @@ const Asa = (() => {
   const sauber = s => String(s ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').trim();
   function felder(n, k, sifaTn) {
     const p = n.stufe === 'protokoll', leiter = n.teilnehmer.find(t => t.rolle === ROLLEN[0] && t.name && (!p || t.anwesend !== 'nein'));
-    return { 'Firma': k.name, 'Firma mit Anschrift': [k.name, adresse(k)].filter(Boolean).join(', '), 'Firma Anschrift': adresse(k), 'Firma Telefon': k.telefon, 'Kundennummer': k.nr, 'Ort': n.ort, 'Betriebsteil': n.betriebsteil, 'Bemerkung': n.bemerkung, 'Einladender': n.einladender,
+    return { 'Firma': k.name, 'Firma mit Anschrift': [k.name, adresse(k)].filter(Boolean).join(', '), 'Firma Anschrift': adresse(k), 'Firma Telefon': k.telefon, 'Kundennummer': k.nr, 'Ort': n.ort || (n.stufe === 'einladung' ? 'offen' : ''), 'Betriebsteil': n.betriebsteil, 'Bemerkung': n.bemerkung, 'Einladender': n.einladender || 'offen',
       'SiFa Name': sifaTn ? sifaTn.name : '', 'SiFa Firma': sifaTn ? sifaTn.firma : '', 'Beratung mit': leiter ? leiter.name : '',
       'Termin': [api.datumDE(n.datum), p ? zeitText(n.beginn, n.ende) : zeitText(n.plan.beginn, n.plan.ende)].filter(Boolean).join(', ') + (p && k.typ === 'asd' && n.ort ? `\nOrt: ${n.ort}` : ''),
       'Nächste Sitzung': n.naechste ? api.datumDE(n.naechste) : 'noch nicht festgelegt' };
@@ -157,9 +157,9 @@ const Asa = (() => {
         ['TN', n.teilnehmer.filter(t => t.name || t.rolle !== 'Sonstige').map(t => ({ art: 'TN', w: { Name: t.name || 'N. N.', Funktion: funktion(t) } }))]];
     }
     const box = an => an ? '☒' : '☐';
-    return [['TN', n.teilnehmer.filter(t => t.name || t.anwesend === 'ja').map(t => ({ art: 'TN', sig: t.anwesend !== 'nein' && t.sig, w: { Name: t.name, Firma: t.firma, Funktion: funktion(t), Unterschrift: t.anwesend === 'nein' ? 'nicht anwesend' : '' } }))],
+    return [['TN', n.teilnehmer.filter(t => t.name || t.anwesend === 'ja').map(t => ({ art: 'TN', sig: t.anwesend !== 'nein' && t.sig, w: { Name: t.name, Firma: t.firma, Funktion: funktion(t), Unterschrift: t.anwesend === 'nein' ? 'nicht anwesend' : t.anwesend ? '' : 'Anwesenheit offen' } }))],
       ['TOP', jeThema(n).flatMap(x => [{ art: 'TOP', w: { Nr: x.nr, Titel: x.t.titel, Notiz: x.t.notiz } },
-        ...x.ms.filter(y => y.m.text.trim()).map(y => ({ art: 'M', w: { Nr: y.nr, Text: y.m.text + herkunft(y.m), Wer: y.m.wer, Bis: y.m.bis ? api.datumDE(y.m.bis) : '', Ja: box(y.m.erl === 'ja'), Nein: box(y.m.erl === 'nein') } }))])]];
+        ...x.ms.filter(y => y.m.text.trim()).map(y => ({ art: 'M', w: { Nr: y.nr, Text: y.m.text + herkunft(y.m), Wer: y.m.wer || (y.m.erl === 'ja' ? '' : 'offen'), Bis: y.m.bis ? api.datumDE(y.m.bis) : y.m.erl === 'ja' ? '' : 'offen', Ja: box(y.m.erl === 'ja'), Nein: box(y.m.erl === 'nein') } }))])]];
   }
   async function word(n, k, v) {
     if (!v) throw new Error('Vorlage fehlt im Gerät (mit Netz „Vorlagen laden“).');
@@ -308,7 +308,7 @@ const Asa = (() => {
       return vorgang(arg);
     }
   };
-  const zeile = (n, t) => `<div class="lrow"><a href="#asa/${e(n.id)}"><span class="grow">${t}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${statusText(n)}</span></a>${Vorgang.wegKnopf('asaWeg', n.id)}</div>`;
+  const zeile = (n, t) => `<div class="lrow"><a href="#asa/${e(n.id)}"><span class="grow">${t}</span>${Pflicht.badge(n)}<span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${statusText(n)}</span></a>${Vorgang.wegKnopf('asaWeg', n.id)}</div>`;
   const zeileDrive = (x, t) => `<div class="lrow"><a href="#asa/-liste" data-act="asaHolen" data-busy="Sitzung wird aus Drive geladen" data-id="${e(x.id)}"><span class="grow">${t}</span><span class="badge ok">${statusText({ stufe: x.stufe, status: 'synchronisiert' })}</span></a>${Vorgang.wegKnopf('asaWeg', x.id)}</div>`;
   async function sitzungen(k, namen) {
     const lokal = (await DB.all('sitzungen')).filter(n => !k || n.kundeId === k.id), ids = new Set(lokal.map(n => n.id)), key = k && api.kSchl(k);
@@ -332,9 +332,9 @@ const Asa = (() => {
     offen.sort(nachTermin);
     const hinweis = await vorlagenHinweis();
     const neu = () => `${hinweis}
-      <div class="card"><label class="f"><span>Kunde</span><select id="asaKunde"><option value="">bitte wählen</option>
+      <div class="card"><label class="f"><span>Kunde</span><select id="asaKunde" data-pf="P"><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
-        ${wahl ? `${pflicht(wahl)}<p><a class="btn ye" href="#asa/neu~${e(wahl.id)}">Neue Sitzung</a></p>` : '<p class="mut">Danach „Neue Sitzung“. Teilnehmer, Themen und offene Maßnahmen kommen aus dem letzten Protokoll des Kunden.</p>'}</div>`;
+        ${wahl ? `${pflicht(wahl)}<p><a class="btn ye" href="#asa/neu~${e(wahl.id)}">Neue Sitzung</a></p>` : '<p class="mut">Danach „Neue Sitzung“. Teilnehmer, Themen und offene Maßnahmen kommen aus dem letzten Protokoll des Kunden.</p>' + Menue.spaeter('#asa/neu~KUNDEOFFEN')}</div>`;
     const massnahmen = () => `
       <div class="list card" id="asaOffen">${offen.slice(0, 50).map(x => mZeile(x.m, x.k, x.k.name)).join('') || '<span class="mut">keine</span>'}</div>
       ${offen.length > 50 ? `<p class="mut">Die 50 dringendsten von ${offen.length}. Alle stehen beim jeweiligen Kunden.</p>` : ''}`;
@@ -378,17 +378,17 @@ const Asa = (() => {
     const uhr = (f, t, w) => `<div class="asauhr">${feld(f, t, w, 'time')}${zu ? '' : `<button type="button" class="btn" data-act="asaJetzt" data-id="${e(id)}" data-f="${f}">Jetzt</button>`}</div>`;
     return `<h2>ASA-Sitzung: ${STUFE[n.stufe]}</h2>
       <p class="mut">${e(k.name || 'Kunde nicht im Gerät')} · ${e(kundeArt(k))}</p>
-      <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${statusText(n)}</span></div>
+      <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${statusText(n)}</span> ${Pflicht.badge(n)}${zu ? Pflicht.kasten(n) : ''}</div>
       ${n.konflikt ? `<div class="hint"><span class="badge warn">Zwei Stände</span> Diese Sitzung wurde auf einem anderen Gerät geändert. Welcher Stand gilt?<br>
         <button type="button" class="btn" data-act="asaKonflikt" data-wahl="drive" data-id="${e(id)}" style="margin-top:6px">Stand aus Drive holen</button> <button type="button" class="btn" data-act="asaKonflikt" data-wahl="hier" data-id="${e(id)}">Diesen Stand behalten</button></div>` : ''}
       ${k.id && !v ? await vorlagenHinweis() || `<div class="hint">Vorlage „${vorlagenName(n.stufe, k)}“ fehlt im Gerät.</div>` : ''}
       ${zu ? ergebnis(n, k) : ''}
       <h3>Termin</h3>
       <div class="card">
-        <div class="asaz">${feld('datum', 'Datum', n.datum, 'date')}${p ? uhr('beginn', 'Beginn (tatsächlich)', n.beginn) + uhr('ende', 'Ende (tatsächlich)', n.ende) : feld('plan.beginn', 'Beginn', n.plan.beginn, 'time') + feld('plan.ende', 'voraussichtlich bis', n.plan.ende, 'time')}</div>
+        <div class="asaz">${feld('datum', 'Datum', n.datum, 'date', 'data-pf="P"')}${p ? uhr('beginn', 'Beginn (tatsächlich)', n.beginn) + uhr('ende', 'Ende (tatsächlich)', n.ende) : feld('plan.beginn', 'Beginn', n.plan.beginn, 'time', 'data-pf="F"') + feld('plan.ende', 'voraussichtlich bis', n.plan.ende, 'time')}</div>
         ${p && n.plan.beginn ? `<p class="mut">Eingeladen für ${zeitText(n.plan.beginn, n.plan.ende)}.</p>` : ''}
-        ${feld('ort', 'Ort (Raum, Anschrift oder Videokonferenz)', n.ort)}${feld('betriebsteil', 'Betriebsteil (freiwillig)', n.betriebsteil)}
-        ${p ? '' : feld('einladender', 'Einladung im Namen von (Arbeitgeber oder beauftragte Person)', n.einladender, 'text', 'list="asaKontakte"') + `<label class="f"><span>Zusätzlicher Text (freiwillig)</span><textarea data-asa="bemerkung" rows="2" ${dis}>${e(n.bemerkung)}</textarea></label>`}
+        ${feld('ort', 'Ort (Raum, Anschrift oder Videokonferenz)', n.ort, 'text', p ? '' : 'data-pf="F"')}${feld('betriebsteil', 'Betriebsteil (freiwillig)', n.betriebsteil)}
+        ${p ? '' : feld('einladender', 'Einladung im Namen von (Arbeitgeber oder beauftragte Person)', n.einladender, 'text', 'list="asaKontakte" data-pf="F"') + `<label class="f"><span>Zusätzlicher Text </span><textarea data-asa="bemerkung" rows="2" ${dis}>${e(n.bemerkung)}</textarea></label>`}
         <datalist id="asaKontakte">${kontakte.map(x => `<option value="${e(x)}">`).join('')}</datalist></div>
       <h3>Teilnehmer (${n.teilnehmer.length})</h3>
       ${p && !zu && n.teilnehmer.some(t => !t.anwesend) ? `<p><button type="button" class="btn" data-act="asaAlleDa" data-id="${e(id)}">Alle übrigen als anwesend eintragen</button></p>` : ''}
@@ -406,13 +406,13 @@ const Asa = (() => {
             <p class="mut">${p ? 'Zuerst unterschreiben lassen, dann speichern. ' : ''}Hochgeladen wird nur diese Sitzung, als Word nach ${ORDNER}.</p>`}
         <p><button type="button" class="btn" data-act="asaWord" data-id="${e(id)}" ${v ? '' : 'disabled'}>Vorschau herunterladen</button> ${Vorgang.wegKnopf('asaWeg', id, 'Aus der App entfernen')}</p></div>`;
   }
-  const seg = (act, werte, akt, attr, dis) => `<div class="seg">${werte.map(([w, t]) => `<button type="button" data-act="${act}" data-w="${w}" ${attr} aria-pressed="${akt === w}" ${dis}>${t}</button>`).join('')}</div>`;
+  const seg = (act, werte, akt, attr, dis, pf = '') => `<div class="seg" ${pf}>${werte.map(([w, t]) => `<button type="button" data-act="${act}" data-w="${w}" ${attr} aria-pressed="${akt === w}" ${dis}>${t}</button>`).join('')}</div>`;
   function teilnehmer(n, t, dis) {
     const p = n.stufe === 'protokoll', ref = `data-id="${e(n.id)}" data-e="${e(t.id)}"`, ein = (f, l, typ = 'text', x = '') => `<label class="f"><span>${l}</span><input type="${typ}" data-asat="${f}" data-e="${e(t.id)}" value="${e(t[f])}" ${x} ${dis}></label>`;
     return `<div class="asae"><div class="gefbf">
       <label class="f"><span>Rolle</span><select data-asat="rolle" data-e="${e(t.id)}" ${dis}>${ROLLEN.map(r => `<option ${r === (istSifa(t.rolle) ? ROLLEN[3] : t.rolle) ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       ${ein('name', 'Name', 'text', 'list="asaKontakte"')}${ein('firma', 'Firma')}${ein('funktion', 'Funktion / Tätigkeit (freiwillig)')}${p ? '' : ein('email', 'E-Mail (freiwillig)', 'email')}</div>
-      ${p ? `<div class="asaz">${seg('asaDa', [['ja', 'anwesend'], ['nein', 'nicht anwesend']], t.anwesend, ref, dis)}
+      ${p ? `<div class="asaz">${seg('asaDa', [['ja', 'anwesend'], ['nein', 'nicht anwesend']], t.anwesend, ref, dis, t.name.trim() ? 'data-pf="G"' : '')}
         ${t.sig ? `<img class="bn-sig" src="${e(t.sig.png)}" alt="Unterschrift ${e(t.name)}" style="max-height:56px">` : ''}
         ${dis || t.anwesend === 'nein' ? '' : `<button type="button" class="btn" data-act="asaSig" ${ref}>${t.sig ? 'Neu unterschreiben' : 'Unterschreiben'}</button>`}</div>` : ''}
       ${dis ? '' : `<p><button type="button" class="btn del" data-act="asaTnWeg" ${ref}>Teilnehmer löschen</button></p>`}</div>`;
@@ -427,9 +427,9 @@ const Asa = (() => {
   }
   function massnahme(n, m, nr, dis) {
     const ref = `data-id="${e(n.id)}" data-e="${e(m.id)}"`;
-    return `<div class="asam"><label class="f"><span>Maßnahme ${nr}${m.alt ? ` · aus Sitzung vom ${api.datumDE(m.seit)}` : ''}</span><textarea data-asam="text" data-e="${e(m.id)}" rows="2" ${dis}>${e(m.text)}</textarea></label>
-      <div class="gefbf"><label class="f"><span>Verantwortlich</span><input type="text" list="asaWer" data-asam="wer" data-e="${e(m.id)}" value="${e(m.wer)}" ${dis}></label>
-        <label class="f"><span>Umsetzung bis${m.erl !== 'ja' && spaet(m) ? ' <b class="badge warn">überfällig</b>' : ''}</span><input type="date" data-asam="bis" data-e="${e(m.id)}" value="${e(m.bis)}" ${dis}></label></div>
+    return `<div class="asam"><label class="f"><span>Maßnahme ${nr}${m.alt ? ` · aus Sitzung vom ${api.datumDE(m.seit)}` : ''}</span><textarea data-asam="text" data-pf="F" data-e="${e(m.id)}" rows="2" ${dis}>${e(m.text)}</textarea></label>
+      <div class="gefbf"><label class="f"><span>Verantwortlich</span><input type="text" list="asaWer" data-asam="wer" ${m.erl === 'ja' ? '' : 'data-pf="F"'} data-e="${e(m.id)}" value="${e(m.wer)}" ${dis}></label>
+        <label class="f"><span>Umsetzung bis${m.erl !== 'ja' && spaet(m) ? ' <b class="badge warn">überfällig</b>' : ''}</span><input type="date" data-asam="bis" ${m.erl === 'ja' ? '' : 'data-pf="F"'} data-e="${e(m.id)}" value="${e(m.bis)}" ${dis}></label></div>
       <div class="asaz"><span class="mut">Umsetzung erfolgt</span>${seg('asaErl', [['ja', 'ja'], ['nein', 'nein']], m.erl, ref, dis)}${dis || m.alt ? '' : `<button type="button" class="btn del" data-act="asaMWeg" ${ref}>Löschen</button>`}</div></div>`;
   }
   function ergebnis(n, k) {
@@ -451,21 +451,24 @@ const Asa = (() => {
   }
 
   // ---------- Knöpfe ----------
-  // Vor dem Abschluss: was fehlt oder auffällt. Nur Hinweise, keine Sperre (außer ohne Datum)
+  // Vor dem Abschluss: luecken = fehlende Angaben nach Stufen (js/pflicht.js), hin = was sonst auffällt
   function pruefen(n) {
-    const h = [], namen = l => l.map(t => t.name || t.rolle).join(', ');
+    const L = [], h = [], namen = l => l.map(t => t.name || t.rolle).join(', '), f = k => `[data-asa="${k}"]`, dazu = (s, t, z, x) => L.push({ s, t, z, ...x });
     if (n.stufe === 'einladung') {
-      if (!n.plan.beginn) h.push('Beginn fehlt.'); if (!n.ort.trim()) h.push('Ort fehlt.'); if (!n.einladender.trim()) h.push('Es steht nicht fest, in wessen Namen eingeladen wird.');
-      const o = n.teilnehmer.filter(t => !t.name.trim()); if (o.length) h.push(`Ohne Namen (erscheint als „N. N.“): ${namen(o)}.`);
-      return h;
+      if (!n.datum) dazu('P', 'Datum der Sitzung', f('datum'), { halt: true });
+      if (!n.plan.beginn) dazu('F', 'Beginn', f('plan.beginn')); if (!n.ort.trim()) dazu('F', 'Ort', f('ort')); if (!n.einladender.trim()) dazu('F', 'In wessen Namen eingeladen wird', f('einladender'));
+      const o = n.teilnehmer.filter(t => !t.name.trim()); if (o.length) h.push(`Ohne Namen (erscheint als „N. N.“): ${namen(o)}`);
+      return { luecken: L, hin: h };
     }
-    if (!n.beginn || !n.ende) h.push('Beginn oder Ende der Sitzung fehlt.'); else if (n.ende <= n.beginn) h.push('Das Ende liegt nicht nach dem Beginn.');
-    if (!n.teilnehmer.some(t => t.rolle === ROLLEN[0] && t.anwesend === 'ja')) h.push('Unternehmer oder Beauftragter ist nicht als anwesend eingetragen. Er gehört nach § 11 ASiG zum Ausschuss.');
-    const u = n.teilnehmer.filter(t => t.name && !t.anwesend), s = n.teilnehmer.filter(t => t.anwesend === 'ja' && !t.sig && !eigen(t)), m = n.massnahmen.filter(m => m.text.trim() && m.erl !== 'ja' && (!m.wer.trim() || !m.bis));
-    if (u.length) h.push(`Anwesenheit offen: ${namen(u)}.`); if (s.length) h.push(`Ohne Unterschrift: ${namen(s)}.`);
-    if (m.length) h.push(`${m.length} offene Maßnahme(n) ohne Verantwortlichen oder Termin.`);
-    if (n.massnahmen.some(m => !m.text.trim())) h.push('Maßnahmen ohne Text werden nicht übernommen.');
-    return h;
+    if (!n.datum) dazu('P', 'Datum der Sitzung (sonst gilt das heutige)', f('datum'));
+    const u = n.teilnehmer.filter(t => t.name && !t.anwesend), s = n.teilnehmer.filter(t => t.anwesend === 'ja' && !t.sig && !eigen(t)), M = n.massnahmen.filter(m => m.erl !== 'ja' && (m.text.trim() || m.wer.trim() || m.bis));
+    if (u.length) dazu('G', `Anwesenheit: ${namen(u)}`, `[data-act=asaDa][data-e="${u[0].id}"]`);
+    if (!n.teilnehmer.some(t => t.rolle === ROLLEN[0] && t.anwesend === 'ja')) h.push('Unternehmer oder Beauftragter ist nicht als anwesend eingetragen. Er gehört nach § 11 ASiG zum Ausschuss');
+    for (const [k, t] of [['text', 'Text'], ['wer', 'Verantwortliche'], ['bis', 'Termin']]) { const l = M.filter(m => Pflicht.fehlt(m[k])); if (l.length) dazu('F', `Maßnahmen ohne ${t}: ${l.length}`, `[data-asam=${k}][data-e="${l[0].id}"]`); }
+    if (!n.beginn || !n.ende) h.push('Beginn oder Ende der Sitzung fehlt'); else if (n.ende <= n.beginn) h.push('Das Ende liegt nicht nach dem Beginn');
+    if (s.length) h.push(`Ohne Unterschrift: ${namen(s)}`);
+    if (n.massnahmen.some(m => !m.text.trim() && !m.wer.trim() && !m.bis)) h.push('Ganz leere Maßnahmen werden nicht übernommen');
+    return { luecken: L, hin: h };
   }
   const alsUrl = b => new Promise((r, x) => { const f = new FileReader(); f.onload = () => r(f.result); f.onerror = () => x(f.error); f.readAsDataURL(b); });
   async function aktion(t) {
@@ -512,16 +515,18 @@ const Asa = (() => {
       case 'asaAbschluss': {
         const n = await DB.get('sitzungen', id), k = await DB.get('kunden', n.kundeId); if (!n || n.status !== 'entwurf' || !k) break;
         Busy.aus();
-        if (!n.datum) { api.toast('Bitte zuerst das Datum eintragen.', 5000); break; }
         if (await Logo.fehlt(n.logo && k.typ === 'ind', k)) break;
-        const h = pruefen(n); if (n.stufe === 'protokoll' && n.teilnehmer.some(eigen) && !(await Uf.sifa(true))) h.push(`${Uf.FEHLT}, im Protokoll bleibt das Feld leer.`); if (h.length && !confirm(`${h.join('\n')}\n\nTrotzdem speichern?`)) break;
+        const { luecken, hin: h } = pruefen(n); if (n.stufe === 'protokoll' && n.teilnehmer.some(eigen) && !(await Uf.sifa(true))) h.push(`${Uf.FEHLT}, im Protokoll bleibt das Feld leer.`);
+        const folge = n.stufe === 'einladung' ? (n.datum ? undefined : 'Ohne Datum bleibt die Einladung als Entwurf im Gerät. Du kannst inzwischen weiterarbeiten.') : 'Fehlendes steht im Protokoll als „offen“. Die Sitzung bleibt in der Übersicht als unvollständig markiert und lässt sich ergänzen.';
+        if (!(await Pflicht.fragen(`ASA-${STUFE[n.stufe]}`, luecken, { hin: h, kunde: k, folge }))) break;
         await Vorgang.abschliessen({ was: `ASA-${STUFE[n.stufe]}`, sync: () => api.sync({ art: 'sitzung', id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('sitzungen', id)) || {}).status === 'synchronisiert',
           setzen: async () => { const s = n.teilnehmer.find(p => istSifa(p.rolle) && p.name); if (s && !(await sifa(k))) await DB.setting('asaSifa', s.name);
             // Eigene Unterschrift im Protokoll, wenn Marco als Fachkraft teilgenommen und nicht selbst am Handy unterschrieben hat
             const u = n.stufe === 'protokoll' && s && eigen(s) ? await Uf.sifa(true) : null; let sig = null;
             if (u) { const bmp = await createImageBitmap(u); sig = { png: await alsUrl(u), w: bmp.width, h: bmp.height, am: new Date().toISOString() }; bmp.close(); }
-            await aendern(id, x => { if (sig) x.teilnehmer.find(p => p.id === s.id).sig = sig; x.status = 'bereit'; }); } });
+            await aendern(id, x => { if (sig) x.teilnehmer.find(p => p.id === s.id).sig = sig; x.pfOffen = Pflicht.vermerk(luecken); x.status = 'bereit';
+              if (x.stufe === 'protokoll') { x.datum = x.datum || heute(); for (const m of x.massnahmen) if (!m.text.trim() && (m.wer.trim() || m.bis)) m.text = 'offen'; } }); } });
         break;
       }
       case 'asaOeffnen': {

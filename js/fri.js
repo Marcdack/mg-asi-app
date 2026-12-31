@@ -97,13 +97,13 @@ const Fri = (() => {
     const jahr = plusMonate(j.datum, 12), bis = ym => /^\d{4}-\d{2}$/.test(ym || '') ? monatsEnde(ym) : jahr;
     const dazu = (stelle, wo, p, stufe) => m.push({ key: `p|${f.id}|${stelle}|${p.id}`, titel: p.frage, text: txt(wo, p.ort, p.bauteil, p.n), stufe, fristText: p.frist || '' });
     (j.anlagen || []).forEach((a, i) => {
-      frist.push(a.plakette && a.plakette.an ? bis(a.plakette.bis) : jahr);
+      frist.push((a.punkte || []).length && !a.punkte.some(p => p.w && p.w !== 'ng') ? j.datum : a.plakette && a.plakette.an ? bis(a.plakette.bis) : jahr);
       for (const p of a.punkte || []) if (p.w === 'orange' || p.w === 'rot') dazu('a' + i, txt(`Anlage ${a.nr || i + 1}`, (a.stamm || {}).bereich), p, p.w);
     });
     for (const p of j.organisation || []) if (p.w === 'mangel') dazu('o', 'Organisation', p, 'mangel');
     (j.leitern || []).forEach((l, i) => {
       if (/ausgesondert/i.test(l.ergebnis || '')) return;   // nicht mehr in Benutzung
-      frist.push(bis(l.plaketteBis));
+      frist.push(l.ergebnis && l.ergebnis !== 'nicht geprüft' ? bis(l.plaketteBis) : j.datum);   // ohne Ergebnis ist nichts geprüft
       for (const p of l.punkte || []) if (p.w === 'mangel') dazu('l' + i, txt(`Leiter ${l.nr || i + 1}`, l.standort), p, 'mangel');
     });
     return { id: f.id, g: f.modifiedTime, teil: regal ? 'regal' : 'leiter', datum: j.datum, beginn: j.beginn || null, ende: j.ende || null, leistungNr: +((j.leistung || {}).nr) || 0, kunde: kundeAus(j), faellig: frist.sort()[0] || null, maengel: m };
@@ -379,7 +379,7 @@ const Fri = (() => {
       ${bau.length ? `<p>SiGeKo, getrennt geführt: ${bau.map(y => `<a href="#bau/${e(y.b.id)}">${e(y.b.stamm.name || 'Baustelle')}</a> (${y.ml.length} offen)`).join(', ')}</p>` : ''}
       ${erl.length ? `<details class="card" id="friErl"><summary class="btn"><b>Erledigt (${erl.length})</b></summary><div class="list">${erl.map(mangelHtml).join('')}</div></details>` : ''}
       <h3>Eigene Wiedervorlagen</h3><div class="card"><div class="list">${x.eigene.map(t => `<div class="lrow fremd frm"><span class="grow">${e(t.text)}<br>${t.erledigt ? `<span class="badge ok">erledigt ${de(t.erledigt)}</span>` : marke(rangVon(t.datum, B), seit(t.datum, B, 'am'))}</span><span class="frkn"><button type="button" class="btn" data-act="friWv" data-id="${e(t.key)}" data-an="${t.erledigt ? 0 : 1}">${t.erledigt ? 'Wieder offen' : 'Erledigt'}</button><button type="button" class="btn del" data-act="friWvWeg" data-id="${e(t.key)}">Löschen</button></span></div>`).join('')}</div>
-        <div class="frf" style="margin-top:10px"><label class="f"><span>Datum</span><input type="date" id="friNeuDatum"></label><label class="f grow"><span>Was ist zu tun?</span><input type="text" id="friNeuText" autocomplete="off"></label></div>
+        <div class="frf" style="margin-top:10px"><label class="f"><span>Datum</span><input type="date" id="friNeuDatum" data-pf="P"></label><label class="f grow"><span>Was ist zu tun?</span><input type="text" id="friNeuText" data-pf="P" autocomplete="off"></label></div>
         <button type="button" class="btn ye" data-act="friNeu" data-id="${e(k.id)}">Wiedervorlage anlegen</button></div>
       ${prs.length ? `<details class="card" id="friPr"><summary class="btn"><b>Ausgewertete Prüfungen (${prs.length})</b></summary><div class="list">${prs.map(p => `<div class="lrow fremd ${p.weg ? 'ausgebl' : ''}"><span class="grow">${p.teil === 'regal' ? 'Regalprüfung' : 'Leiterprüfung'} ${de(p.datum)}${p.weg ? ' <span class="mut">nicht berücksichtigt</span>' : ''}</span>${Desktop.entfKnopf('pruefungen', p.id, p.weg, `${p.teil === 'regal' ? 'Regalprüfung' : 'Leiterprüfung'} vom ${de(p.datum)} aus der Fristenübersicht`)}</div>`).join('')}</div><p class="mut">Testprüfungen lassen sich hier aus der Übersicht nehmen. Dateien in Drive bleiben.</p></details>` : ''}`;
   }
@@ -405,8 +405,9 @@ const Fri = (() => {
         await merken('m|' + id, { ...(await mStand(id)), erledigt: zu ? heute() : '', notiz: notiz.trim() }, zu ? 'Als erledigt eingetragen.' : 'Wieder offen.'); return true;
       }
       case 'friNeu': {
-        const datum = document.getElementById('friNeuDatum').value, text = document.getElementById('friNeuText').value.trim();
-        if (!datum || !text) { api.toast('Bitte Datum und Text eintragen.'); return true; }
+        let datum = document.getElementById('friNeuDatum').value, text = document.getElementById('friNeuText').value.trim();
+        if (!(await Pflicht.fragen('Wiedervorlage', [!datum && { s: 'P', t: 'Datum', z: '#friNeuDatum' }, !text && { s: 'P', t: 'Was ist zu tun?', z: '#friNeuText' }], { folge: 'Ohne Datum gilt der heutige Tag, ohne Text steht „ohne Bezeichnung“.' }))) return true;
+        datum = datum || heute(); text = text || 'ohne Bezeichnung';
         const k = await DB.get('kunden', id); if (!k) return true;
         for (const i of ['friNeuDatum', 'friNeuText']) document.getElementById(i).value = '';
         await merken(`t|${DB.id('t')}`, { kunde: api.kSchl(k), kundeId: k.id, datum, text, erledigt: '' }, 'Wiedervorlage angelegt.'); return true;

@@ -155,10 +155,13 @@ const Bau = (() => {
     const k = api.indNeu(name, svg ? { svg: true } : {}); await DB.put('kunden', k); return k.id;
   }
   // Kunde aus kundeFormular(), ein neuer Kunde wird dabei angelegt. Liefert die ID oder null, der Hinweis steht dann schon da.
-  async function kundeAusFormular() {
+  // dazu: weitere Lücken derselben Seite, damit es bei einer Nachfrage bleibt. Ohne Kunde geht es mit einem Platzhalter weiter.
+  async function kundeAusFormular(was = 'Neue Baustelle', dazu = []) {
     const name = api.sauber(neuName).replace(/\s+/g, ' '); let k = document.getElementById('bauKunde').value;
     if (k && name) { api.toast('Bitte entweder einen Kunden wählen oder einen neuen Firmennamen eintragen.', 5000); return null; }
-    if (!k && !name) { api.toast('Bitte einen Kunden wählen oder den Firmennamen eines neuen Kunden eintragen.', 5000); return null; }
+    const ohne = !k && !name;
+    if ((ohne || dazu.length) && !await Pflicht.fragen(was, [...(ohne ? [{ s: 'P', t: 'Kunde oder Firmenname eines neuen Kunden', z: '#bauKunde' }] : []), ...dazu], { folge: `${ohne ? 'Ohne Kunde bleibt die Baustelle als Entwurf in diesem Gerät, nur die Ablage in Drive wartet. ' : ''}Du kannst sofort weiterarbeiten und alles später ergänzen.` })) return null;
+    if (ohne) return (await Pflicht.platzhalter(neuFuer === 'svg' ? { svg: true } : {})).id;
     if (name) k = await neuerKunde(name, neuFuer === 'svg');
     if (k) neuName = neuKunde = '';
     return k;
@@ -171,7 +174,6 @@ const Bau = (() => {
   }
   async function neueBegehung(bid) {
     const b = await DB.get('baustellen', bid); if (!b) throw new Error('Baustelle nicht gefunden.');
-    if (!(b.stamm.name || '').trim()) throw new Error('Bitte zuerst die Bezeichnung der Baustelle eintragen.');
     const k = await kundeVon(b); if (!k) throw new Error('Kunde ist nicht im Gerät. Bitte „Alles abgleichen“.');
     const g = { id: DB.id('bb'), baustelleId: bid, kundeId: k.id, status: 'erfassung', datum: heute(), beginn: jetzt(), ende: null, wetter: '', teilnehmer: '', arbeiten: '', bemerkung: '',
       anwesend: [], punkte: {}, maengel: [], kontrolle: {}, fotoNr: 0, erstellt: jetzt() };
@@ -227,7 +229,7 @@ const Bau = (() => {
     const alleK = await DB.all('kunden'), kunden = alleK.filter(k => !kWeg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const opt = f => kunden.filter(f).map(k => `<option value="${e(k.id)}" ${k.id === neuKunde ? 'selected' : ''}>${e(k.name)}</option>`).join('');
     return `<label class="f"><span>Auftrag für</span>${wahlHtml([['svg', 'SVG'], ['privat', 'privat (optional)']], neuFuer, 'id="bauFuer"', '', null)}</label>
-        <label class="f"><span>${titel}</span><select id="bauKunde"><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('Individual-Kunden', opt(k => k.typ === 'ind' && !k.svg))}${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
+        <label class="f"><span>${titel}</span><select id="bauKunde" data-pf="P"${neuName.trim() ? ' data-pfleer="0"' : ''}><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('Individual-Kunden', opt(k => k.typ === 'ind' && !k.svg))}${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
         <label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als ${neuFuer === 'svg' ? 'SVG-Kunde' : 'Individual-Kunde'} angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p>
         <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen, bei vorhandenen Individual-Kunden in deren Kundenordner.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>`;
   }
@@ -264,12 +266,12 @@ const Bau = (() => {
   async function baustelleHtml(b) {
     const s = b.stamm, k = await kundeVon(b), firmen = da(b.firmen), maengel = offeneMaengel(b), erledigt = da(b.maengel).filter(m => m.status === 'erledigt');
     const lokal = (await DB.byIndex('baubegehungen', 'baustelle', b.id)), drive = da(b.begehungen).filter(x => !lokal.some(g => g.id === x.id));
-    const beg = [...lokal.map(g => ({ d: g.datum + g.beginn, h: `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${g.nr ? `Nr. ${g.nr} · ` : ''}${api.datumDE(g.datum)}</span><span class="badge ${g.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>` })),
+    const beg = [...lokal.map(g => ({ d: g.datum + g.beginn, h: `<div class="lrow"><a href="#baub/${e(g.id)}"><span class="grow">${g.nr ? `Nr. ${g.nr} · ` : ''}${api.datumDE(g.datum)}</span>${Pflicht.badge(g)}<span class="badge ${g.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[g.status]}</span></a>${Vorgang.wegKnopf('bauBegWeg', g.id)}</div>` })),
       ...drive.map(g => ({ d: g.datum, h: `<div class="lrow"><a href="https://drive.google.com/file/d/${e(g.pdfId || g.docxId)}/view" target="_blank" rel="noopener"><span class="grow">Nr. ${g.nr} · ${api.datumDE(g.datum)}<br><span class="mut">Protokoll öffnen ↗</span></span><span class="badge ok">in Drive</span></a></div>` }))].sort((x, y) => y.d.localeCompare(x.d));
     const mangel = m => `<div class="lrow fremd"><span class="grow"><b>${e(m.nr)}</b> ${e(m.text || 'ohne Beschreibung')}<br><span class="mut">${e([m.ort, firmaName(b, m.firmaId) || 'ohne Firma', txtVon(STUFEN, m.stufe)].filter(Boolean).join(' · '))}${m.status === 'erledigt' ? ` · erledigt ${api.datumDE(m.erledigtAm)}${m.erledigtNotiz ? ', ' + e(m.erledigtNotiz) : ''}` : ''}</span><br>${fristHtml(m)}</span>
       <button type="button" class="btn" data-act="bauMangelStatus" data-id="${e(m.id)}">${m.status === 'erledigt' ? 'Wieder offen' : 'Erledigt'}</button></div>`;
-    const sf = kk => STAMM.filter(f => kk.includes(f.k)).map(f => `<div class="grow">${feldHtml(f, s[f.k], `data-baus="${f.k}"`)}${Unt.herkunft(b, 's.' + f.k, s[f.k])}</div>`).join('');
-    const nz = (key, t) => `<label class="f grow"><span>${t}</span><input type="number" min="0" inputmode="numeric" data-baus="${key}" value="${e(s[key] ?? '')}">${Unt.herkunft(b, 's.' + key, s[key])}</label>`;
+    const sf = kk => STAMM.filter(f => kk.includes(f.k)).map(f => `<div class="grow">${feldHtml(f, s[f.k], `data-baus="${f.k}"${Pflicht.attr('P', f.k === 'name')}`)}${Unt.herkunft(b, 's.' + f.k, s[f.k])}</div>`).join('');
+    const nz = (key, t) => `<label class="f grow"><span>${t}</span><input type="number" min="0" inputmode="numeric" data-pf="G" data-baus="${key}" value="${e(s[key] ?? '')}">${Unt.herkunft(b, 's.' + key, s[key])}</label>`;
     const ziel = adresse(b), plan = Sige.staende(b)[0], ueber = maengel.filter(m => m.frist && m.frist < heute()).length;
     return `<h2>${e(s.name || 'Neue Baustelle')}</h2>${kopfZeile(b, k)}
       ${k ? '' : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
@@ -280,21 +282,21 @@ const Bau = (() => {
         ziel && Menue.kachel(`href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ziel)}" target="_blank" rel="noopener"`, 'route', 'Navigation', '')])}
       <h3 class="mg">Zu dieser Baustelle</h3>
       ${Menue.klein([Menue.auf('bauOffen', 'warnung', 'Offene Mängel', ueber ? ueber + ' überfällig' : '', Menue.zahl(maengel.length, ueber ? 'fr-d' : '')), Menue.auf('bauFach', 'fach', 'Fach&shy;unterlagen', '', Menue.zahl(Fach.anzahl(b))), Menue.auf('bauBeg', 'beg', 'Begehungen', '', Menue.zahl(beg.length)),
-        Menue.auf('bauStamm', 'stift', 'Stamm&shy;daten', s.name && s.ort ? '' : 'unvollständig'), Menue.auf('bauPflicht', 'buch', 'Pflichten', 'BaustellV'), Menue.auf('bauFirmen', 'gruppe', 'Firmen', 'und Gewerke', Menue.zahl(firmen.length)),
+        Menue.auf('bauStamm', 'stift', 'Stamm&shy;daten', Pflicht.fehlt(s.name) ? 'Bezeichnung offen' : ''), Menue.auf('bauPflicht', 'buch', 'Pflichten', luecken(b).some(x => x.s === 'G') ? 'Angaben offen' : 'BaustellV'), Menue.auf('bauFirmen', 'gruppe', 'Firmen', 'und Gewerke', Menue.zahl(firmen.length)),
         erledigt.length && Menue.auf('bauErl', 'haken', 'Erledigte Mängel', '', Menue.zahl(erledigt.length))])}
       <div class="mteile">
       <details class="card" id="bauOffen"><summary><b>Offene Mängel (${maengel.length})</b></summary><div class="list">${maengel.map(mangel).join('') || '<span class="mut">keine</span>'}</div></details>
       ${Fach.block(b)}
       ${erledigt.length ? `<details class="card" id="bauErl"><summary><b>Erledigte Mängel (${erledigt.length})</b></summary><div class="list">${erledigt.map(mangel).join('')}</div></details>` : ''}
       <details class="card" id="bauBeg"><summary><b>Begehungen (${beg.length})</b></summary><div class="list">${beg.map(x => x.h).join('') || '<span class="mut">keine</span>'}</div></details>
-      <details class="card" id="bauStamm" ${s.name && s.ort ? '' : 'open'}><summary><b>Stammdaten der Baustelle</b></summary>
+      <details class="card" id="bauStamm" ${s.name && s.ort ? '' : 'open'}><summary><b>Stammdaten der Baustelle</b>${Pflicht.sum('P')}</summary>
         ${sf(['name'])}${sf(['art'])}${sf(['strasse'])}<div class="row">${sf(['plz', 'ort'])}</div>${sf(['bauherr'])}${sf(['dritter'])}
         <div class="row">${sf(['bauleitung', 'bauleitungTel'])}</div><div class="row">${sf(['beginn', 'ende'])}</div>
         <label class="f"><span>Meine Rolle</span>${wahlHtml(ROLLEN.map(r => [r, r]), s.rolle, 'data-baus="rolle"', '', null)}</label></details>
-      <details class="card" id="bauPflicht"><summary><b>Pflichten nach Baustellenverordnung</b></summary>
-        <label class="f"><span>Beschäftigte wie vieler Arbeitgeber</span>${wahlHtml([['mehrere', 'mehrerer Arbeitgeber'], ['einer', 'eines Arbeitgebers']], s.arbeitgeber, 'data-baus="arbeitgeber"', '', 'bitte wählen')}${Unt.herkunft(b, 's.arbeitgeber', s.arbeitgeber)}</label>
+      <details class="card" id="bauPflicht"><summary><b>Pflichten nach Baustellenverordnung</b>${Pflicht.sum('G')}</summary>
+        <label class="f"><span>Beschäftigte wie vieler Arbeitgeber</span>${wahlHtml([['mehrere', 'mehrerer Arbeitgeber'], ['einer', 'eines Arbeitgebers']], s.arbeitgeber, 'data-baus="arbeitgeber" data-pf="G"', '', 'bitte wählen')}${Unt.herkunft(b, 's.arbeitgeber', s.arbeitgeber)}</label>
         <div class="row">${nz('arbeitstage', 'Arbeitstage')}${nz('gleichzeitig', 'höchstens gleichzeitig Beschäftigte')}${nz('personentage', 'Personentage gesamt')}</div>
-        <div class="f"><span class="mut">Besonders gefährliche Arbeiten (Anhang II)</span>${ANHANG2.map(([n, t]) => `<label class="chk"><input type="checkbox" data-bauanh="${n}" ${(s.anhang2 || []).includes(n) ? 'checked' : ''}> <span>${n}. ${e(t)}</span></label>${(s.anhang2 || []).includes(n) ? Unt.herkunft(b, 'h.' + n) : ''}`).join('')}
+        <div class="f" data-pf="G" id="bauAnh"><span class="mut">Besonders gefährliche Arbeiten (Anhang II) oder „keine davon“</span>${ANHANG2.map(([n, t]) => `<label class="chk"><input type="checkbox" data-bauanh="${n}" ${(s.anhang2 || []).includes(n) ? 'checked' : ''}> <span>${n}. ${e(t)}</span></label>${(s.anhang2 || []).includes(n) ? Unt.herkunft(b, 'h.' + n) : ''}`).join('')}
           <label class="chk"><input type="checkbox" data-bauanh="keine" ${s.keinAnhang2 ? 'checked' : ''}> <span>keine davon</span></label></div>
         ${pflichtHtml(s)}<p class="mut">Hilfe zur Einordnung nach den eingetragenen Werten, kein Ersatz für die Prüfung im Einzelfall.</p></details>
       <details class="card" id="bauFirmen"><summary><b>Firmen und Gewerke (${firmen.length})</b></summary>
@@ -309,11 +311,11 @@ const Bau = (() => {
   function mangelHtml(g, b, m, fotos, dis) {
     const ref = 'm.' + m.id, fi = da(b.firmen);
     return `<div class="prbef" id="bm_${e(m.id)}">
-      <label class="f"><span>Feststellung</span><textarea rows="2" data-baum="${e(m.id)}.text" ${dis}>${e(m.text)}</textarea></label>${Dik.knopf(`[data-baum="${m.id}.text"]`, dis)}
+      <label class="f"><span>Feststellung</span><textarea rows="2" data-pf="F" data-baum="${e(m.id)}.text" ${dis}>${e(m.text)}</textarea></label>${Dik.knopf(`[data-baum="${m.id}.text"]`, dis)}
       <div class="row"><label class="f grow"><span>Ort (Bauteil, Geschoss, Achse)</span><input type="text" data-baum="${e(m.id)}.ort" value="${e(m.ort)}" ${dis}></label>
-        <label class="f grow"><span>Verantwortliche Firma</span>${wahlHtml(fi.map(f => [f.id, f.name || 'Firma ohne Name']), m.firmaId, `data-baum="${e(m.id)}.firmaId"`, dis, fi.length ? 'bitte wählen' : 'noch keine Firma angelegt')}</label></div>
+        <label class="f grow"><span>Verantwortliche Firma</span>${wahlHtml(fi.map(f => [f.id, f.name || 'Firma ohne Name']), m.firmaId, `data-pf="F" data-baum="${e(m.id)}.firmaId"`, dis, fi.length ? 'bitte wählen' : 'noch keine Firma angelegt')}</label></div>
       <div class="row"><label class="f grow"><span>Einstufung</span>${wahlHtml(STUFEN, m.stufe, `data-baum="${e(m.id)}.stufe"`, dis, null)}</label>
-        <label class="f grow"><span>Frist (Vorschlag, änderbar)</span><input type="date" data-baum="${e(m.id)}.frist" value="${e(m.frist)}" ${dis}></label></div>
+        <label class="f grow"><span>Frist (Vorschlag, änderbar)</span><input type="date" ${m.stufe === 'hinweis' ? '' : 'data-pf="F"'} data-baum="${e(m.id)}.frist" value="${e(m.frist)}" ${dis}></label></div>
       <label class="f"><span>Maßnahme</span><textarea rows="2" data-baum="${e(m.id)}.massnahme" ${dis}>${e(m.massnahme)}</textarea></label>${Dik.knopf(`[data-baum="${m.id}.massnahme"]`, dis)}
       ${dis ? '' : `<div class="row">${kamera(ref, dis)}<button type="button" class="btn del" data-act="bauMangelWeg" data-id="${e(m.id)}">Mangel entfernen</button></div>`}
       ${daumen(fotos, ref, dis)}</div>`;
@@ -322,23 +324,23 @@ const Bau = (() => {
 
   async function begehungHtml(g, b) {
     const k = await kundeVon(b), fotos = await fotosVon(g.id), zu = g.status !== 'erfassung', dis = zu ? 'disabled' : '', alt = altOffen(g, b), frei = g.maengel.filter(m => !m.punkt);
-    const seg = (act, id, werte, w) => `<div class="seg prw" role="group">${werte.map(([v, t]) => `<button type="button" data-act="${act}" data-id="${e(id)}" data-v="${v}" aria-pressed="${w === v}" ${dis}>${e(t)}</button>`).join('')}</div>`;
+    const seg = (act, id, werte, w) => `<div class="seg prw" role="group" data-pf="F" data-pfo data-bauseg="${e(id)}">${werte.map(([v, t]) => `<button type="button" data-act="${act}" data-id="${e(id)}" data-v="${v}" aria-pressed="${w === v}" ${dis}>${e(t)}</button>`).join('')}</div>`;
     return `<h2>Baustellenbegehung${g.nr ? ' Nr. ' + g.nr : ''}</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name)}</a></p>${kopfZeile(b, k)}
-      <div class="card"><span class="badge ${g.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[g.status]}</span>
-        <div class="row" style="margin-top:8px"><label class="f grow"><span>Datum</span><input type="date" data-baug="datum" value="${e(g.datum)}" ${dis}></label>
+      <div class="card"><span class="badge ${g.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[g.status]}</span>${zu ? Pflicht.kasten(g) : ''}
+        <div class="row" style="margin-top:8px"><label class="f grow"><span>Datum</span><input type="date" data-pf="P" data-baug="datum" value="${e(g.datum)}" ${dis}></label>
           <label class="f grow"><span>Beginn</span><input type="time" data-baug="beginn" value="${e(hhmm(g.beginn))}" ${dis}></label><label class="f grow"><span>Ende</span><input type="time" data-baug="ende" value="${e(hhmm(g.ende))}" ${dis}></label></div>
         <label class="f"><span>Wetter</span><input type="text" data-baug="wetter" value="${e(g.wetter)}" ${dis}></label>
         <label class="f"><span>Teilnehmer</span><input type="text" data-baug="teilnehmer" value="${e(g.teilnehmer)}" ${dis}></label>
         <label class="f"><span>Bautenstand und laufende Arbeiten</span><textarea rows="3" data-baug="arbeiten" ${dis}>${e(g.arbeiten)}</textarea></label>${Dik.knopf('[data-baug="arbeiten"]', dis)}
         ${da(b.firmen).length ? `<div class="f"><span class="mut">Angetroffene Firmen</span>${da(b.firmen).map(f => `<label class="chk"><input type="checkbox" data-bauda="${e(f.id)}" ${g.anwesend.includes(f.id) ? 'checked' : ''} ${dis}> <span>${e(f.name || 'Firma ohne Name')}${f.gewerk ? ', ' + e(f.gewerk) : ''}</span></label>`).join('')}</div>` : '<p class="mut">Noch keine Firmen angelegt. Das geht auf der Seite der Baustelle.</p>'}</div>
-      ${alt.length ? `<details class="card" id="bauAlt" ${zu ? '' : 'open'}><summary><b>Mängel aus früheren Begehungen (${alt.length})</b></summary>${alt.map(m => { const v = g.kontrolle[m.id] || {}, ref = 'k.' + m.id;
+      ${alt.length ? `<details class="card" id="bauAlt" ${zu ? '' : 'open'}><summary><b>Mängel aus früheren Begehungen (${alt.length})</b>${Pflicht.sum('F')}</summary>${alt.map(m => { const v = g.kontrolle[m.id] || {}, ref = 'k.' + m.id;
         return `<div class="ck"><div class="q"><b>${e(m.nr)}</b> ${e(m.text || 'ohne Beschreibung')}</div><div class="mut">${e([m.ort, firmaName(b, m.firmaId), m.massnahme].filter(Boolean).join(' · '))}</div>${fristHtml({ ...m, status: v.w === 'erledigt' ? 'erledigt' : 'offen' })}
           ${seg('bauKontrolle', m.id, [['erledigt', 'erledigt'], ['offen', 'weiter offen']], v.w)}
           <div class="row prnote"><input type="text" class="grow" placeholder="Bemerkung" data-bauk="${e(m.id)}" value="${e(v.n || '')}" ${dis}>${kamera(ref, dis)}</div>
           ${v.w === 'offen' ? `<label class="f"><span>Neue Frist (leer = bisherige Frist bleibt)</span><input type="date" data-baukf="${e(m.id)}" value="${e(v.frist || '')}" ${dis}></label>` : ''}${daumen(fotos, ref, dis)}</div>`; }).join('')}</details>` : ''}
       <h3>Checkliste</h3>
       ${C.map((gr, i) => { const off = gr.p.filter(p => !(g.punkte[p.id] || {}).w).length, ma = g.maengel.filter(m => gr.p.some(p => p.id === m.punkt)).length;
-        return `<details class="card" id="bauG${i}"><summary><b>${e(gr.g)}</b> <span class="mut">${off ? off + ' offen' : 'vollständig'}</span>${ma ? ` <span class="badge warn">${ma} Mängel</span>` : ''}</summary>
+        return `<details class="card" id="bauG${i}"><summary><b>${e(gr.g)}</b> <span class="mut">${off ? off + ' offen' : 'vollständig'}</span>${ma ? ` <span class="badge warn">${ma} Mängel</span>` : ''}${Pflicht.sum('F')}</summary>
         ${off && !zu ? `<p><button type="button" class="btn" data-act="bauRestNz" data-id="${i}">Offene Punkte auf „nicht zutreffend“ setzen</button></p>` : ''}
         ${gr.p.map(p => { const v = g.punkte[p.id] || {}, ml = g.maengel.filter(m => m.punkt === p.id);
           return `<div class="ck"><div class="q"><b>${p.id}</b> ${e(p.q)}</div><div class="mut prkr">${p.kr ? e(p.kr) + ' ' : ''}<i>(${e(p.gr)})</i></div>${seg('bauWert', p.id, WERTE, v.w)}
@@ -439,8 +441,8 @@ const Bau = (() => {
       }
       case 'bauSpeichern': {
         const b = await DB.get('baustellen', id);
-        if (!(b.stamm.name || '').trim()) { api.toast('Bitte die Bezeichnung der Baustelle eintragen.'); return true; }
-        await Vorgang.abschliessen({ was: 'Baustelle', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen });
+        const ok = await Pflicht.fragen('Baustelle', luecken(b), { kunde: await kundeVon(b), folge: 'Fehlende Zahlen stehen als „noch nicht beurteilt“, eine fehlende Bezeichnung ersetzt die App durch „ohne Bezeichnung“ mit Datum. Alles lässt sich später ergänzen.' }); if (!ok) return true;
+        await Vorgang.abschliessen({ was: 'Baustelle', okSchonGefragt: ok === 'weiter', setzen: () => nameSetzen(id), sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen });
         return true;
       }
       case 'bauWeg': {
@@ -488,27 +490,38 @@ const Bau = (() => {
   // Fotos entfernter Mängel werden zu „Weitere Fotos“
   async function fotosFrei(id) { const g = await DB.get('baubegehungen', id); for (const f of await fotosVon(id)) if (f.ref.startsWith('m.') && !g.maengel.some(m => 'm.' + m.id === f.ref)) { f.ref = ''; await DB.put('dateien', f); } }
 
+  // Fehlende Angaben der Baustelle. nurName: für Unterlagen, die nur den Ordnernamen brauchen
+  function luecken(b, nurName) {
+    const s = b.stamm, h = '#bau/' + b.id, g = [['arbeitgeber', 'Zahl der Arbeitgeber'], ['arbeitstage', 'Arbeitstage'], ['gleichzeitig', 'gleichzeitig Beschäftigte'], ['personentage', 'Personentage']].filter(([q]) => Pflicht.fehlt(s[q]));
+    return [Pflicht.fehlt(s.name) && { s: 'P', t: 'Bezeichnung der Baustelle', h, z: '[data-baus="name"]' }, ...(nurName ? [] : [g.length && { s: 'G', t: `${g.map(q => q[1]).join(', ')} (davon hängen Vorankündigung, Koordinator und SiGe-Plan ab)`, h, z: `[data-baus="${g[0][0]}"]` },
+      !(s.anhang2 || []).length && !s.keinAnhang2 && { s: 'G', t: 'Besonders gefährliche Arbeiten oder „keine davon“', h, z: '#bauAnh' }])].filter(Boolean);
+  }
+  // Ohne Bezeichnung fehlt der Ordnername: Ersatz mit Datum, bis sie eingetragen ist
+  const nameSetzen = async id => { if (!((await DB.get('baustellen', id)).stamm.name || '').trim()) await baustelle(id, b => { b.stamm = { ...b.stamm, name: Pflicht.ohneName() }; b.stammG = jetzt(); }); };
   function pruefen(g, b, fotos) {
-    const w = [], off = PUNKTE.filter(p => !(g.punkte[p.id] || {}).w).length, zahl = (n, t) => { if (n) w.push(`${n} ${t}`); };
-    zahl(off, 'Prüfpunkte ohne Eintrag'); zahl(altOffen(g, b).filter(m => !(g.kontrolle[m.id] || {}).w).length, 'frühere Mängel nicht kontrolliert (bleiben offen)');
-    zahl(g.maengel.filter(m => !m.text.trim()).length, 'Mängel ohne Beschreibung'); zahl(g.maengel.filter(m => !m.firmaId).length, 'Mängel ohne Firma');
-    zahl(g.maengel.filter(m => m.stufe !== 'hinweis' && !m.frist).length, 'Mängel ohne Frist'); zahl(g.maengel.filter(m => !fotos.some(f => f.ref === 'm.' + m.id)).length, 'Mängel ohne Foto');
-    return w;
+    const l = luecken(b, true), hin = [], ma = (f, t, feld) => { const x = g.maengel.filter(f); if (x.length) l.push({ s: 'F', t: `${t}: bei ${x.length === 1 ? 'einem Mangel' : x.length + ' Mängeln'}`, z: `[data-baum="${x[0].id}.${feld}"]` }); };
+    const off = PUNKTE.filter(p => !(g.punkte[p.id] || {}).w), alt = altOffen(g, b).filter(m => !(g.kontrolle[m.id] || {}).w), of = g.maengel.filter(m => !fotos.some(f => f.ref === 'm.' + m.id)).length;
+    if (!g.datum) l.push({ s: 'P', t: 'Datum der Begehung', z: '[data-baug="datum"]' });
+    if (off.length) l.push({ s: 'F', t: off.length === 1 ? '1 Prüfpunkt ohne Eintrag' : `${off.length} Prüfpunkte ohne Eintrag`, z: `[data-bauseg="${off[0].id}"]` });
+    if (alt.length) l.push({ s: 'F', t: `${alt.length === 1 ? '1 früherer Mangel' : alt.length + ' frühere Mängel'} nicht kontrolliert`, z: `[data-bauseg="${alt[0].id}"]` });
+    ma(m => Pflicht.fehlt(m.text), 'Beschreibung', 'text'); ma(m => !m.firmaId, 'Verantwortliche Firma', 'firmaId'); ma(m => m.stufe !== 'hinweis' && !m.frist, 'Frist', 'frist');
+    if (of) hin.push(`${of} ${of === 1 ? 'Mangel' : 'Mängel'} ohne Foto`);
+    return { luecken: l, hin };
   }
   const sigAbdruck = (g, fotos) => Uf.abdruck([g.datum, g.wetter, g.teilnehmer, g.anwesend, g.arbeiten, g.punkte, g.maengel, Object.entries(g.kontrolle || {}).filter(([, x]) => Object.keys(x).length), g.bemerkung, fotos.map(f => f.id)]);
   async function abschluss(id) {
     const g = await DB.get('baubegehungen', id), b = await DB.get('baustellen', g.baustelleId), k = await kundeVon(b);
     if (!k) { api.toast('Kunde ist nicht im Gerät. Bitte „Alles abgleichen“.', 6000); return true; }
     if (await Logo.fehlt(g.logo, k)) return true;
-    let ende = g.ende;
-    if (!ende) { if (!confirm(`Es ist kein Ende eingetragen. Ende auf jetzt (${hhmm(jetzt())} Uhr) setzen?\n\nAbbrechen: Ende selbst eintragen.`)) return true; ende = jetzt(); }
+    const { luecken: fehlt, hin } = pruefen(g, b, await fotosVon(id)); let ende = g.ende;
+    if (!ende) { ende = jetzt(); hin.push({ t: `Kein Ende eingetragen, die App setzt ${hhmm(ende)} Uhr`, z: '[data-baug="ende"]' }); }
     if (g.beginn && new Date(ende) <= new Date(g.beginn)) { api.toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return true; }
-    const w = pruefen(g, b, await fotosVon(id));
-    if (w.length && !confirm('Hinweise:\n- ' + w.join('\n- ') + '\n\nTrotzdem abschließen?')) return true;
-    await Vorgang.abschliessen({ was: 'Baustellenbegehung', sync: () => api.sync({ art: 'baubegehung', id }), render: api.render, toast: api.toast,
+    const ok = await Pflicht.fragen('Baustellenbegehung', fehlt, { hin, kunde: k, folge: 'Im Protokoll steht dann „nicht geprüft“ oder „offen“, nie „i. O.“. Nicht kontrollierte Mängel bleiben offen. Die Begehung ist als unvollständig markiert und lässt sich ergänzen.' }); if (!ok) return true;
+    await Vorgang.abschliessen({ was: 'Baustellenbegehung', okSchonGefragt: ok === 'weiter', sync: () => api.sync({ art: 'baubegehung', id }), render: api.render, toast: api.toast,
       angekommen: async () => ((await DB.get('baubegehungen', id)) || {}).status === 'synchronisiert',
       setzen: async () => {
-        const fertig = await begehung(id, q => { for (const m of altOffen(q, b)) q.kontrolle[m.id] = q.kontrolle[m.id] || {}; q.ende = ende; q.nr = q.nr || naechsteNr(b, id); q.status = 'abgeschlossen'; });
+        await nameSetzen(b.id);
+        const fertig = await begehung(id, q => { for (const m of altOffen(q, b)) q.kontrolle[m.id] = q.kontrolle[m.id] || {}; q.ende = ende; q.datum = q.datum || heute(); q.nr = q.nr || naechsteNr(b, id); q.pfOffen = Pflicht.vermerk(fehlt); q.status = 'abgeschlossen'; });
         await baustelle(b.id, q => uebernehmen(q, fertig));
       } });
     return true;
@@ -557,7 +570,7 @@ const Bau = (() => {
     if (g.maengel.length) {
       B.push(titel('Neue Feststellungen'));
       B.push(tabelle([650, 1750, 2750, 2288, 2200], ['Nr.', 'Ort, Firma', 'Feststellung', 'Maßnahme, Frist', 'Foto'], g.maengel.map((m, i) => { const p = PUNKTE.find(q => q.id === m.punkt);
-        return [{ t: `${nr}.${i + 1}`, b: 1, fill: FARBE[m.stufe] }, [m.ort, firmaName(b, m.firmaId)].filter(Boolean).join('\n'), `${m.text}${p ? `\n(Prüfpunkt ${p.id}: ${p.gr})` : ''}`, [txtVon(STUFEN, m.stufe), m.massnahme, m.frist ? 'Frist: ' + api.datumDE(m.frist) : ''].filter(Boolean).join('\n'), fotoZelle('m.' + m.id)]; })));
+        return [{ t: `${nr}.${i + 1}`, b: 1, fill: FARBE[m.stufe] }, [m.ort, firmaName(b, m.firmaId) || 'Firma offen'].filter(Boolean).join('\n'), `${m.text || 'Beschreibung offen'}${p ? `\n(Prüfpunkt ${p.id}: ${p.gr})` : ''}`, [txtVon(STUFEN, m.stufe), m.massnahme, m.frist ? 'Frist: ' + api.datumDE(m.frist) : m.stufe === 'hinweis' ? '' : 'Frist: offen'].filter(Boolean).join('\n'), fotoZelle('m.' + m.id)]; })));
     }
     if (alt.length) {
       B.push(titel('Kontrolle früherer Mängel'));
@@ -620,6 +633,7 @@ const Bau = (() => {
     const ziel = nur && (nur.art === 'baustelle' ? nur.id : ((await DB.get('baubegehungen', nur.id)) || {}).baustelleId);
     for (const b of await DB.all('baustellen')) {
       if (!b.offen || !(b.stamm.name || '').trim() || (nur && b.id !== ziel)) continue;
+      if (!nur && ((await kundeVon(b)) || {}).offen) continue;   // Kunde steht noch nicht fest: bleibt Entwurf im Gerät
       try {
         // Kunde erst nach der Baustelle angelegt: Ordner anlegen und Schlüssel nachziehen, sonst findet ihn kein anderes Gerät
         const k = await kundeVon(b); if (k && k.typ === 'ind' && !k.driveFolderId) await kundenOrdner(k);
@@ -692,11 +706,11 @@ const Bau = (() => {
     });
     // Texte schon während der Eingabe sichern, damit nichts verloren geht
     document.addEventListener('change', ev => { if (ev.target.id === 'bauFuer') { neuFuer = ev.target.value; neuKunde = ''; } else if (ev.target.id === 'bauKunde') neuKunde = ev.target.value; else return; api.render(); });
-    document.addEventListener('input', ev => { if (ev.target.id === 'bauKundeNeu') neuName = ev.target.value; });
+    document.addEventListener('input', ev => { if (ev.target.id !== 'bauKundeNeu') return; neuName = ev.target.value; const s = document.getElementById('bauKunde'); if (s) { if (neuName.trim()) s.dataset.pfleer = '0'; else delete s.dataset.pfleer; } });
     document.addEventListener('input', ev => {
       const el = ev.target; if (!el.matches || !el.matches(FELDER) || !el.matches('input:not([type=checkbox]):not([type=date]):not([type=time]),textarea')) return;
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kopfOpt, fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, kundeGewaehlt: () => neuKunde, auftragFuer: () => neuFuer, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kopfOpt, fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, luecken, nameSetzen, kundeGewaehlt: () => neuKunde, auftragFuer: () => neuFuer, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();

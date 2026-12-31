@@ -253,7 +253,7 @@ const Fst = (() => {
   function bericht(liste) {
     const akt = liste.filter(x => x.aktiv), mg = akt.filter(x => x.art !== 'gefaehrdung'), fNr = x => mg.includes(x) ? nr2(mg.indexOf(x)) : '';
     const feststellungen = mg.map(x => ({
-      nr: fNr(x), fotos: alleFotos(x), ort: x.abschnitt || '', titel: kurz(x.titel, 80), feststellung: x.feststellung || x.frage || '', bewertung: '',
+      nr: fNr(x), fotos: alleFotos(x), ort: x.abschnitt || '', titel: kurz(x.titel, 80) || 'ohne Titel', feststellung: x.feststellung || x.frage || 'offen', bewertung: '',
       katalog_id: '', rg_manuell: '', code: x.code, begruendung: '', sicherheit: x.code === 'NV' ? 'niedrig' : 'mittel',
       sofort: x.code === 'P1' ? massn(x).map(m => m.text).join('; ') : '', dauerhaft: x.code === 'P1' ? '' : massn(x).map(m => m.text).join('; '),
       stop: [...new Set(massn(x).map(m => m.kat))].join(', '), verantwortlich: x.wer || '', frist: x.frist || '', verifikation: vorschlag(x) ? BESTAETIGEN : '', status: 'offen',
@@ -311,34 +311,34 @@ const Fst = (() => {
         : `Fotoauswertung vom ${new Date(c.foto.stand).toLocaleString('de-DE')}: ${nF - offenF} von ${nF} Fotos ausgewertet${nVor ? `, <span class="badge warn">${nVor} ${nVor === 1 ? 'Vorschlag' : 'Vorschläge'} zu bestätigen</span>` : ''}.`;
     const zahlen = w => [['', 'legt Claude fest'], ...Array.from({ length: 10 }, (_, i) => [String(i + 1), String(i + 1)])].map(([v, t]) => `<option value="${v}" ${v === String(w || '') ? 'selected' : ''}>${t}</option>`).join('');
     const eintrag = (x, i) => {
-      const b = x.ba.an ? baInfo(x) : null;
+      const b = x.ba.an ? baInfo(x) : null, an = s => x.aktiv ? `data-pf="${s}"` : '';   // nicht übernommene Einträge brauchen nichts
       return `<details class="fst ${x.aktiv ? '' : 'aus'}" data-fstkey="${e(x.key)}" ${offen.has(x.key) ? 'open' : ''}>
         <summary><span class="badge fst-${x.code}">${x.code}</span> <b>${e(x.titel || '(ohne Titel)')}</b>${vorschlag(x) ? ' <span class="badge warn">Fotovorschlag</span>' : ''}${x.art === 'gefaehrdung' ? ' <span class="badge">Gefährdung ohne Mangel</span>' : ''}
-          <span class="mut">${x.faktor ? 'GfB ' + e(x.faktor) : 'GfB-Faktor fehlt'}${b ? ' · BA ' + e(b.farbe) : ''}${x.massnahmen.length ? ' · ' + x.massnahmen.length + ' Maßnahme(n)' : ' · keine Maßnahme'}${x.aktiv ? '' : ' · nicht übernehmen'}</span></summary>
+          <span class="mut">${x.faktor ? 'GfB ' + e(x.faktor) : 'GfB-Faktor fehlt'}${b ? ' · BA ' + e(b.farbe) : ''}${x.massnahmen.length ? ' · ' + x.massnahmen.length + ' Maßnahme(n)' : ' · keine Maßnahme'}${x.aktiv ? '' : ' · nicht übernehmen'}</span> ${x.aktiv ? Pflicht.sum('GF') : ''}</summary>
         <div class="fst-body">
           <p class="mut">${x.quelle === 'foto' ? `Aus der Fotoauswertung, ${x.bestaetigt ? 'bestätigt' : 'vor Ort nicht aufgenommen, bitte bestätigen'}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}${x.klaeren ? '<br>Vor Ort klären: ' + e(x.klaeren) : ''}` : x.quelle === 'checkliste' ? `${e(x.liste)}${x.nr ? ' · Nr. ' + e(x.nr) : ''}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}<br>Frage: ${e(x.frage)}${x.antwort ? ' · Antwort: ' + e(x.antwort) : ''}${x.bemerkung ? '<br>Bemerkung: ' + e(x.bemerkung) : ''}${x.massnahmeVorlage ? '<br>Maßnahme laut Vorlage: ' + e(x.massnahmeVorlage) : ''}` : x.quelle === 'vorort' ? `Vor Ort erfasst, Nr. ${e(x.nr)}${x.abschnitt ? ' · ' + e(x.abschnitt) : ''}${x.bemerkung ? '<br>Notiz: ' + e(x.bemerkung) : ''}` : 'Eigene Feststellung (nicht aus einer Checkliste)'}${x.ausFoto ? `<br>Ergänzt aus der Fotoauswertung: ${e(x.ausFoto.text)}${!x.massnahmen.length && x.ausFoto.massnahmen.length ? ' Vorgeschlagene Maßnahmen: ' + e(x.ausFoto.massnahmen.map(m => m.text).join('; ')) : ''}` : ''}</p>
           ${alleFotos(x).length ? `<div class="prthumbs">${alleFotos(x).map(n => fotoId[n] ? `<button type="button" class="ph" data-act="fotoGross" data-id="${e(fotoId[n])}"><img alt="${e(n)}" data-drive="${e(fotoId[n])}"></button>` : `<span class="mut">${e(n)}</span>`).join('')}</div>` : ''}
-          <label class="f"><span>Titel (höchstens 80 Zeichen)</span><input type="text" maxlength="80" data-fst="${i}.titel" value="${e(x.titel)}"></label>
-          <label class="f"><span>Feststellung (Zustand bei der Begehung)</span><textarea rows="3" data-fst="${i}.feststellung">${e(x.feststellung)}</textarea></label>
+          <label class="f"><span>Titel (höchstens 80 Zeichen)</span><input type="text" maxlength="80" ${an('F')} data-fst="${i}.titel" value="${e(x.titel)}"></label>
+          <label class="f"><span>Feststellung (Zustand bei der Begehung)</span><textarea rows="3" ${an('F')} data-fst="${i}.feststellung">${e(x.feststellung)}</textarea></label>
           <div class="row wrap">
             <label class="f grow"><span>Bewertung</span><select data-fst="${i}.code" data-neu="1">${opt(x.code, CODES.map(k => [k, k + ' ' + CODE_TXT[k]]))}</select></label>
-            <label class="f grow"><span>GfB-Faktor (Vorschlag)</span><select data-fst="${i}.faktor" data-neu="1"><option value="">noch zuordnen</option>${opt(x.faktor, FAKTOREN.map(([n, t]) => [n, n + ' ' + t]))}</select></label>
+            <label class="f grow"><span>GfB-Faktor (Vorschlag)</span><select ${an('F')} data-fst="${i}.faktor" data-neu="1"><option value="">noch zuordnen</option>${opt(x.faktor, FAKTOREN.map(([n, t]) => [n, n + ' ' + t]))}</select></label>
           </div>
           <div class="row wrap">
             <label class="f grow"><span>GfB: Eintrittswahrscheinlichkeit (EW)</span><select data-fst="${i}.ew" data-neu="1">${zahlen(wert(x, 'ew'))}</select></label>
             <label class="f grow"><span>GfB: Schadensschwere (ES)</span><select data-fst="${i}.es" data-neu="1">${zahlen(wert(x, 'es'))}</select></label>
           </div>
           ${wert(x, 'ew') && wert(x, 'es') ? `<p class="mut">RPZ ${wert(x, 'ew') * wert(x, 'es')}, Handlungsbedarf ab 10.${(x.ausFoto || x).begruendung ? ` Begründung des Vorschlags: ${e((x.ausFoto || x).begruendung)}` : ''}</p>` : ''}
-          <div class="f"><span>Maßnahmen</span>
+          <div class="f" ${x.art === 'gefaehrdung' ? '' : an('G')} data-pfleer="${massn(x).some(m => (m.text || '').trim()) ? 0 : 1}"><span>Maßnahmen</span>
             ${x.massnahmen.map((m, mi) => `<div class="row fst-m"><select data-fst="${i}.m.${mi}.kat">${opt(m.kat, Object.entries(KATS).map(([k, t]) => [k, k + ' ' + t]))}</select>
-              <input type="text" class="grow" data-fst="${i}.m.${mi}.text" value="${e(m.text)}"><button type="button" class="btn del" data-act="fstMWeg" data-i="${i}" data-mi="${mi}">Entfernen</button></div>`).join('') || '<div class="mut">noch keine</div>'}
+              <input type="text" class="grow" data-neu="1" data-fst="${i}.m.${mi}.text" value="${e(m.text)}"><button type="button" class="btn del" data-act="fstMWeg" data-i="${i}" data-mi="${mi}">Entfernen</button></div>`).join('') || '<div class="mut">noch keine</div>'}
             <button type="button" class="btn" data-act="fstMNeu" data-i="${i}">+ Maßnahme</button>
             ${x.massnahmeVorlage && !x.massnahmen.some(m => m.text === x.massnahmeVorlage) ? `<button type="button" class="btn" data-act="fstMVorlage" data-i="${i}">+ Maßnahme laut Vorlage</button>` : ''}
           </div>
           ${x.art === 'gefaehrdung' ? '' : `<div class="row wrap"><label class="f grow"><span>Zuständig im Betrieb</span><input type="text" data-fst="${i}.wer" value="${e(x.wer || '')}"></label>
             <label class="f"><span>Frist (leer = nach Bewertung)</span><input type="date" data-fst="${i}.frist" value="${e(x.frist || '')}"></label></div>`}
           <label class="fst-ck"><input type="checkbox" data-fst="${i}.ba.an" data-neu="1" ${x.ba.an ? 'checked' : ''}> Betriebsanweisung vorschlagen</label>
-          ${b ? `<label class="f"><span>Gegenstand der BA (Stoff, Maschine, Tätigkeit)</span><input type="text" data-fst="${i}.ba.gegenstand" data-neu="1" value="${e(x.ba.gegenstand)}" placeholder="${e(x.titel)}"></label>
+          ${b ? `<label class="f"><span>Gegenstand der BA (Stoff, Maschine, Tätigkeit)</span><input type="text" ${an('F')} data-fst="${i}.ba.gegenstand" data-neu="1" value="${e(x.ba.gegenstand)}" placeholder="${e(x.titel)}"></label>
             <p class="mut">Farbe: <b>${e(b.farbe)}</b> (${e(b.typ)})${b.eindeutig ? '' : ' <span class="badge warn">mehrdeutig</span>'} · ${e(b.grund)}</p>` : ''}
           <div class="row"><label class="fst-ck grow"><input type="checkbox" data-fst="${i}.aktiv" data-neu="1" ${x.aktiv ? 'checked' : ''}> ${x.art === 'gefaehrdung' ? 'in GfB und BA-Vorschläge übernehmen' : 'in Bericht, GfB und BA-Vorschläge übernehmen'}</label>
             ${x.quelle === 'foto' && x.aktiv ? `<button type="button" class="btn" data-act="fstJa" data-i="${i}">${x.bestaetigt ? 'Bestätigung zurücknehmen' : 'Bestätigen'}</button>` : ''}
@@ -375,6 +375,14 @@ const Fst = (() => {
     if (ev.type === 'change' && t.dataset.neu) { entwurfSichern(); api.render(); }
   }
 
+  function luecken(liste) {
+    const l = liste.map((x, i) => ({ x, i })).filter(({ x }) => x.aktiv), z = f => ({ i }) => `[data-fst="${i}.${f}"]`, out = [];
+    const dazu = (s, t, treffer, ziel) => { if (treffer.length) out.push({ s, t: `${t}: ${treffer.length} ${treffer.length === 1 ? 'Eintrag' : 'Einträge'}`, z: ziel(treffer[0]) }); };
+    dazu('G', 'Maßnahme', l.filter(({ x }) => x.art !== 'gefaehrdung' && !massn(x).some(m => (m.text || '').trim())), ({ i }) => `[data-act=fstMNeu][data-i="${i}"]`);
+    dazu('F', 'Titel', l.filter(({ x }) => Pflicht.fehlt(x.titel)), z('titel')); dazu('F', 'Feststellung', l.filter(({ x }) => Pflicht.fehlt(x.feststellung)), z('feststellung'));
+    dazu('F', 'GfB-Faktor', l.filter(({ x }) => !x.faktor), z('faktor')); dazu('F', 'Gegenstand der Betriebsanweisung', l.filter(({ x }) => x.ba.an && Pflicht.fehlt(x.ba.gegenstand)), z('ba.gegenstand'));
+    return out;
+  }
   async function aktion(t) {
     const a = t.dataset.act; if (!a || !a.startsWith('fst')) return false;
     if (!cur && a !== 'fstSpeichern' && a !== 'fstNeuAufbau') return true;
@@ -399,7 +407,8 @@ const Fst = (() => {
         break;
       }
       case 'fstSpeichern': {
-        if (!Vorgang.bestaetigen('Feststellungen')) return true;
+        const ok = await Pflicht.fragen('Feststellungen', cur ? luecken(cur.liste) : [], { folge: 'Fehlendes ergänzt Claude im Entwurf nicht von sich aus, es steht dort als „offen“ oder zu klären. Speichern und Aufträge gehen trotzdem, ergänzen kannst du jederzeit.' });
+        if (!ok || (ok !== 'weiter' && !Vorgang.bestaetigen('Feststellungen'))) return true;
         t.disabled = true;
         try {
           const j = await Drive.readJson(t.dataset.id);

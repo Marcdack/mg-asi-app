@@ -5,23 +5,24 @@ const Ufs = (() => {
   const LAGE = [['geplant', 'geplant'], ['vorhanden', 'vorhanden, Eignung nachgewiesen'], ['offen', 'nicht geklärt']];
   const text = (liste, w) => (liste.find(x => x[0] === w) || ['', 'nicht geklärt'])[1];
   const z = (...l) => l.filter(Boolean).join('\n');
+  const ohneMass = d => !['technik', 'orga', 'weitere'].some(k => !Pflicht.fehlt(d[k]));
   const teile = {
-    blatt: { neu: '+ Spätere Arbeit', pflicht: 1, kopf: d => [d.teil, d.arbeit].filter(Boolean).join(': '), felder: [
-      { k: 'teil', t: 'Teil der baulichen Anlage, genaue Lage', art: 'z', pflicht: 1, ph: 'z. B. Flachdach Halle 3, Achse A bis D' }, { k: 'arbeit', t: 'Art der späteren Arbeit', art: 'z', pflicht: 1, ph: 'z. B. Dachabläufe reinigen, Lüftungsgerät warten' },
-      { k: 'wann', t: 'Häufigkeit oder Anlass', art: 'z', ph: 'z. B. zweimal jährlich, nach Bedarf' }, { k: 'gef', t: 'Erkennbare Gefährdungen', pflicht: 1, ph: 'Absturz, Elektrizität, Verkehr, Gefahrstoffe, enge Räume' },
-      { k: 'technik', t: 'Bauliche und technische Schutzeinrichtungen mit Lage', ph: 'feste Zugänge, Geländer, Anschlageinrichtungen' }, { k: 'lage', t: 'Stand dieser Einrichtungen', art: 'w', opt: LAGE },
+    blatt: { neu: '+ Spätere Arbeit', pflicht: 'G', kopf: d => [d.teil, d.arbeit].filter(Boolean).join(': '), felder: [
+      { k: 'teil', t: 'Teil der baulichen Anlage, genaue Lage', art: 'z', pflicht: 'G', ph: 'z. B. Flachdach Halle 3, Achse A bis D' }, { k: 'arbeit', t: 'Art der späteren Arbeit', art: 'z', pflicht: 'G', ph: 'z. B. Dachabläufe reinigen, Lüftungsgerät warten' },
+      { k: 'wann', t: 'Häufigkeit oder Anlass', art: 'z', ph: 'z. B. zweimal jährlich, nach Bedarf' }, { k: 'gef', t: 'Erkennbare Gefährdungen', pflicht: 'G', ph: 'Absturz, Elektrizität, Verkehr, Gefahrstoffe, enge Räume' },
+      { k: 'technik', t: 'Bauliche und technische Schutzeinrichtungen mit Lage (oder Maßnahmen unten)', pflicht: d => ohneMass(d) ? 'G' : '', ph: 'feste Zugänge, Geländer, Anschlageinrichtungen' }, { k: 'lage', t: 'Stand dieser Einrichtungen', art: 'w', opt: LAGE },
       { k: 'orga', t: 'Organisatorische Maßnahmen', ph: 'Abschaltung, Freigabe, Absperrung, Koordination' }, { k: 'weitere', t: 'Weitere Maßnahmen, Rettung', ph: 'Rettungsmöglichkeit, Hygiene, Schutzausrüstung nur soweit erforderlich' },
       { k: 'zugang', t: 'Zugang, Transport, Aufstellflächen' }, { k: 'nutzung', t: 'Prüf- und Nutzungsbedingungen', ph: 'zulässige Lasten, Prüfung von Anschlagpunkten, Lagerort loser Schutzeinrichtungen' },
       { k: 'nachweis', t: 'Pläne und Nachweise', ph: 'Plannummer, Stand, Prüfzeugnis, Wartungshandbuch' }, { k: 'lv', t: 'Position im Leistungsverzeichnis', art: 'z' }, { k: 'punkte', t: 'Offene Punkte, Verantwortlicher, Termin' }],
       doc: (l, { tabelle }) => tabelle([600, 2700, 2300, 3270, 3000, 2700], ['Nr.', 'Bauteil, Arbeit, Häufigkeit', 'Gefährdungen', 'Schutzeinrichtungen', 'Organisation, Zugang, Rettung', 'Nutzung, Nachweise, offene Punkte'], l.map(({ d }, i) => [String(i + 1),
-        z(d.teil || 'Bauteil offen', d.arbeit || 'Arbeit offen', d.wann), d.gef || 'offen', z(d.technik || 'keine angegeben', d.technik && `Stand: ${text(LAGE, d.lage)}`, d.lv && `LV-Position: ${d.lv}`), z(d.orga, d.weitere, d.zugang && `Zugang: ${d.zugang}`),
+        z(d.teil || 'Bauteil offen', d.arbeit || 'Arbeit offen', d.wann), d.gef || 'offen', z(d.technik || (ohneMass(d) ? 'offen' : 'keine angegeben'), d.technik && `Stand: ${text(LAGE, d.lage)}`, d.lv && `LV-Position: ${d.lv}`), z(d.orga, d.weitere, d.zugang && `Zugang: ${d.zugang}`),
         z(d.nutzung, d.nachweis && `Nachweise: ${d.nachweis}`, d.punkte && `Offen: ${d.punkte}`)])) },
-    dok: { neu: '+ Unterlage', kopf: d => d.name, felder: [{ k: 'name', t: 'Dokument, Plan oder Nachweis', art: 'z', pflicht: 1 }, { k: 'stand', t: 'Stand', art: 'z', pflicht: 1 }, { k: 'ort', t: 'Aufbewahrungsort', art: 'z', pflicht: 1 }],
-      doc: (l, { tabelle }) => tabelle([600, 6970, 2500, 4500], ['Nr.', 'Dokument, Plan, Nachweis', 'Stand', 'Aufbewahrungsort'], l.map(({ d }, i) => [String(i + 1), d.name || 'offen', d.stand || 'offen', d.ort || 'offen'])) }
+    dok: { neu: '+ Unterlage', kopf: d => d.name, felder: [{ k: 'name', t: 'Dokument, Plan oder Nachweis', art: 'z' }, { k: 'stand', t: 'Stand', art: 'z' }, { k: 'ort', t: 'Aufbewahrungsort', art: 'z' }],
+      doc: (l, { tabelle }) => tabelle([600, 6970, 2500, 4500], ['Nr.', 'Dokument, Plan, Nachweis', 'Stand', 'Aufbewahrungsort'], l.map(({ d }, i) => [String(i + 1), d.name || '', d.stand || '', d.ort || ''])) }
   };
   const abschnitte = [
-    { t: '1 Objekt und Rahmenbedingungen', hin: 'Graue Werte stammen aus der Baustelle und werden so ausgegeben. Eine eigene Eingabe geht vor.', felder: [{ k: 'titel', t: 'Bezeichnung', art: 'z', pflicht: 1 }, { k: 'nummer', t: 'Dokumentennummer', art: 'z' },
-      { k: 'nutzung', t: 'Art und Nutzung der baulichen Anlage', pflicht: 1, auto: b => b.stamm.art }, { k: 'teileBau', t: 'Bauabschnitte, relevante Gebäudeteile' }, { k: 'rand', t: 'Besondere bauliche oder betriebliche Randbedingungen', ph: 'laufender Betrieb, Verkehr, Nachbaranlagen' },
+    { t: '1 Objekt und Rahmenbedingungen', hin: 'Graue Werte stammen aus der Baustelle und werden so ausgegeben. Eine eigene Eingabe geht vor.', felder: [{ k: 'titel', t: 'Bezeichnung', art: 'z', pflicht: 'P' }, { k: 'nummer', t: 'Dokumentennummer', art: 'z' },
+      { k: 'nutzung', t: 'Art und Nutzung der baulichen Anlage', auto: b => b.stamm.art }, { k: 'teileBau', t: 'Bauabschnitte, relevante Gebäudeteile' }, { k: 'rand', t: 'Besondere bauliche oder betriebliche Randbedingungen', ph: 'laufender Betrieb, Verkehr, Nachbaranlagen' },
       { k: 'zugang', t: 'Zugänge, Zufahrten, Rettungswege' },
       { k: 'grundlage', t: 'Verwendete Unterlagen und Angaben', ph: 'Pläne mit Nummer und Stand, Angaben von Planern und Versorgern' }, { k: 'beteiligte', t: 'Planer und ausführende Unternehmen für Rückfragen' }] },
     { t: '2 Spätere Arbeiten und Maßnahmen', teile: 'blatt', hin: 'Dach, Fassade, technische Anlagen und Außenanlagen auf Inspektion, Wartung, Reinigung, Instandsetzung und Austausch durchgehen. Arbeiten mit gleichartigen Gefahren und gleichen Schutzmaßnahmen dürfen zusammengefasst werden.' },
@@ -31,7 +32,6 @@ const Ufs = (() => {
   function pruefen(b, f, teil) {
     const w = [], l = teil('blatt');
     if (Bau.teile.pflichten(b.stamm).unterlage === false) w.push('Nur ein Arbeitgeber eingetragen: Die Unterlage ist nach § 3 Abs. 2 BaustellV dann nicht vorgeschrieben.');
-    const leer = l.filter(x => !['technik', 'orga', 'weitere'].some(k => (x.d[k] || '').trim())).length; if (leer) w.push(`${leer} spätere Arbeiten ohne Schutzeinrichtung oder Maßnahme.`);
     if (!f.d.am && b.stamm.ende && b.stamm.ende < new Date().toLocaleDateString('sv-SE')) w.push('Das eingetragene Bauende ist vorbei, die Übergabe an den Bauherrn ist nicht eingetragen.');
     const ohne = l.filter(x => x.d.lage === 'vorhanden' && !(x.d.nachweis || '').trim()).length; if (ohne) w.push(`${ohne} Schutzeinrichtungen als vorhanden eingetragen, aber ohne Nachweis.`);
     if (f.d.am) { const n = l.filter(x => ((x.d.technik || '').trim() && x.d.lage !== 'vorhanden') || (x.d.punkte || '').trim()).length; if (n) w.push(`Übergabe eingetragen, aber ${n} spätere Arbeiten mit nicht nachgewiesenen Schutzeinrichtungen oder offenen Punkten.`); }

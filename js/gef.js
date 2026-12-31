@@ -204,6 +204,7 @@ const Gef = (() => {
     const nachher = [...inhalt.zeilen.map(r => ({ ...r, ...(aend.get(r.z) || {}) })), ...p.neu];
     p.offen = nachher.filter(r => r.name && BETRIEB[inhalt.form].some(([k]) => !r[k]));
     p.zahlen = { geprueft: res.length, neu: zahl('neu'), aktualisiert: zahl('aktualisiert'), aktuell: zahl('aktuell'), aelter: zahl('aelter') + zahl('doppelt'), abgelehnt: zahl('abgelehnt'), pruefen: zahl('pruefen'), produkte: nachher.length, offen: p.offen.length };
+    p.fehlt = nachher.filter(r => r.name && (!r.bereich || !r.menge)).length;   // § 6 Abs. 12 GefStoffV
     p.wirkung = p.neu.length + p.aendern.length + p.zusatz.length > 0 || (n.vorhanden && !!n.logo !== inhalt.logo);
     return p;
   }
@@ -357,7 +358,7 @@ const Gef = (() => {
   const badge = v => `<span class="badge ${VG[v][0]}">${VG[v][1]}</span>`;
   const auf = new Set();   // aufgeklappte SDB
   const views = { async gef(arg) { return String(arg || '').startsWith('ba~') ? GefBa.ansicht(arg.slice(3)) : arg && !arg.startsWith('-') ? vorgang(arg) : uebersicht(arg); } };
-  const zeile = (n, t) => `<div class="lrow"><a href="#gef/${e(n.id)}"><span class="grow">${t}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${Vorgang.wegKnopf('gefWeg', n.id)}</div>`;
+  const zeile = (n, t) => `<div class="lrow"><a href="#gef/${e(n.id)}"><span class="grow">${t}</span>${Pflicht.badge(n)}<span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${Vorgang.wegKnopf('gefWeg', n.id)}</div>`;
   const zeileDrive = (x, t) => `<div class="lrow gefdr"><a href="https://drive.google.com/file/d/${e(x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${t}</span><span class="badge ok">in Drive ↗</span></a>
     <button type="button" class="btn" data-act="gefFort" data-id="${e(x.driveId)}" data-kunde="${e(x.kunde)}" data-busy="Verzeichnis wird geladen">Fortschreiben</button>${GefBa.knopf(x.driveId, x.kunde)}${Vorgang.wegKnopf('gefWeg', x.id)}</div>`;
   async function start(kundeId) {
@@ -374,7 +375,7 @@ const Gef = (() => {
     const opt = (t, nr) => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)}${nr ? ` (${e(k.nr)})` : ''}</option>`).join('');
     const eintr = await listeHtml(null, kn), karten = await start(wahl);
     const neu = () => `
-      <div class="card"><label class="f"><span>1. Kunde</span><select id="gefKunde"><option value="">bitte wählen</option>
+      <div class="card"><label class="f"><span>1. Kunde</span><select id="gefKunde" data-pf="P"><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         <p class="mut">2. Gefahrstoffverzeichnis neu anlegen oder vorhandenes einlesen. 3. Sicherheitsdatenblätter (PDF) dazugeben, prüfen, speichern.</p></div>
       ${karten}`;
@@ -406,12 +407,12 @@ const Gef = (() => {
     const n = await DB.get('gefahrstoffe', id); if (!n) return '<p>Verzeichnis nicht gefunden.</p>';
     const k = await DB.get('kunden', n.kundeId) || {};
     const kopf = `<h2>Gefahrstoffverzeichnis</h2><p class="mut">${e(k.name || '')} · ${e(kundeArt(k))}</p>
-      <div class="card"><span class="badge">${FORM[n.form]}</span> <span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></div>`;
+      <div class="card"><span class="badge">${FORM[n.form]}</span> <span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span> ${Pflicht.badge(n)}${n.status !== 'entwurf' ? Pflicht.kasten(n) : ''}</div>`;
     if (n.status === 'synchronisiert') return kopf + ergebnis(n, k);
     const inhalt = await inhaltVon(n), p = plan(inhalt, n, await wissen()), z = p.zahlen, fest = n.status === 'bereit', dis = fest ? 'disabled' : '';
     const felder = BETRIEB[n.form], listen = inhalt.listen;
     const offene = [...inhalt.zeilen.filter(r => r.name && felder.some(([f]) => !r[f])).map(r => ({ r })), ...p.res.filter(x => x.vorgang === 'neu').map(x => ({ r: { ...x.w.w, id: 'neu' } }))];
-    const eing = (key, f, t, w) => `<label class="f"><span>${t}</span><input type="text" list="gef_${f}" data-gefb="${f}" data-key="${e(key)}" value="${e(w)}" ${dis}></label>`;
+    const eing = (key, f, t, w) => `<label class="f"><span>${t}</span><input type="text" list="gef_${f}" data-gefb="${f}" ${f === 'bezug' ? '' : 'data-pf="G"'} data-key="${e(key)}" value="${e(w)}" ${dis}></label>`;
     const fehlt = offene.filter(({ r }) => felder.some(([f]) => !r[f] && !(n.betrieb[bKey(r)] || {})[f])).length;
     return `${kopf}
       <div class="card"><p>${n.vorhanden ? `Vorhandene Excel${n.excel ? ` „${e(n.excel.name)}“` : ''}: ${inhalt.zeilen.length} Produkt(e). Aufbau und Formatierung bleiben erhalten.` : 'Neue Excel aus der hinterlegten Vorlage.'}</p>
@@ -420,7 +421,7 @@ const Gef = (() => {
         <label class="f"><span>Verantwortlich im Betrieb</span><input type="text" data-gefk="verantwortlich" value="${e(n.kopf.verantwortlich)}" ${dis}></label>
         ${n.form === 'lang' ? `<label class="f"><span>Fachkundige Person / SiFa</span><input type="text" data-gefk="sifa" value="${e(n.kopf.sifa || '')}" ${dis}></label>` : ''}</div>
       <h3>Sicherheitsdatenblätter (${n.sdbs.length})</h3>
-      ${fest ? '' : `<div class="card"><p><label class="btn ye">PDF auswählen<input type="file" accept="application/pdf,.pdf" multiple hidden data-gefsdb="${e(n.id)}"></label>
+      ${fest ? '' : `<div class="card" ${n.sdbs.length ? '' : 'data-pf="G" data-pfleer="1"'} id="gefPdfWahl"><p><label class="btn ye">PDF auswählen<input type="file" accept="application/pdf,.pdf" multiple hidden data-gefsdb="${e(n.id)}"></label>
         ${k.driveFolderId ? `<button type="button" class="btn" data-act="gefOrdner" data-id="${e(n.id)}" data-busy="Kundenordner wird gelesen">Neue aus dem Kundenordner</button>` : ''}</p>
         <p class="mut">Mehrere auf einmal möglich. Die App liest sie im Gerät aus. „Kundenordner“ holt PDF aus ${ORDNER}, die im Verzeichnis noch nicht genannt sind.</p></div>`}
       ${z.pruefen ? `<div class="hint"><span class="badge warn">Bitte prüfen</span> ${z.pruefen} Sicherheitsdatenblatt/-blätter werden erst nach Klärung übernommen.</div>` : ''}
@@ -429,7 +430,7 @@ const Gef = (() => {
         <p class="mut">Diese Angaben stehen nicht im Sicherheitsdatenblatt und kommen vom Betrieb. Leer gelassene Felder werden in der Excel als fehlend markiert. Noch offen: ${fehlt} von ${offene.length}.</p>
         ${felder.map(([f]) => `<datalist id="gef_${f}">${listen[f].map(x => `<option value="${e(x)}">`).join('')}</datalist>`).join('')}
         ${!fest && offene.length > 1 ? `<div class="gefb alle"><b>Für alle leeren Felder</b><div class="gefbf">${felder.map(([f, t]) => `<label class="f"><span>${t}</span><input type="text" list="gef_${f}" data-gefalle="${f}"></label>`).join('')}<button type="button" class="btn" data-act="gefAlle" data-id="${e(n.id)}">Eintragen</button></div></div>` : ''}
-        <details ${offene.length <= 3 ? 'open' : ''}><summary class="btn">Je Produkt eintragen (${offene.length})</summary>${offene.map(({ r }) => { const b = n.betrieb[bKey(r)] || {}; return `<div class="gefb"><b>${e(r.name)}</b><div class="gefbf">${felder.map(([f, t]) => r[f] ? `<div class="f"><span class="mut">${t}</span><div>${e(r[f])}</div></div>` : eing(bKey(r), f, t, b[f] || '')).join('')}</div></div>`; }).join('')}</details></div>` : ''}
+        <details ${offene.length <= 3 ? 'open' : ''}><summary class="btn">Je Produkt eintragen (${offene.length}) ${Pflicht.sum('G')}</summary>${offene.map(({ r }) => { const b = n.betrieb[bKey(r)] || {}; return `<div class="gefb"><b>${e(r.name)}</b><div class="gefbf">${felder.map(([f, t]) => r[f] ? `<div class="f"><span class="mut">${t}</span><div>${e(r[f])}</div></div>` : eing(bKey(r), f, t, b[f] || '')).join('')}</div></div>`; }).join('')}</details></div>` : ''}
       <h3>Abschluss</h3>
       <div class="card"><p>${zusammen(z)}</p>
         ${n.form === 'lang' ? '<p class="mut">Zusatzdaten (Lagerklasse, WGK, UN-Nr., Flammpunkt, Arbeitsplatzgrenzwert) füllt die App aus dem Sicherheitsdatenblatt, sonst aus TRGS 510 und TRGS 900. Die Quelle steht in der Spalte Bemerkung.</p>' : ''}
@@ -446,11 +447,11 @@ const Gef = (() => {
     const feld = ([f, t]) => {
       if (n.form === 'kurz' && NUR_LANG.includes(f)) return '';
       const neu = x.vorgang === 'aktualisiert' && x.zeile && norm(x.zeile[f]) !== norm(w[f]) && w[f], v = f === 'datum' ? w[f] : w[f];
-      const ein = WAHL[f] ? `<select data-geff="${f}" data-sdb="${e(s.id)}" ${dis}>${['', ...WAHL[f]].map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<input type="${f === 'datum' ? 'date' : 'text'}" data-geff="${f}" data-sdb="${e(s.id)}" value="${e(v)}" ${dis}>`;
+      const pf = f === 'name' ? 'data-pf="P"' : f === 'h' && !w.clp ? 'data-pf="G"' : '', ein = WAHL[f] ? `<select data-geff="${f}" data-sdb="${e(s.id)}" ${dis}>${['', ...WAHL[f]].map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>` : `<input type="${f === 'datum' ? 'date' : 'text'}" ${pf} data-geff="${f}" data-sdb="${e(s.id)}" value="${e(v)}" ${dis}>`;
       return `<label class="f"><span>${t}${s.korr && f in s.korr ? ' · geändert' : ''}${neu ? ` · bisher: ${e(f === 'datum' ? GefXlsx.de(x.zeile[f]) : x.zeile[f] || 'leer')}` : ''}</span>${ein}</label>`;
     };
     const erg = ergaenzen(x.w.r, null).felder;
-    return `<details class="gefsdb" data-sdb="${e(s.id)}" ${auf.has(s.id) || x.vorgang === 'pruefen' ? 'open' : ''}><summary><span class="grow">${e(w.name || s.datei)}<br><span class="mut">${e([w.hersteller, stand(w), w.clp].filter(Boolean).join(' · '))}</span></span>${badge(x.vorgang)}</summary>
+    return `<details class="gefsdb" data-sdb="${e(s.id)}" ${auf.has(s.id) || x.vorgang === 'pruefen' ? 'open' : ''}><summary><span class="grow">${e(w.name || s.datei)}<br><span class="mut">${e([w.hersteller, stand(w), w.clp].filter(Boolean).join(' · '))}</span></span>${Pflicht.sum('PG')}${badge(x.vorgang)}</summary>
       ${x.text ? `<p>${e(x.text)}</p>` : ''}
       ${hin.length ? `<ul class="mut">${hin.map(h => `<li>${e(h)}</li>`).join('')}</ul>` : ''}
       <div class="gefbf">${SDBFELD.map(feld).join('')}</div>
@@ -489,7 +490,7 @@ const Gef = (() => {
     if (await GefBa.aktion(t)) return true;
     const id = t.dataset.id, sid = t.dataset.sdb;
     switch (t.dataset.act) {
-      case 'gefErstKunde': { api.toast('Bitte zuerst oben den Kunden wählen.'); const s = document.getElementById('gefKunde'); if (s) s.focus(); return true; }
+      case 'gefErstKunde': { const kid = await Pflicht.ohneKunde('#gefKunde', 'Neues Verzeichnis'); if (kid) { await DB.setting('kdKunde', kid); await api.render(); } return true; }
       case 'gefVorlagen': {
         if (!navigator.onLine) { api.toast('Braucht Netz.'); return true; }
         await Drive.signIn(true); Drive.cacheLeeren();
@@ -535,12 +536,14 @@ const Gef = (() => {
         const n = await DB.get('gefahrstoffe', id); if (!n || n.status !== 'entwurf') return true;
         const inhalt = await inhaltVon(n), p = plan(inhalt, n, await wissen()), z = p.zahlen; Busy.aus();
         if (await Logo.fehlt(n.logo && !inhalt.logo, await DB.get('kunden', n.kundeId))) return true;
-        if (!p.wirkung) { await Vorgang.meldung('Nichts zu speichern', n.sdbs.length ? 'Keines der Sicherheitsdatenblätter führt zu einer Änderung. Das Verzeichnis ist aktuell.' : 'Bitte zuerst Sicherheitsdatenblätter hinzufügen.'); return true; }
-        const hin = [z.pruefen && `${z.pruefen} Sicherheitsdatenblatt/-blätter sind noch zu prüfen und werden nicht übernommen.`, z.offen && `Bei ${z.offen} Produkt(en) fehlen betriebliche Angaben. Sie werden in der Excel als fehlend markiert.`].filter(Boolean);
-        if (hin.length && !confirm(hin.join('\n\n') + '\n\nTrotzdem speichern?')) return true;
+        if (!p.wirkung && n.sdbs.length) { await Vorgang.meldung('Nichts zu speichern', 'Keines der Sicherheitsdatenblätter führt zu einer Änderung. Das Verzeichnis ist aktuell.'); return true; }
+        const hin = [z.pruefen && { t: `${z.pruefen} Sicherheitsdatenblatt/-blätter sind noch zu prüfen und werden nicht übernommen`, z: 'details.gefsdb[open]' }], neuP = p.res.filter(x => x.w && ['neu', 'aktualisiert'].includes(x.vorgang) && !x.w.w.clp && !x.w.w.h);
+        const luecken = [!p.res.length && !p.wirkung && { s: 'G', t: 'Mindestens ein Sicherheitsdatenblatt', z: '#gefPdfWahl', halt: true }, neuP.length && { s: 'G', t: `Einstufung (H-Sätze): ${neuP.map(x => x.w.w.name).join(', ')}`, z: `details[data-sdb="${neuP[0].s.id}"] [data-geff=h]` },
+          p.fehlt && { s: 'G', t: `Arbeitsbereich oder Mengenbereich bei ${p.fehlt} Produkt(en), nur vom Betrieb`, z: '[data-gefb].pflicht' }].filter(Boolean);
+        if (!(await Pflicht.fragen('Gefahrstoffverzeichnis', luecken, { hin, kunde: await DB.get('kunden', n.kundeId), folge: luecken.some(x => x.halt) ? undefined : 'Fehlendes ist in der Excel als fehlend markiert. Das Verzeichnis bleibt in der Übersicht als unvollständig markiert und lässt sich ergänzen.' }))) return true;
         await Vorgang.abschliessen({ was: 'Gefahrstoffverzeichnis', sync: () => api.sync({ art: 'gefahrstoff', id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('gefahrstoffe', id)) || {}).status === 'synchronisiert',
-          setzen: async () => { if (n.kopf.sifa) await DB.setting('gefSifa', n.kopf.sifa); await aendern(id, x => { x.status = 'bereit'; }); } });
+          setzen: async () => { if (n.kopf.sifa) await DB.setting('gefSifa', n.kopf.sifa); await aendern(id, x => { x.pfOffen = Pflicht.vermerk(luecken); x.status = 'bereit'; }); } });
         return true;
       }
       case 'gefOeffnen': await aendern(id, n => { if (n.status === 'bereit') n.status = 'entwurf'; }); api.render(); return true;

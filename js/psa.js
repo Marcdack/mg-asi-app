@@ -138,19 +138,20 @@ const Psa = (() => {
 
   // ---------- Ansichten ----------
   const opt = (l, w, leer) => `${leer === undefined ? '' : `<option value="">${leer}</option>`}${l.map(([v, t]) => `<option value="${e(v)}" ${v === w ? 'selected' : ''}>${e(t)}</option>`).join('')}`;
-  const feld = (t, pfad, w, dis, x = {}) => `<label class="f ${x.kl || ''}"><span>${t}</span>${x.opt ? `<select data-psaf="${e(pfad)}" ${dis}>${opt(x.opt, w, x.leer)}</select>` : x.rows ? `<textarea rows="${x.rows}" data-psaf="${e(pfad)}" ${dis}>${e(w || '')}</textarea>` : `<input type="${x.typ || 'text'}" data-psaf="${e(pfad)}" value="${e(w || '')}" ${x.ph ? `placeholder="${e(x.ph)}"` : ''} ${dis}>`}</label>`;
+  const pf = x => x.pf ? Pflicht.attr(x.pf) : '';
+  const feld = (t, pfad, w, dis, x = {}) => `<label class="f ${x.kl || ''}"><span>${t}</span>${x.opt ? `<select data-psaf="${e(pfad)}"${pf(x)} ${dis}>${opt(x.opt, w, x.leer)}</select>` : x.rows ? `<textarea rows="${x.rows}" data-psaf="${e(pfad)}"${pf(x)} ${dis}>${e(w || '')}</textarea>` : `<input type="${x.typ || 'text'}" data-psaf="${e(pfad)}"${pf(x)} value="${e(w || '')}" ${x.ph ? `placeholder="${e(x.ph)}"` : ''} ${dis}>`}</label>`;
   function taetHtml(v, t, i, dis) {
     const p = `t.${t.id}`, offen = t.p.filter(x => !x.ok).length;
-    return `<details class="card" id="pt_${e(t.id)}"><summary><b>T${i + 1} ${e(t.name || 'ohne Bezeichnung')}</b> <span class="mut">${t.p.length} PSA</span>${offen ? ` <span class="badge warn">${offen} zu bestätigen</span>` : ''}</summary>
-      ${feld('Tätigkeit', p + '.name', t.name, dis)}
+    return `<details class="card" id="pt_${e(t.id)}"><summary><b>T${i + 1} ${e(t.name || 'ohne Bezeichnung')}</b> <span class="mut">${t.p.length} PSA</span>${offen ? ` <span class="badge warn">${offen} zu bestätigen</span>` : ''} ${Pflicht.sum('PGF')}</summary>
+      ${feld('Tätigkeit', p + '.name', t.name, dis, { pf: 'P' })}
       <h3 class="prg">Vorher geprüft (Vorrang vor PSA)</h3><p class="mut">Substitution vor technischen, diese vor organisatorischen Maßnahmen.</p>
-      ${t.m.map(m => `<div class="ck">${feld('Maßnahme', `${p}.m.${m.id}.t`, m.t, dis)}<div class="row">${feld('Art', `${p}.m.${m.id}.art`, m.art, dis, { opt: ART, kl: 'grow' })}${feld('Stand', `${p}.m.${m.id}.st`, m.st, dis, { opt: STAND, leer: 'nicht beurteilt', kl: 'grow' })}</div>${dis ? '' : `<button type="button" class="btn del" data-act="psaWeg" data-id="${p}.m.${m.id}">Maßnahme entfernen</button>`}</div>`).join('')}
-      ${dis ? '' : `<p><button type="button" class="btn" data-act="psaMassNeu" data-id="${e(t.id)}">+ Maßnahme</button></p>`}
+      ${t.m.map(m => `<div class="ck">${feld('Maßnahme', `${p}.m.${m.id}.t`, m.t, dis)}<div class="row">${feld('Art', `${p}.m.${m.id}.art`, m.art, dis, { opt: ART, kl: 'grow' })}${feld('Stand', `${p}.m.${m.id}.st`, m.st, dis, { opt: STAND, leer: 'nicht beurteilt', kl: 'grow', pf: t.m.some(y => y.st) ? '' : 'G' })}</div>${dis ? '' : `<button type="button" class="btn del" data-act="psaWeg" data-id="${p}.m.${m.id}">Maßnahme entfernen</button>`}</div>`).join('')}
+      ${dis ? '' : `<p ${t.m.length ? '' : 'data-pf="G" data-pfleer="1"'}><button type="button" class="btn" data-act="psaMassNeu" data-id="${e(t.id)}">+ Maßnahme</button></p>`}
       <h3 class="prg">Persönliche Schutzausrüstung</h3>
       ${t.p.map(x => { const q = `${p}.p.${x.id}`; return `<div class="ck"><div class="q"><b>${e(x.name || 'PSA')}</b> <span class="mut">${e((SPALTEN.find(s => s[0] === x.sp) || [])[1] || '').replace('-', '')}</span> ${x.ok ? '<span class="badge ok">bestätigt</span>' : '<span class="badge warn">Vorschlag</span>'}</div>
-        <details class="sec"><summary>${e(x.norm || 'Angaben')}</summary><div class="body"><div class="row">${feld('Bezeichnung', q + '.name', x.name, dis, { kl: 'grow' })}${feld('Schützt', q + '.sp', x.sp, dis, { opt: SPALTEN.map(([a, b]) => [a, b.replace('-', '')]), kl: 'grow' })}</div>
-          ${feld('Mindestanforderung (Norm, Schutzklasse)', q + '.norm', x.norm, dis, { rows: 2 })}${feld('Schutz gegen', q + '.gegen', x.gegen, dis)}${feld('Grundlage', q + '.grund', x.grund, dis)}${feld('Unterweisung mit praktischer Übung (§ 31 DGUV Vorschrift 1)', q + '.ueb', x.ueb, dis, { opt: UEB })}</div></details>
-        ${dis ? '' : `<div class="row" style="margin-top:6px">${x.ok ? '' : `<button type="button" class="btn ye" data-act="psaOk" data-id="${q}">Bestätigen</button>`}<button type="button" class="btn del" data-act="psaWeg" data-id="${q}">Entfernen</button></div>`}</div>`; }).join('') || '<p class="mut">Noch keine PSA festgelegt.</p>'}
+        <details class="sec"><summary>${e(x.norm || 'Angaben')} ${Pflicht.sum('PGF')}</summary><div class="body"><div class="row">${feld('Bezeichnung', q + '.name', x.name, dis, { kl: 'grow', pf: 'P' })}${feld('Schützt', q + '.sp', x.sp, dis, { opt: SPALTEN.map(([a, b]) => [a, b.replace('-', '')]), kl: 'grow' })}</div>
+          ${feld('Mindestanforderung (Norm, Schutzklasse)', q + '.norm', x.norm, dis, { rows: 2, pf: 'F' })}${feld('Schutz gegen', q + '.gegen', x.gegen, dis, { pf: 'G' })}${feld('Grundlage', q + '.grund', x.grund, dis)}${feld('Unterweisung mit praktischer Übung (§ 31 DGUV Vorschrift 1)', q + '.ueb', x.ueb, dis, { opt: UEB })}</div></details>
+        ${dis ? '' : `<div class="row" style="margin-top:6px" ${x.ok ? '' : `data-pf="P" data-pfleer="1" id="pok_${e(x.id)}"`}>${x.ok ? '' : `<button type="button" class="btn ye" data-act="psaOk" data-id="${q}">Bestätigen</button>`}<button type="button" class="btn del" data-act="psaWeg" data-id="${q}">Entfernen</button></div>`}</div>`; }).join('') || '<p class="mut">Noch keine PSA festgelegt.</p>'}
       ${dis ? '' : `<label class="f"><span>PSA ergänzen</span><select data-psadazu="${e(t.id)}">${opt(Object.entries(PSA).map(([k, x]) => [k, k === 'frei' ? 'eigene Eingabe' : `${x[1]}${x[2] ? ', ' + x[2].split(',')[0] : ''}`]), '', 'bitte wählen')}</select></label>
       <p>${offen > 1 ? `<button type="button" class="btn ye" data-act="psaOk" data-id="${p}">Alle ${offen} bestätigen</button> ` : ''}${Vorgang.wegKnopf('psaWeg', p, 'Tätigkeit entfernen')}</p>`}</details>`;
   }
@@ -174,17 +175,17 @@ const Psa = (() => {
       ${links(v)}
       <p class="row wrap"><button type="button" class="btn" data-act="psaWord" data-id="${e(v.id)}">Vorschau (Word) herunterladen</button> ${Vorgang.wegKnopf('psaLoeschen', v.id, 'Aus der App entfernen')}</p></div>`;
   }
-  const kopfKarte = v => `<div class="card"><span class="badge ${v.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[v.status]}</span>`;
+  const kopfKarte = v => `<div class="card"><span class="badge ${v.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[v.status]}</span> ${Pflicht.badge(v)}${v.status !== 'entwurf' ? Pflicht.kasten(v) : ''}`;
   const kopfTitel = (t, k) => `<h2>${t}</h2><p class="mut">${e(k.name || '')} · ${e(kundeArt(k))}</p>`;
   async function planHtml(v) {
     const k = await DB.get('kunden', v.kundeId) || {}, zu = v.status !== 'entwurf', dis = zu ? 'disabled' : '', vor = zu || !k.id ? [] : await vorschlaege(k, v);
     vorCache = vor;
     return `${kopfTitel('PSA-Plan', k)}${kopfKarte(v)}
-        <div class="row" style="margin-top:8px">${feld('Stand', 'datum', v.datum, dis, { typ: 'date', kl: 'grow' })}${feld('Nächste Überprüfung (freiwillig)', 'naechste', v.naechste, dis, { typ: 'date', kl: 'grow' })}</div>
-        ${feld('Betrieb / Abteilung', 'betrieb', v.betrieb, dis, { ph: 'z. B. Lager und Umschlag' })}${feld('Anlage zur Gefährdungsbeurteilung', 'gfb', v.gfb, dis, { ph: 'z. B. Lager, Stand 15.12.2026' })}
+        <div class="row" style="margin-top:8px">${feld('Stand', 'datum', v.datum, dis, { typ: 'date', kl: 'grow', pf: 'P' })}${feld('Nächste Überprüfung (freiwillig)', 'naechste', v.naechste, dis, { typ: 'date', kl: 'grow' })}</div>
+        ${feld('Betrieb / Abteilung', 'betrieb', v.betrieb, dis, { ph: 'z. B. Lager und Umschlag', pf: 'F' })}${feld('Anlage zur Gefährdungsbeurteilung', 'gfb', v.gfb, dis, { ph: 'z. B. Lager, Stand 15.12.2026' })}
         <p class="mut">Ohne Datum gilt: Überprüfung bei Änderungen, spätestens mit der Gefährdungsbeurteilung.</p></div>
       <h3>Tätigkeiten (${v.taet.length})</h3>${v.taet.map((t, i) => taetHtml(v, t, i, dis)).join('')}
-      ${zu ? '' : `<div class="card"><label class="f"><span>Tätigkeit aus dem Katalog</span><select id="psaKatalog">${opt(TAETIG.map((t, i) => [String(i), t[0]]), '', 'bitte wählen')}</select></label>
+      ${zu ? '' : `<div class="card"><label class="f"><span>Tätigkeit aus dem Katalog</span><select id="psaKatalog" ${v.taet.length ? '' : 'data-pf="P" data-pfleer="1"'}>${opt(TAETIG.map((t, i) => [String(i), t[0]]), '', 'bitte wählen')}</select></label>
         <p><button type="button" class="btn" data-act="psaTaetNeu">+ Eigene Tätigkeit</button></p><p class="mut">Der Katalog ist ein Vorschlag. Maßgeblich sind Gefährdungsbeurteilung und Sicherheitsdatenblatt, jede PSA bitte prüfen und bestätigen.</p></div>
       ${vor.length ? `<details class="card" id="psaVor"><summary><b>Vorschläge aus den Kundendaten (${vor.length})</b></summary><div class="list">${vor.map((x, i) => `<div class="lrow"><span class="grow">${e(x.taet[0])}<br><span class="mut">${e(x.quelle)}</span></span><button type="button" class="btn" data-act="psaVor" data-id="${i}">Übernehmen</button></div>`).join('')}</div></details>` : ''}`}
       <h3>Offene Punkte (${v.offen.length})</h3>${v.offen.map((o, i) => offenHtml(v, o, i, dis)).join('')}
@@ -194,7 +195,7 @@ const Psa = (() => {
   }
   let vorCache = [];
 
-  const zeile = (v, titel) => `<div class="lrow"><a href="#${v.art === 'plan' ? 'psa' : 'psag'}/${e(v.id)}"><span class="grow">${titel}</span><span class="badge ${v.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[v.status]}</span></a>${Vorgang.wegKnopf('psaLoeschen', v.id)}</div>`;
+  const zeile = (v, titel) => `<div class="lrow"><a href="#${v.art === 'plan' ? 'psa' : 'psag'}/${e(v.id)}"><span class="grow">${titel}</span>${Pflicht.badge(v)}<span class="badge ${v.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[v.status]}</span></a>${Vorgang.wegKnopf('psaLoeschen', v.id)}</div>`;
   const zeileDrive = (x, titel, art) => `<div class="lrow"><a href="https://drive.google.com/file/d/${e(x.pdfId || x.docxId)}/view" target="_blank" rel="noopener"><span class="grow">${titel}</span><span class="badge ok">in Drive ↗</span></a>${art === 'p' ? `<button type="button" class="btn" data-act="psaFort" data-id="${e(x.id)}">Fortschreiben</button>` : ''}${Vorgang.wegKnopf('psaLoeschen', x.id)}</div>`;
   const NAME = { plan: 'PSA-Plan', pruefung: 'Prüfung PSAgA' };
   // Vorgänge im Gerät und aus Drive, neueste zuerst; k: nur dieser Kunde
@@ -245,17 +246,21 @@ const Psa = (() => {
     await (NEUTRAL.has(pfad) ? aendern : inhaltAendern)(hier(), fn);
     if (!still && (el.matches('select,[type=checkbox],[type=month],[type=date]') || f === 'name')) await api.render();
   }
+  // luecken: fehlende Angaben nach Stufen (js/pflicht.js), hin: übrige Hinweise
   function pruefen(v) {
-    const sperre = [], hin = [], n = (l, t) => { if (l.length) hin.push(`${t}: ${l.join(', ')}`); }, nr = t => 'T' + (v.taet.indexOf(t) + 1);
-    if (!v.taet.length) sperre.push('Es ist keine Tätigkeit eingetragen.');
-    const u = v.taet.reduce((s, t) => s + t.p.filter(x => !x.ok).length, 0); if (u) sperre.push(`${u} vorgeschlagene PSA ${u === 1 ? 'ist' : 'sind'} noch nicht bestätigt.`);
-    if (v.taet.some(t => !str(t.name))) sperre.push('Eine Tätigkeit hat keine Bezeichnung.');
-    if (v.taet.some(t => t.p.some(x => !str(x.name)))) sperre.push('Eine PSA hat keine Bezeichnung.');
-    if (!str(v.betrieb)) hin.push('Betrieb / Abteilung nicht angegeben');
-    n(v.taet.filter(t => !t.p.length).map(nr), 'Ohne PSA'); n(v.taet.filter(t => !t.m.some(m => m.st)).map(nr), 'Vorrangige Maßnahmen nicht beurteilt');
-    n(v.taet.filter(t => t.p.some(x => !str(x.norm))).map(nr), 'Mindestanforderung fehlt');
-    n(v.offen.map((o, i) => str(o.fest) && str(o.mass) && str(o.wer) ? 0 : i + 1).filter(Boolean).map(String), 'Offener Punkt unvollständig (Feststellung, Maßnahme oder Verantwortliche)');
-    return { sperre, hin };
+    const L = [], hin = [], f = p => `[data-psaf="${p}"]`, nr = t => 'T' + (v.taet.indexOf(t) + 1), n = (s, l, t, z) => { if (l.length) L.push({ s, t: `${t}: ${l.map(nr).join(', ')}`, z: z(l[0]) }); };
+    if (!v.taet.length) L.push({ s: 'P', t: 'Mindestens eine Tätigkeit', z: '#psaKatalog' });
+    n('P', v.taet.filter(t => !str(t.name)), 'Bezeichnung der Tätigkeit', t => f(`t.${t.id}.name`));
+    const mit = (t, g) => t.p.find(g), pn = (s, g, txt, feldName) => n(s, v.taet.filter(t => mit(t, g)), txt, t => f(`t.${t.id}.p.${mit(t, g).id}.${feldName}`));
+    pn('P', x => !str(x.name), 'Bezeichnung der PSA', 'name');
+    const u = v.taet.flatMap(t => t.p.filter(x => !x.ok)); if (u.length) L.push({ s: 'P', t: `${u.length} vorgeschlagene PSA noch nicht bestätigt`, z: '#pok_' + u[0].id });
+    pn('G', x => !str(x.gegen), 'Schutz gegen welche Gefährdung', 'gegen');
+    n('G', v.taet.filter(t => !t.m.some(m => m.st)), 'Vorrangige Maßnahmen beurteilt', t => t.m.length ? f(`t.${t.id}.m.${t.m[0].id}.st`) : `#pt_${t.id} [data-act=psaMassNeu]`);
+    pn('F', x => !str(x.norm), 'Mindestanforderung (Norm)', 'norm');
+    if (!str(v.betrieb)) L.push({ s: 'F', t: 'Betrieb / Abteilung', z: f('betrieb') });
+    const ohne = v.taet.filter(t => !t.p.length); if (ohne.length) hin.push(`Ohne PSA, im Plan steht „keine PSA erforderlich“: ${ohne.map(nr).join(', ')}`);
+    const o = v.offen.map((x, i) => str(x.fest) && str(x.mass) && str(x.wer) ? 0 : i + 1).filter(Boolean); if (o.length) hin.push(`Offener Punkt unvollständig (Feststellung, Maßnahme oder Verantwortliche): ${o.join(', ')}`);
+    return { luecken: L, hin };
   }
   // Offene Punkte aus nicht beurteilten oder offenen vorrangigen Maßnahmen
   function offenVorschlagen(v) {
@@ -267,16 +272,15 @@ const Psa = (() => {
     return n;
   }
   async function abschluss(id) {
-    await kette; const v = await DB.get('psa', id), k = await DB.get('kunden', v.kundeId), M = v.art === 'plan' ? { pruefen, was: 'PSA-Plan' } : { pruefen: Psag.pruefen, was: 'Prüfung PSAgA' };
+    await kette; const v = await DB.get('psa', id), k = await DB.get('kunden', v.kundeId), M = v.art === 'plan' ? { pruefen, was: 'PSA-Plan', folge: 'Fehlendes steht im Plan als „offen“, nicht bestätigte PSA als „noch zu bestätigen“. Der Plan bleibt als unvollständig markiert und lässt sich ergänzen.' } : { pruefen: Psag.pruefen, was: 'Prüfung PSAgA', folge: Psag.FOLGE };
     if (!k) { api.toast('Kunde ist nicht im Gerät.'); return; }
     if (await Logo.fehlt(v.logo, k)) return;
-    const { sperre, hin } = await M.pruefen(v, k); Busy.aus();
-    if (sperre.length) { await Vorgang.meldung('Vor dem Speichern ergänzen', sperre.join('\n')); return; }
+    const { luecken, hin } = await M.pruefen(v, k); Busy.aus();
     if (!(await Uf.sifa(true))) hin.push(`${Uf.FEHLT}, das Feld bleibt leer`);
     if (!v.sig) hin.push('Keine Unterschrift des Kunden, das Feld bleibt für die Unterschrift auf Papier frei');
-    if (hin.length && !confirm('Hinweise:\n- ' + hin.join('\n- ') + '\n\nTrotzdem speichern?')) return;
+    if (!(await Pflicht.fragen(M.was, luecken, { hin, folge: M.folge, kunde: k }))) return;
     await Vorgang.abschliessen({ was: M.was, sync: () => api.sync({ art: 'psa', id }), render: api.render, toast: api.toast, angekommen: async () => ((await DB.get('psa', id)) || {}).status === 'synchronisiert',
-      setzen: async () => { if (v.art === 'pruefung') await Psag.inBestand(id); await aendern(id, x => { x.status = 'bereit'; }); } });
+      setzen: async () => { await aendern(id, x => { if (x.art === 'pruefung') Psag.ungeprueft(x); x.pfOffen = Pflicht.vermerk(luecken); x.status = 'bereit'; }); if (v.art === 'pruefung') await Psag.inBestand(id); } });
   }
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id || ''; if (!act || !act.startsWith('psa')) return false;
@@ -340,13 +344,13 @@ const Psa = (() => {
   async function planWord(v, k, vorschau) {
     const F = Word.Formular, d = Word.dokument(), O = [], tn = id => { const i = v.taet.findIndex(t => t.id === id); return i < 0 ? 'Betrieb' : 'T' + (i + 1); };
     await anfang(d, O, v, k, 'PSA-Plan', '§§ 3 bis 5 Arbeitsschutzgesetz, §§ 2 und 3 PSA-Benutzungsverordnung, §§ 29 bis 31 DGUV Vorschrift 1', vorschau);
-    O.push(F.daten([['Unternehmen', k.name], ['Anschrift', adresse(k)], ['Betrieb / Abteilung', v.betrieb], ['Anlage zur Gefährdungsbeurteilung', v.gfb], ['Stand / nächste Überprüfung', `${api.datumDE(v.datum)} / ${v.naechste ? api.datumDE(v.naechste) : 'bei Änderungen, spätestens mit der Gefährdungsbeurteilung'}`]]));
+    O.push(F.daten([['Unternehmen', k.name], ['Anschrift', adresse(k)], ['Betrieb / Abteilung', str(v.betrieb) || 'offen'], ['Anlage zur Gefährdungsbeurteilung', v.gfb], ['Stand / nächste Überprüfung', `${api.datumDE(v.datum)} / ${v.naechste ? api.datumDE(v.naechste) : 'bei Änderungen, spätestens mit der Gefährdungsbeurteilung'}`]]));
     O.push(Word.txt('Der Plan legt fest, welche persönliche Schutzausrüstung (PSA) bei welcher Tätigkeit zu tragen ist. PSA kommt erst in Betracht, wenn technische und organisatorische Maßnahmen nicht ausreichen.', { before: 140, after: 40 }));
     const sp = SPALTEN.slice(0, 8), atem = v.taet.map((t, i) => t.p.some(x => x.sp === 'atem') ? 'T' + (i + 1) : '').filter(Boolean);
-    O.push(F.titel('Übersicht'), F.raster([5.4, 1.3, 1.4, 1.4, 1.4, 1.3, 1.7, 1.5, 1.6], ['Tätigkeit', ...sp.map(s => ({ t: s[1], jc: 'center' }))], v.taet.map((t, i) => [`T${i + 1}  ${t.name}`, ...sp.map(s => ({ t: t.p.some(x => x.sp === s[0]) ? 'X' : '', jc: 'center' }))]), 400));
+    O.push(F.titel('Übersicht'), F.raster([5.4, 1.3, 1.4, 1.4, 1.4, 1.3, 1.7, 1.5, 1.6], ['Tätigkeit', ...sp.map(s => ({ t: s[1], jc: 'center' }))], v.taet.map((t, i) => [`T${i + 1}  ${str(t.name) || 'ohne Bezeichnung'}`, ...sp.map(s => ({ t: t.p.some(x => x.sp === s[0]) ? 'X' : '', jc: 'center' }))]).concat(v.taet.length ? [] : [[{ t: 'offen, noch keine Tätigkeit festgelegt', span: 9 }]]), 400));
     O.push(F.klein(`X = Tragepflicht. ${atem.length ? `Atemschutz ist festgelegt bei ${atem.join(', ')}, siehe unten.` : 'Atemschutz ist nach den erfassten Angaben bei keiner dieser Tätigkeiten vorgesehen.'}`));
     const art = v.taet.flatMap((t, i) => { const m = t.m.filter(q => str(q.t) && q.st);
-      return [`T${i + 1}  ${t.name}. Vorher geprüft: ${m.map(q => `${q.t} (${q.art}) ${q.st}`).join(', ') || `noch nicht beurteilt${v.offen.some(o => o.t === t.id) ? ', siehe offene Punkte' : ''}`}`, ...(t.p.length ? t.p.map(x => [{ t: x.name, b: 1 }, x.norm, x.gegen, x.grund, wertTxt(x.ueb)]) : [[{ t: 'keine PSA erforderlich', span: 5 }]])]; });
+      return [`T${i + 1}  ${str(t.name) || 'ohne Bezeichnung'}. Vorher geprüft: ${m.map(q => `${q.t} (${q.art}) ${q.st}`).join(', ') || `noch nicht beurteilt${v.offen.some(o => o.t === t.id) ? ', siehe offene Punkte' : ''}`}`, ...(t.p.length ? t.p.map(x => [{ t: `${str(x.name) || 'offen'}${x.ok ? '' : ' (noch zu bestätigen)'}`, b: 1 }, str(x.norm) || 'offen', str(x.gegen) || 'offen', x.grund, wertTxt(x.ueb)]) : [[{ t: 'keine PSA erforderlich', span: 5 }]])]; });
     O.push(F.titel('Festlegung je Tätigkeit'), F.raster([3.2, 4.9, 3.9, 3.6, 1.4], ['PSA', 'Mindestanforderung', 'Schutz gegen', 'Grundlage', 'Übung'], art, 370));
     O.push(F.klein('S = Substitution, T = technisch, O = organisatorisch. „Übung: ja“ = Unterweisung mit praktischer Übung nach § 31 DGUV Vorschrift 1 vor der ersten Benutzung und danach mindestens jährlich. Maßgeblich ist die Normausgabe auf der Kennzeichnung.'));
     O.push(F.titel('Offene Punkte'), v.offen.length ? F.raster([0.8, 1.6, 4.2, 5.6, 2.8, 2.0], ['Nr.', 'Tätigkeit', 'Festgestellt', 'Maßnahme', 'Verantwortlich', 'Frist'], v.offen.map((o, i) => [String(i + 1), tn(o.t), o.fest, o.mass, o.wer, o.frist ? api.datumDE(o.frist) : 'sofort']), 400) : Word.txt('Keine.'));

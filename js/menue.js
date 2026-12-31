@@ -50,8 +50,10 @@ const Menue = (() => {
   async function kundeWaehlen(ansicht, href, art) {
     sucheFuer(ansicht);
     const alle = (await DB.all('kunden')).filter(k => !art || k.typ === art), sicht = (await sichtbareKunden()).filter(k => !art || k.typ === art);
-    return `${Vorgang.kundenLeer(sicht, alle)}${suchfeld()}<div id="sNormal"></div>${trefferListe(sicht, k => zeile(href(k), api.e(k.name), unterzeile(k)))}`;
+    return `${Vorgang.kundenLeer(sicht, alle)}${suchfeld()}<div id="sNormal"></div>${trefferListe(sicht, k => zeile(href(k), api.e(k.name), unterzeile(k)))}${art === 'asd' ? '' : spaeter(href({ id: 'KUNDEOFFEN' }))}`;
   }
+  // Kunde ist Pflicht, aber umgehbar: mit Platzhalter weiterarbeiten (js/pflicht.js)
+  const spaeter = ziel => `<p><button type="button" class="btn" data-act="kundeSpaeter" data-ziel="${api.e(ziel)}">Kunde steht noch nicht fest</button></p>`;
   async function baustellenAktiv() {
     const weg = await Desktop.entfernt('baustellen');
     return (await DB.all('baustellen')).filter(b => b.status === 'aktiv' && !weg.has(b.id)).length;
@@ -122,7 +124,8 @@ const Menue = (() => {
     },
 
     // Kachel „Neue Begehung“: ein Tipp auf den Kunden startet sie. Läuft bei ihm schon eine, wird diese geöffnet.
-    async begneu() {
+    async begneu(id) {
+      if (id) { const k = await DB.get('kunden', id); if (k) return `<h2>Neue Begehung</h2><div class="card"><p>${api.e(k.name)}: Die Begehung bleibt in diesem Gerät, bis der Kunde feststeht.</p><p><button type="button" class="btn ye" data-act="neuerBesuch" data-id="${api.e(k.id)}">Begehung starten</button></p></div>`; }
       sucheFuer('begneu');
       const kunden = await sichtbareKunden(), offen = new Map();
       for (const b of (await DB.all('besuche')).filter(b => b.status === 'erfassung').sort((a, b) => a.datum.localeCompare(b.datum))) offen.set(b.kundeId, b);
@@ -134,7 +137,7 @@ const Menue = (() => {
       return `<h2>Neue Begehung</h2><p class="mut mk">Ein Tipp auf den Kunden startet die Begehung.</p>
         ${suchfeld()}
         <div id="sNormal">${zuletzt.length ? `<h3 class="mg">Zuletzt geöffnet</h3>${liste(zuletzt.map(zeileBeg))}` : ''}</div>
-        ${trefferListe(kunden, zeileBeg)}`;
+        ${trefferListe(kunden, zeileBeg)}${spaeter('#begneu/KUNDEOFFEN')}`;
     },
 
     async weiter() {
@@ -213,5 +216,5 @@ const Menue = (() => {
     document.addEventListener('toggle', ev => { if (ev.target.parentElement && ev.target.parentElement.matches('.mteile')) knoepfeZeichnen(); }, true);
   }
   function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
-  return { init, views, aktion, leiste, kachel, kacheln, klein, auf, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, nachRender: filtern };
+  return { spaeter, init, views, aktion, leiste, kachel, kacheln, klein, auf, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, sichtbareKunden, nachRender: filtern };
 })();

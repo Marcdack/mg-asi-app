@@ -290,7 +290,7 @@ const Unt = (() => {
       <div class="card">${await B().kundeFormular('Kunde')}</div>
       <h3>3. Baustelle</h3>
       <div class="card">${vor.length ? `<label class="f"><span>Dateien ablegen bei</span>${B().wahlHtml(vor.map(b => [b.id, b.stamm.name || 'ohne Bezeichnung']), einl.ziel, 'id="untEinlZiel"', '', 'neue Baustelle anlegen')}</label>` : ''}
-        ${einl.ziel ? '' : `<label class="f"><span>Bezeichnung der neuen Baustelle</span><input type="text" id="untEinlName" autocomplete="off" value="${e(einl.name)}" placeholder="z. B. Neubau Lagerhalle, Ort"></label>`}
+        ${einl.ziel ? '' : `<label class="f"><span>Bezeichnung der neuen Baustelle</span><input type="text" data-pf="P" id="untEinlName" autocomplete="off" value="${e(einl.name)}" placeholder="z. B. Neubau Lagerhalle, Ort"></label>`}
         <p><button type="button" class="btn ye" data-act="untEinlesen">Einlesen</button></p>
         <p class="mut">Danach öffnet sich die Baustelle mit den Dateien. Dort „Auswertung anfordern“ und „Speichern &amp; abgleichen“ wählen. Nichts geht nach myASI.</p></div>`;
   }
@@ -311,11 +311,10 @@ const Unt = (() => {
   async function einlesen() {
     if (!einl.dateien.length) { api.toast('Bitte zuerst die Dateien wählen.', 5000); return; }
     const name = einl.name.trim();
-    if (!einl.ziel && !name) { api.toast('Bitte die Bezeichnung der Baustelle eintragen.', 5000); return; }
     for (const f of einl.dateien) { const g = await sperre(f); if (g) { api.toast(`${g} Bitte aus der Liste entfernen und neu wählen.`, 8000); return; } }   // seit der Auswahl verschoben oder geändert
-    const ziel = einl.ziel, kunde = await B().kundeAusFormular(); if (!kunde) return;
+    const ziel = einl.ziel, kunde = await B().kundeAusFormular('Kundendaten einlesen', !einl.ziel && !name ? [{ s: 'P', t: 'Bezeichnung der neuen Baustelle', z: '#untEinlName' }] : []); if (!kunde) return;
     let id = ziel;
-    if (!id) { id = (await B().neueBaustelle(kunde, B().auftragFuer())).id; await B().baustelle(id, b => { b.stamm.name = name; b.stammG = jetzt(); }); }
+    if (!id) { id = (await B().neueBaustelle(kunde, B().auftragFuer())).id; await B().baustelle(id, b => { b.stamm.name = name || Pflicht.ohneName(); b.stammG = jetzt(); }); }
     const l = einl.dateien; einl = { dateien: [], name: '', ziel: '' };
     await dateienDazu(id, l).catch(err => api.toast(`Nicht alle Dateien gespeichert: ${err.message || err}`, 8000)); location.replace('#unt/' + id);
   }
@@ -350,24 +349,25 @@ const Unt = (() => {
   const PREIS = { stk: 'Preis je Einheit in €', pau: 'Pauschale in €', mon: 'Preis je Monat in €', proz: 'Prozent der Nettobausumme' };
   async function aufwandHtml(b) {
     const c = await kalkB(b), r = rechne(b, c), z = bauzeit(b.stamm), s = b.stamm, pfl = B().pflichten(s), frei = LEISTUNGEN.filter(q => q[0] === 'eigen' || !r.l.some(x => x.p.key === q[0])), leer = r.l.filter(x => ohneAnsatz(x.p, c)).length;
+    const brauchtBau = r.g === 'proz' || r.l.some(x => x.p.modell === 'proz'), nurSumme = r.g !== 'pos';
     return `<h3>Aufwand und Kalkulation</h3>
       <div class="card"><p>${z ? `Bauzeit ${api.datumDE(s.beginn)} bis ${api.datumDE(s.ende)}: ${z.wochen} Wochen, ${z.monate} Monate (aufgerundet)` : 'Bauzeit noch nicht eingetragen, Mengen je Woche und Monat lassen sich nicht berechnen.'} <a href="#bau/${e(b.id)}">Angaben der Baustelle</a></p>
         <label class="f"><span>Auftragnehmer</span>${B().wahlHtml(firmenListe(c).map(([i, p]) => [i, p.name || 'ohne Namen']), s.kalkFirma || '', 'data-unts="kalkFirma"', '', `wie Vorgabe (${((c.firmen || {})[vorgabeFirma(b, c)] || {}).name || 'noch keiner'})`)}</label>${firmaFehlt(firmaVon(b, c)).length ? `<p class="mut">Angaben zum Auftragnehmer fehlen: ${e(firmaFehlt(firmaVon(b, c)).join(', '))}. <a href="#unt/kalk">Ergänzen</a></p>` : ''}
-        <div class="row">${feld(`Stundensatz${r.klein ? '' : ' netto'} in €`, 'data-unts="kalkSatz"', s.kalkSatz, c.satz)}${feld('Entfernung zur Baustelle in km, einfach', 'data-unts="entfernung"', s.entfernung)}${feld('Nettobausumme in €, falls bekannt', 'data-unts="bausumme"', s.bausumme)}</div>${herkunft(b, 's.bausumme', s.bausumme)}
-        <div class="row">${feld('Fahrt enthalten bis km Entfernung', 'data-unts="kalkFrei"', s.kalkFrei, c.freiKm)}${feld('je weiterer Kilometer in €', 'data-unts="kalkKm"', s.kalkKm, c.kmSatz)}</div>
+        <div class="row">${feld(`Stundensatz${r.klein ? '' : ' netto'} in €`, r.satz === null ? 'data-pf="P" data-unts="kalkSatz"' : 'data-unts="kalkSatz"', s.kalkSatz, c.satz)}${feld('Entfernung zur Baustelle in km, einfach', 'data-pf="P" data-unts="entfernung"', s.entfernung)}${feld('Nettobausumme in €, falls bekannt', `${brauchtBau ? 'data-pf="P" ' : ''}data-unts="bausumme"`, s.bausumme)}</div>${herkunft(b, 's.bausumme', s.bausumme)}
+        <div class="row">${feld('Fahrt enthalten bis km Entfernung', `${str(c.freiKm) ? '' : 'data-pf="P" '}data-unts="kalkFrei"`, s.kalkFrei, c.freiKm)}${feld('je weiterer Kilometer in €', `${str(c.kmSatz) ? '' : 'data-pf="P" '}data-unts="kalkKm"`, s.kalkKm, c.kmSatz)}</div>
         <div class="row"><label class="f grow"><span>Berechnete Strecke</span>${B().wahlHtml(FAHRT, s.kalkHin || '', 'data-unts="kalkHin"', '', `wie Vorgabe (${name2(FAHRT, c.hin)})`)}</label><label class="f grow"><span>Umsatzsteuer</span>${B().wahlHtml(UST, s.kalkUst || '', 'data-unts="kalkUst"', '', `wie Auftragnehmer (${name2(UST, firmaVon(b, c).ust || 'n')})`)}</label></div>
         <p class="mut">Leere Felder folgen der grau angezeigten Vorgabe. Ein Eintrag hier gilt nur für dieses Angebot.</p>
         ${c.satz ? '' : '<div class="hint">Noch keine Kalkulationsansätze in diesem Gerät. „Alles abgleichen“ holt sie aus Drive, oder hier eintragen.</div>'}<p><a class="btn" href="#unt/kalk">Kalkulationsansätze ändern</a></p></div>
       ${r.l.map(x => { const p = x.p, m = p.modell || 'std', f = k2 => `data-unta="${e(p.id)}.${k2}"`, L = lst(p.key), v = (c.leistungen || {})[p.key] || {}; return `<div class="card"><label class="f"><span>Leistung${L[2] ? ` (${e(L[2])})` : ''}</span><input type="text" ${f('titel')} value="${e(p.titel)}" placeholder="Bezeichnung der Leistung"></label>
           <label class="f"><span>Abrechnung</span>${B().wahlHtml(MODELLE, m, f('modell'), '', null)}</label>
-          ${['std', 'stk'].includes(m) ? `<div class="row">${feld('Anzahl', f('anzahl'), p.anzahl)}<label class="f grow"><span>Bezug</span>${B().wahlHtml(MENGE, p.menge, f('menge'), '', null)}</label></div>` : ''}
-          <div class="row">${PREIS[m] ? feld(PREIS[m], f('preis'), p.preis, m === 'stk' && zahl(p.ansatz) !== null && r.satz !== null ? de(zahl(p.ansatz) * r.satz) : '') : ''}${['std', 'stk', 'pau'].includes(m) ? feld(m === 'pau' ? 'Eigener Aufwand in Stunden (intern)' : 'Ansatz in Stunden je Einheit', f('ansatz'), p.ansatz) : ''}${m === 'pau' ? feld('Mehraufwand in Stunden', f('mehr'), p.mehr) : ''}</div>
+          ${['std', 'stk'].includes(m) ? `<div class="row">${feld('Anzahl', (nurSumme && r.g !== 'std' ? '' : 'data-pf="P" ') + f('anzahl'), p.anzahl)}<label class="f grow"><span>Bezug</span>${B().wahlHtml(MENGE, p.menge, f('menge'), '', null)}</label></div>` : ''}
+          <div class="row">${PREIS[m] ? feld(PREIS[m], (nurSumme || (m === 'stk' && zahl(p.ansatz) !== null && r.satz !== null) ? '' : 'data-pf="P" ') + f('preis'), p.preis, m === 'stk' && zahl(p.ansatz) !== null && r.satz !== null ? de(zahl(p.ansatz) * r.satz) : '') : ''}${['std', 'stk', 'pau'].includes(m) ? feld(m === 'pau' ? 'Eigener Aufwand in Stunden (intern)' : 'Ansatz in Stunden je Einheit', (m === 'std' && ['pos', 'std'].includes(r.g) ? 'data-pf="P" ' : '') + f('ansatz'), p.ansatz) : ''}${m === 'pau' ? feld('Mehraufwand in Stunden', f('mehr'), p.mehr) : ''}</div>
           <label class="f"><span>Herleitung, Bemerkung</span><input type="text" ${f('grund')} value="${e(p.grund)}"></label>${v.hinweis || v.frueher ? `<p class="mut">${e([v.hinweis, v.frueher && `Frühere Angebote: ${v.frueher}`].filter(Boolean).join(' '))}</p>` : ''}
           ${pfl[PFLICHT[p.key]] === null ? '<p class="mut">Pflicht noch nicht beurteilt, Angaben zur Baustelle fehlen.</p>' : pfl[PFLICHT[p.key]] === false ? '<p><span class="badge warn">nach den Angaben zur Baustelle nicht erforderlich</span></p>' : ''}
           <div class="row"><span class="grow">${x.btr === null ? `<span class="badge warn">${e(x.weg)}</span>` : `<b>${e(x.weg)}</b>`}${p.wahl ? ' <span class="badge">wahlfrei, nicht in der Summe</span>' : ''}</span>${Vorgang.wegKnopf('untPosWeg', p.id)}</div></div>`; }).join('')}
       <div class="card">${r.l.length ? '' : '<p><button type="button" class="btn ye" data-act="untPosVor">Leistungen nach den Pflichten vorschlagen</button></p>'}${leer ? `<p><button type="button" class="btn" data-act="untAnsatz">Kalkulationsansätze einsetzen (${leer})</button></p>` : ''}
-        <label class="f"><span>Leistung hinzufügen</span>${B().wahlHtml(frei.map(q => [q[0], q[1] || 'eigene Leistung']), '', 'id="untPos"', '', 'bitte wählen')}</label><p><button type="button" class="btn" data-act="untPosNeu">+ Leistung</button></p></div>
-      <div class="card" id="untSumme"><h3>${r.klein ? 'Ergebnis, Endpreise ohne Umsatzsteuer' : 'Ergebnis, alle Preise netto'}</h3><div class="row"><label class="f grow"><span>Angebot abrechnen als</span>${B().wahlHtml(GESAMT, r.g, 'data-unts="kalkGesamt"', '', null)}</label>${['mon', 'proz', 'fest'].includes(r.g) ? feld({ mon: 'Preis je Monat in €', proz: 'Prozent', fest: 'Pauschale in €' }[r.g], 'data-unts="kalkWert"', s.kalkWert) : ''}</div>
+        <label class="f"><span>Leistung hinzufügen</span>${B().wahlHtml(frei.map(q => [q[0], q[1] || 'eigene Leistung']), '', `id="untPos"${r.l.some(x => !x.p.wahl) ? '' : ' data-pf="P" data-pfleer="1"'}`, '', 'bitte wählen')}</label><p><button type="button" class="btn" data-act="untPosNeu">+ Leistung</button></p></div>
+      <div class="card" id="untSumme"><h3>${r.klein ? 'Ergebnis, Endpreise ohne Umsatzsteuer' : 'Ergebnis, alle Preise netto'}</h3><div class="row"><label class="f grow"><span>Angebot abrechnen als</span>${B().wahlHtml(GESAMT, r.g, 'data-unts="kalkGesamt"', '', null)}</label>${['mon', 'proz', 'fest'].includes(r.g) ? feld({ mon: 'Preis je Monat in €', proz: 'Prozent', fest: 'Pauschale in €' }[r.g], 'data-pf="P" data-unts="kalkWert"', s.kalkWert) : ''}</div>
         <table class="kv"><tbody><tr><td>Aufwand</td><td>${de(r.summe)} Stunden</td></tr><tr><td>${name2(GESAMT, r.g)}</td><td>${r.hon === null ? '' : eur(r.hon)}${r.hweg ? `<br><span class="mut">${e(r.hweg)}</span>` : ''}</td></tr>
           <tr><td>Fahrtkosten</td><td>${r.fahrt.btr === null ? '<span class="badge warn">offen</span>' : eur(r.fahrt.btr)}<br><span class="mut">${e(r.fahrt.weg)}</span></td></tr><tr><td><b>${r.klein ? 'Endpreis' : 'Gesamt netto'}</b></td><td><b>${r.netto === null ? 'noch offen' : eur(r.netto)}</b></td></tr>${r.brutto === null ? '' : `<tr><td>zuzüglich ${de(r.ust)} % Umsatzsteuer</td><td>${eur(r.brutto)} brutto</td></tr>`}</tbody></table>${r.klein ? `<p class="mut">${KLEIN}</p>` : ''}
         ${textPau(b, c, r) ? `<p>${e(textPau(b, c, r))}</p><label class="f"><span>Abweichender Text zu Pauschalen, nur für dieses Angebot</span><textarea rows="2" data-unts="kalkText">${e(s.kalkText || '')}</textarea></label>` : ''}
@@ -385,9 +385,9 @@ const Unt = (() => {
       <p><span class="badge ${c.offen ? '' : 'ok'}">${c.offen ? 'wartet auf Abgleich' : c.mod ? 'in Drive' : 'noch leer'}</span></p>
       <h3>Auftragnehmer</h3><div class="card"><div class="row"><label class="f grow"><span>Vorgabe für SVG-Aufträge</span>${B().wahlHtml(wahlF, c.firma || '', 'data-untc="firma"', '', 'noch keiner')}</label><label class="f grow"><span>Vorgabe für private Aufträge</span>${B().wahlHtml(wahlF, c.firmaP || '', 'data-untc="firmaP"', '', 'noch keiner')}</label></div><p><button type="button" class="btn" data-act="untFirmaNeu">+ Auftragnehmer</button></p></div>
       ${l.map(([i, p]) => { const f = x => `data-untc="firmen.${e(i)}.${x}"`, fe = firmaFehlt(p); return `<details class="card" id="uf_${e(i)}"><summary><b>${e(p.name || 'ohne Namen')}</b> <span class="mut">${e(p.form ? name2(FORMEN, p.form) : '')}</span>${fe.length ? ` <span class="badge warn">${fe.length} ${fe.length === 1 ? 'Angabe' : 'Angaben'} offen</span>` : ''}</summary>
-        <div class="row"><label class="f grow"><span>Rechtsform</span>${B().wahlHtml(FORMEN, p.form || '', f('form'), '', null)}</label><label class="f grow"><span>Umsatzsteuer</span>${B().wahlHtml(UST, p.ust || 'n', f('ust'), '', null)}</label></div>${p.ust === 'k' ? `<p class="mut">${KLEIN}</p>` : ''}
-        ${firmaFelder(p).map(([k, t, pf]) => `<label class="f"><span>${e(t)}${pf ? ' *' : ''}</span><input type="text" ${f(k)} value="${e(p[k] || '')}"></label>`).join('')}
-        <div class="row"><span class="grow mut">* Pflichtangabe</span>${Vorgang.wegKnopf('untFirmaWeg', i)}</div></details>`; }).join('')}
+        <div class="row"><label class="f grow"><span>Rechtsform</span>${B().wahlHtml(FORMEN, p.form || '', 'data-pf="P" ' + f('form'), '', null)}</label><label class="f grow"><span>Umsatzsteuer</span>${B().wahlHtml(UST, p.ust || 'n', `data-pf="P" data-pfleer="${p.ust && p.ust !== 'n' ? 0 : 1}" ` + f('ust'), '', null)}</label></div>${p.ust === 'k' ? `<p class="mut">${KLEIN}</p>` : ''}
+        ${firmaFelder(p).map(([k, t, pf]) => `<label class="f"><span>${e(t)}</span><input type="text"${Pflicht.attr('P', pf)} ${f(k)} value="${e(p[k] || '')}"></label>`).join('')}
+        <div class="row"><span class="grow"></span>${Vorgang.wegKnopf('untFirmaWeg', i)}</div></details>`; }).join('')}
       <h3>Preise und Ansätze</h3><div class="card"><label class="f"><span>Gelten für</span>${B().wahlHtml(wahlF, kFuer, 'data-untkf="1"', '', 'alle Auftragnehmer')}</label>${kFuer ? '<p class="mut">Nur Abweichungen eintragen. Leere Felder folgen der grau angezeigten allgemeinen Vorgabe.</p>' : ''}
         <div class="row">${feld('Stundensatz in €', `data-untc="${pre}satz"`, P.satz, A.satz)}${feld('Fahrt enthalten bis km Entfernung', `data-untc="${pre}freiKm"`, P.freiKm, A.freiKm)}${feld('je weiterer Kilometer in €', `data-untc="${pre}kmSatz"`, P.kmSatz, A.kmSatz)}</div>
         <label class="f"><span>Berechnete Strecke</span>${B().wahlHtml(FAHRT, P.hin || (kFuer ? '' : '2'), `data-untc="${pre}hin"`, '', leer(name2(FAHRT, A.hin)))}</label>
@@ -404,8 +404,8 @@ const Unt = (() => {
     const l = da(b.unterlagen), { u, a, r } = await stand(b), lokal = new Set((await DB.byIndex('dateien', 'besuch', b.id)).filter(d => d.art === 'bauunterlage').map(d => d.id)), ohne = KERN.filter(k => !l.some(x => x.art === k)), offenV = vorschlaege(r).filter(x => !wahl(u, x)).length;
     const neu = u && l.some(x => !(u.dok || []).includes(x.id)), st = a ? a.status : u && u.fileId ? 'offen' : 'wartet auf Abgleich', laeuft = u && !['erledigt', 'klaerung', 'zurueckgezogen'].includes(st);
     return `<h2>Kundenunterlagen und Kalkulation</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${e(kundeArt(b.kunde))} ${B().fuerBadge(b)}</p>
-      <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span>${(b.stamm.name || '').trim() ? '' : ' <span class="badge warn">Bezeichnung der Baustelle fehlt</span>'}
-        ${(b.stamm.name || '').trim() ? '' : `<label class="f" style="margin-top:8px"><span>Bezeichnung der Baustelle (für den Ordner in Drive nötig)</span><input type="text" data-untname="1" value=""></label>`}</div>
+      <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span>
+        ${!Pflicht.fehlt(b.stamm.name) ? '' : `<label class="f" style="margin-top:8px"><span>Bezeichnung der Baustelle (für den Ordner in Drive nötig)</span><input type="text" data-pf="P" data-untname="1" value="${e(b.stamm.name || '')}"></label>`}</div>
       <h3>Unterlagen des Kunden (${l.length})</h3>
       <div class="card">${l.map(x => `<div class="ck"><div class="q">${x.driveId ? `<a href="${drv(x.driveId)}" target="_blank" rel="noopener">${e(x.name)} ↗</a>` : e(x.name)} <span class="mut">${mb(x.groesse)}</span> ${x.driveId ? '<span class="badge ok">in Drive</span>' : lokal.has('bu_' + x.id) ? '<span class="badge">wartet auf Abgleich</span>' : '<span class="badge warn">liegt nur auf einem anderen Gerät</span>'}</div>
           <div class="row"><label class="f grow"><span>Art</span>${B().wahlHtml(ARTEN, x.art, `data-untd="${e(x.id)}.art"`, '', 'bitte wählen')}</label><label class="f grow"><span>Stand, Index</span><input type="text" data-untd="${e(x.id)}.stand" value="${e(x.stand || '')}" placeholder="z. B. 12.11.2026, Index B"></label></div>
@@ -458,7 +458,7 @@ const Unt = (() => {
     if (l.length) await B().baustelle(b.id, q => { q.unterlagen = q.unterlagen || []; for (const f of l) if (!q.unterlagen.some(x => x.driveId === f.id)) q.unterlagen.push({ id: DB.id('u'), name: f.name, art: artRaten(f.name), stand: '', mime: f.mimeType, groesse: Number(f.size) || 0, driveId: f.id, erstellt: jetzt(), g: jetzt() }); });
     api.toast(l.length ? `${l.length === 1 ? '1 Datei' : l.length + ' Dateien'} aus dem Drive-Ordner übernommen.` : 'Keine neuen Dateien im Drive-Ordner.', 5000);
   }
-  const abschluss = (id, was, setzen) => Vorgang.abschliessen({ was, setzen, sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen });
+  const abschluss = (id, was, ok, setzen) => Vorgang.abschliessen({ was, setzen, okSchonGefragt: ok === 'weiter', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen });
 
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id; if (!act || !act.startsWith('unt')) return false;
@@ -467,15 +467,16 @@ const Unt = (() => {
     if (act === 'untKalk') { await Vorgang.abschliessen({ was: 'Kalkulationsansätze', sync: () => api.sync({ art: 'baustelle', id: 'kalk' }), render: api.render, toast: api.toast, angekommen: async () => !(await kalk()).offen }); await api.render(); return true; }
     if (act === 'untFirmaNeu') { await kalkAendern(c => { const i = DB.id('f'); c.firmen = { ...c.firmen, [i]: { name: '', form: '', ust: 'n' } }; }); await api.render(); return true; }
     if (act === 'untFirmaWeg') { if (!confirm('Auftragnehmer entfernen? Angebote, in denen er ausgewählt ist, behalten ihn.')) return true; await kalkAendern(c => { c.firmen[x].weg = true; for (const q of ['firma', 'firmaP']) if (c[q] === x) c[q] = ''; }); kFuer = ''; await api.render(); return true; }
-    const id = hier(), b = await DB.get('baustellen', id), name = (b.stamm.name || '').trim(), ohneName = () => { api.toast('Bitte zuerst die Bezeichnung der Baustelle eintragen.'); return true; };
+    const id = hier(), b = await DB.get('baustellen', id), name = (b.stamm.name || '').trim(), k0 = await B().kundeVon(b);
+    // Fehlende Bezeichnung oder fehlender Kunde: eine Nachfrage, danach weiter mit Ersatzbezeichnung. Liefert false, wenn der Vorgang im Gerät bleibt
+    const frei = async (was, hin = []) => { const ok = await Pflicht.fragen(was, Pflicht.fehlt(b.stamm.name) ? [{ s: 'P', t: 'Bezeichnung der Baustelle', z: '[data-untname]' }] : [], { hin, kunde: k0, folge: 'Die Baustelle heißt bis dahin „ohne Bezeichnung“ mit Datum, auch der Ordner in Drive.' }); if (ok) await B().nameSetzen(id); return ok; };
     switch (act) {
-      case 'untOrdner': if (!name) return ohneName(); await ordnerHolen(b); await api.render(); return true;
+      case 'untOrdner': if (!await frei('Drive-Ordner')) return true; await ordnerHolen(await DB.get('baustellen', id)); await api.render(); return true;
       case 'untWeg': { const q = b.unterlagen.find(y => y.id === x); if (!Vorgang.entfernenOk({ was: `Unterlage „${q.name}“`, imDrive: !!q.driveId, ueberall: true })) return true;
         await B().baustelle(id, y => { const z = y.unterlagen.find(w => w.id === x); z.weg = true; z.g = jetzt(); }); await DB.del('dateien', 'bu_' + x); await api.render(); return true; }
       case 'untAuftrag': {
-        if (!name) return ohneName(); const l = da(b.unterlagen), oArt = l.filter(q => !q.art).length;
-        if (oArt && !confirm(`Bei ${oArt === 1 ? 'einer Unterlage' : oArt + ' Unterlagen'} ist die Art nicht gewählt. Trotzdem anfordern?`)) return true;
-        await abschluss(id, 'Anforderung der Auswertung', () => B().baustelle(id, q => { (q.auswertungen = q.auswertungen || []).push({ id: DB.id('a'), erstellt: jetzt(), dok: l.map(y => y.id), hinweis: q.stamm.untHinweis || '', fileId: null, ent: {}, g: jetzt() }); }));
+        const l = da(b.unterlagen), oArt = l.filter(q => !q.art).length, ok = await frei('Auswertung anfordern', oArt ? [`Bei ${oArt === 1 ? 'einer Unterlage' : oArt + ' Unterlagen'} ist die Art nicht gewählt.`] : []); if (!ok) return true;
+        await abschluss(id, 'Anforderung der Auswertung', ok, () => B().baustelle(id, q => { (q.auswertungen = q.auswertungen || []).push({ id: DB.id('a'), erstellt: jetzt(), dok: l.map(y => y.id), hinweis: q.stamm.untHinweis || '', fileId: null, ent: {}, g: jetzt() }); }));
         await api.render(); return true;
       }
       case 'untZurueck': {
@@ -499,7 +500,7 @@ const Unt = (() => {
       case 'untPosWeg': if (!confirm('Leistung entfernen?')) return true; await B().baustelle(id, q => { const y = q.aufwand.find(z => z.id === x); y.weg = true; y.g = jetzt(); }); await api.render(); return true;
       case 'untPosVor': { const c = await kalkB(b); await B().baustelle(id, q => vorschlagen(q, c)); await api.render(); return true; }
       case 'untAnsatz': { const c = await kalkB(b); await B().baustelle(id, q => { for (const y of da(q.aufwand)) if (ohneAnsatz(y, c)) { const v = vorgabe(y.key, c); if (str(y.anzahl)) { delete v.anzahl; delete v.menge; } Object.assign(y, v, { g: jetzt() }); } }); await api.render(); return true; }
-      case 'untSpeichern': if (!name) return ohneName(); await abschluss(id, 'Kundenunterlagen und Kalkulation'); await api.render(); return true;
+      case 'untSpeichern': { const ok = await frei('Kundenunterlagen und Kalkulation'); if (!ok) return true; await abschluss(id, 'Kundenunterlagen und Kalkulation', ok); } await api.render(); return true;
       case 'untWord': api.speichern(await dokument(b), `${B().san(`Auswertung_Aufwand_${name || 'Baustelle'}`)}_${new Date().toLocaleDateString('sv-SE')}_ENTWURF.docx`); return true;
     }
     return false;

@@ -23,7 +23,7 @@ const Fach = (() => {
   const NACHWEIS = [['ja', 'liegt vor'], ['fehlt', 'fehlt'], ['nv', 'nicht erforderlich']];
   // auto: Wert aus der Baustelle, solange das Feld leer ist
   const autoWert = (b, f) => f.auto && b ? String(f.auto(b) || '') : '';
-  const leer = (d, f, b) => { const w = d[f.k]; if (autoWert(b, f)) return false; return Array.isArray(w) ? !w.length && !(d[f.k + '_n'] || '').trim() : !String(w ?? '').trim(); };
+  const leer = (d, f, b) => { const w = d[f.k]; if (autoWert(b, f)) return false; return Array.isArray(w) ? !w.length && !(d[f.k + '_n'] || '').trim() : ['w', 's'].includes(f.art) ? !w : Pflicht.fehlt(w); };
   function wert(b, d, f) {
     const w = d[f.k], n = (d[f.k + '_n'] || '').trim();
     if (f.art === 'm') return [...(w || []), n].filter(Boolean).join('\n');
@@ -34,27 +34,32 @@ const Fach = (() => {
     if (f.art === 'w') return (f.opt.find(x => x[0] === w) || [])[1] || w;
     return String(w);
   }
+  // Stufe eines Felds (js/pflicht.js): 'P', 'G', 'F' oder Funktion (Angaben, Baustelle), die sie liefert
+  const stufe = (f, d, b) => (typeof f.pflicht === 'function' ? f.pflicht(d, b) : f.pflicht) || '';
   const jeDaten = (w, d) => typeof w === 'function' ? w(d) : w;   // Texte, die von den Angaben der Unterlage abhängen
   const zeigt = (f, d) => !f.wenn || f.wenn(d);
   function feldHtml(b, d, f, attr) {
-    const w = d[f.k], a = `${attr(f.k)}`, t = `<span>${e(f.t)}</span>`, zusatz = ph => `<input type="text" ${attr(f.k + '_n')} value="${e(d[f.k + '_n'] || '')}" placeholder="${e(ph)}">`;
+    const w = d[f.k], st = stufe(f, d, b), pf = st ? ` data-pf="${st}"${autoWert(b, f) ? ' data-pfleer="0"' : ''}${f.nurRahmen ? ' data-pfo' : ''}` : '', a = `${attr(f.k)}${f.art === 'm' ? '' : pf}`, t = `<span>${e(f.t)}</span>`, zusatz = (ph, p2 = '') => `<input type="text"${p2} ${attr(f.k + '_n')} value="${e(d[f.k + '_n'] || '')}" placeholder="${e(ph)}">`;
     switch (f.art) {
       case 'z': case 'd': case 'n': return `<label class="f">${t}<input type="${{ z: 'text', d: 'date', n: 'number' }[f.art]}" ${f.art === 'n' ? 'min="0" inputmode="numeric"' : ''} ${a} value="${e(w ?? '')}" placeholder="${e(autoWert(b, f) || f.ph || '')}"></label>`;
       case 'w': return `<label class="f">${t}${B().wahlHtml(f.opt, w, a, '', 'bitte wählen')}</label>`;
       case 'f': return `<label class="f">${t}${B().wahlHtml(da(b.firmen).map(x => [x.id, x.name || 'Firma ohne Name']), w, a, '', da(b.firmen).length ? 'bitte wählen' : 'noch keine Firma angelegt')}</label>`;
-      case 's': return `<div class="ck"><label class="f">${t}${B().wahlHtml(f.opt || NACHWEIS, w, a, '', f.opt ? 'nicht beurteilt' : 'offen')}</label>${zusatz(f.ph || 'Datum, Nummer oder Notiz')}</div>`;
-      case 'm': return `<div class="f"><span class="mut">${e(f.t)}</span>${f.opt.map(o => `<label class="chk"><input type="checkbox" data-fi="${e(a.replace(/"/g, '') + o)}" ${a} data-fw="${e(o)}" ${(w || []).includes(o) ? 'checked' : ''}> <span>${e(o)}</span></label>`).join('')}${zusatz('weitere')}</div>`;
+      case 's': return `<div class="ck"><label class="f">${t}${B().wahlHtml(f.opt || NACHWEIS, w, a, '', f.opt ? 'nicht beurteilt' : 'offen')}</label>${zusatz(f.ph || 'Datum, Nummer oder Notiz', f.notizBei && f.notizBei === w ? ' data-pf="F" data-pfo' : '')}</div>`;
+      case 'm': return `<div class="f"${pf}><span class="mut">${e(f.t)}</span>${f.opt.map(o => `<label class="chk"><input type="checkbox" data-fi="${e(a.replace(/"/g, '') + o)}" ${a} data-fw="${e(o)}" ${(w || []).includes(o) ? 'checked' : ''}> <span>${e(o)}</span></label>`).join('')}${zusatz('weitere')}</div>`;
       default: return `<label class="f">${t}<textarea rows="2" ${a} placeholder="${e(autoWert(b, f) || f.ph || '')}">${e(w || '')}</textarea></label>`;
     }
   }
   function pruefen(b, f) {
-    const T = TYPEN[f.typ], w = [];
+    // T.pruefen liefert Hinweise als Text und fehlende Angaben als { s, t, z }
+    const T = TYPEN[f.typ], luecken = B().luecken(b, true), extra = T.pruefen(b, f, art => teileVon(b, f, art));
+    const offen = (felder, d) => ['P', 'G', 'F'].map(s => [s, felder.filter(q => stufe(q, d, b) === s && zeigt(q, d) && leer(d, q, b))]).filter(x => x[1].length), namen = l => l.map(q => q.t).join(', ');
     for (const a of T.abschnitte) {
-      if (a.teile) { const art = T.teile[a.teile], l = teileVon(b, f, a.teile), n = l.filter(t => art.felder.some(q => q.pflicht && leer(t.d, q))).length;
-        if (!l.length && art.pflicht) w.push(`${a.t}: noch kein Eintrag`); if (n) w.push(`${a.t}: ${n} Einträge unvollständig`); continue; }
-      const l = a.felder.filter(q => q.pflicht && zeigt(q, f.d) && leer(f.d, q, b)); if (l.length) w.push(a.zaehlen ? `${a.t}: ${l.length} von ${a.felder.length} nicht beurteilt` : `${a.t}: ${l.map(q => q.t).join(', ')} fehlt`);
+      if (a.teile) { const art = T.teile[a.teile], l = teileVon(b, f, a.teile);
+        if (!l.length && art.pflicht) luecken.push({ s: art.pflicht, t: `${a.t}: noch kein Eintrag`, z: `[data-act="fachTeilNeu"][data-id="${a.teile}"]` });
+        l.forEach((t, i) => { for (const [s, o] of offen(art.felder, t.d)) luecken.push({ s, t: `${a.t}, Nr. ${i + 1}: ${namen(o)}`, z: `[data-fat="${t.id}.${o[0].k}"]` }); }); continue; }
+      for (const [s, o] of offen(a.felder, f.d)) luecken.push({ s, t: a.zaehlen ? `${a.t}: ${o.length} von ${a.felder.length} nicht beurteilt` : o.length === 1 && o[0].k === 'titel' ? 'Bezeichnung' : `${a.t}: ${namen(o)}`, z: `[data-fa="${o[0].k}"]` });
     }
-    return [...T.pruefen(b, f, art => teileVon(b, f, art)), ...w];
+    return { luecken: [...luecken, ...extra.filter(x => x.s)], hin: extra.filter(x => !x.s) };
   }
 
   // ---------- Ansichten ----------
@@ -63,10 +68,10 @@ const Fach = (() => {
     const [bid, fid] = arg.split('~'), b = await DB.get('baustellen', bid); if (!b) return '<p>Baustelle nicht im Gerät. „Alles abgleichen“ holt sie aus Drive.</p>';
     const f = da(b.fach).find(x => x.id === fid); return f ? blatt(T, b, f) : `<p>Diese Unterlage gibt es nicht mehr. <a href="#bau/${e(bid)}">Zur Baustelle</a></p>`;
   }
-  const zeile = (T, b, f) => { const s = staende(b, f)[0], m = T.marke(b, f); return `<div class="lrow"><a href="#${T.typ}/${e(b.id)}~${e(f.id)}"><span class="grow">${e(f.d.titel || 'ohne Bezeichnung')}<br><span class="mut">${e(b.stamm.name || 'ohne Bezeichnung')} · ${B().fuerBadge(b)} ${e(b.kunde.name)}${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>${m ? `<span class="badge ${m[1] || ''}">${e(m[0])}</span>` : ''}</a></div>`; };
+  const zeile = (T, b, f) => { const s = staende(b, f)[0], m = T.marke(b, f); return `<div class="lrow"><a href="#${T.typ}/${e(b.id)}~${e(f.id)}"><span class="grow">${e(f.d.titel || 'ohne Bezeichnung')} ${Pflicht.badge(s)}<br><span class="mut">${e(b.stamm.name || 'ohne Bezeichnung')} · ${B().fuerBadge(b)} ${e(b.kunde.name)}${s ? ` · Stand ${s.nr} vom ${api.datumDE(s.datum)}` : ''}</span></span>${m ? `<span class="badge ${m[1] || ''}">${e(m[0])}</span>` : ''}</a></div>`; };
   async function liste(T, arg) {
     const aus = await Desktop.entfernt('baustellen'), l = (await DB.all('baustellen')).filter(b => !aus.has(b.id) && b.status !== 'beendet').sort((x, y) => (x.stamm.name || '').localeCompare(y.stamm.name || '', 'de'));
-    const neu = () => `<div class="card"><label class="f"><span>Neu anlegen für Baustelle</span>${B().wahlHtml(l.map(b => [b.id, `${b.stamm.name || 'ohne Bezeichnung'} (${b.kunde.name})`]), '', 'id="fachBaustelle"', '', l.length ? 'bitte wählen' : 'keine Baustelle angelegt')}</label>
+    const neu = () => `<div class="card"><label class="f"><span>Neu anlegen für Baustelle</span>${B().wahlHtml(l.map(b => [b.id, `${b.stamm.name || 'ohne Bezeichnung'} (${b.kunde.name})`]), '', 'id="fachBaustelle" data-pf="P"', '', l.length ? 'bitte wählen' : 'keine Baustelle angelegt')}</label>
         <p><button type="button" class="btn ye" data-act="fachNeu" data-id="${T.typ}">Anlegen</button> <a class="btn" href="#bau/-neu">Baustelle anlegen</a></p></div>`;
     return Menue.seite(T.typ, arg, T.name, [{ id: 'neu', symbol: 'plus', titel: 'Neu anlegen', klein: 'Baustelle wählen', haupt: 1, html: neu },
       ...B().nachAuftrag(l, t => t.flatMap(b => unterlagen(b, T.typ).map(f => zeile(T, b, f))).join(''), t => t.reduce((n, b) => n + unterlagen(b, T.typ).length, 0), 'angelegte Unterlagen'),
@@ -78,22 +83,22 @@ const Fach = (() => {
     return `<details class="card" id="bauFach"><summary><b>Unterlagen zur Baustelle (${l.length})</b></summary><div class="list">${l.join('') || '<span class="mut">noch nichts</span>'}</div>
       ${Menue.klein(Object.values(TYPEN).map(T => Menue.kachel(`data-act="fachNeu" data-id="${T.typ}~${e(b.id)}"`, SYMBOL[T.typ], T.kurz || T.name, 'neu anlegen')))}</details>`; };
   async function blatt(T, b, f) {
-    const k = await B().kundeVon(b), fotos = await BFoto.ansicht(b), st = staende(b, f), hin = pruefen(b, f), fa = k2 => `data-fa="${e(k2)}"`;
-    const teil = (t, art, i) => `<details class="card" id="ft_${e(t.id)}"><summary><b>${i + 1}. ${e(art.kopf(t.d) || 'ohne Bezeichnung')}</b></summary>${Unt.herkunft(b, 't.' + t.id)}${art.felder.filter(q => zeigt(q, t.d)).map(q => feldHtml(b, t.d, q, k2 => `data-fat="${e(t.id)}.${e(k2)}"`)).join('')}
+    const k = await B().kundeVon(b), fotos = await BFoto.ansicht(b), st = staende(b, f), hin = Pflicht.zeilen(pruefen(b, f)), fa = k2 => `data-fa="${e(k2)}"`;
+    const teil = (t, art, i) => `<details class="card" id="ft_${e(t.id)}"><summary><b>${i + 1}. ${e(art.kopf(t.d) || 'ohne Bezeichnung')}</b>${Pflicht.sum('GF')}</summary>${Unt.herkunft(b, 't.' + t.id)}${art.felder.filter(q => zeigt(q, t.d)).map(q => feldHtml(b, t.d, q, k2 => `data-fat="${e(t.id)}.${e(k2)}"`)).join('')}
       <p><button type="button" class="btn" data-act="fachTeilKopie" data-id="${e(t.id)}">Kopieren</button> ${Vorgang.wegKnopf('fachTeilWeg', t.id)}</p></details>`;
     return `<h2>${T.name}</h2><p><a href="#bau/${e(b.id)}">${e(b.stamm.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${e(kundeArt(b.kunde))} ${B().fuerBadge(b)}</p>
       <div class="card"><span class="badge ${b.offen ? '' : 'ok'}">${b.offen ? 'wartet auf Abgleich' : 'in Drive'}</span> ${st.length ? `<span class="badge">Stand ${st[0].nr} vom ${api.datumDE(st[0].datum)}</span>` : '<span class="badge">noch kein Stand ausgegeben</span>'} ${geaendertSeit(b, f) ? '<span class="badge warn">seitdem geändert</span>' : ''}
         <p class="mut">${T.rolle}</p></div>
       ${T.oben ? T.oben(b, f) : ''}
-      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b></summary>${a.hin ? `<p class="mut">${jeDaten(a.hin, f.d)}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}${fotos(f.id, a.fotos)}</details>`;
-        const l = teileVon(b, f, a.teile), art = T.teile[a.teile]; return `<h3>${e(a.t)} (${l.length})</h3>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${l.map((t, j) => teil(t, art, j)).join('')}<p><button type="button" class="btn" data-act="fachTeilNeu" data-id="${a.teile}">${art.neu}</button></p>`; }).join('')}
+      ${T.abschnitte.map((a, i) => { if (!a.teile) return `<details class="card" id="fs_${T.typ}${i}" ${i ? '' : 'open'}><summary><b>${e(a.t)}</b>${Pflicht.sum('PGF')}</summary>${a.hin ? `<p class="mut">${jeDaten(a.hin, f.d)}</p>` : ''}${a.html ? a.html(b, f) : ''}${a.felder.filter(q => zeigt(q, f.d)).map(q => feldHtml(b, f.d, q, fa) + Unt.herkunft(b, `l.${f.id}.${q.k}`, f.d[q.k])).join('')}${fotos(f.id, a.fotos)}</details>`;
+        const l = teileVon(b, f, a.teile), art = T.teile[a.teile]; return `<h3>${e(a.t)} (${l.length})</h3>${a.hin ? `<p class="mut">${a.hin}</p>` : ''}${l.map((t, j) => teil(t, art, j)).join('')}${!l.length && art.pflicht ? `<div class="f" data-pf="${art.pflicht}" data-pfleer="1"><span class="mut">Noch kein Eintrag</span></div>` : ''}<p><button type="button" class="btn" data-act="fachTeilNeu" data-id="${a.teile}">${art.neu}</button></p>`; }).join('')}
       <div class="card"><h3>Stand ausgeben</h3>${Kopf.wahl(f.d.kopf, 'data-fa="kopf"', '', { ...B().kopfOpt(b), std: kopfStd(T), ...(T.ohneKopf ? { hinweis: 'Absender der Vorankündigung ist der Bauherr oder der beauftragte Dritte, deshalb üblich ohne Kopf.' } : {}) })}${k ? await Logo.wahl(k, f.d.logo, 'data-fa="logo"', '') : '<div class="hint">Der Kunde ist nicht in diesem Gerät. Bitte „Alles abgleichen“.</div>'}
         ${hin.length ? `<details id="fachHin"><summary>${hin.length} Hinweise vor der Ausgabe</summary><ul>${hin.map(x => `<li>${e(x)}</li>`).join('')}</ul></details>` : ''}
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-fa="anlass" value="${e(f.d.anlass || '')}" placeholder="${st.length ? 'z. B. neuer Befund' : 'Erstfassung'}"></label>
         ${T.unterschrift ? '' : await Uf.sifaZeile()}${Uf.feldFrei('fach', b.id + '~' + f.id, f.d.sig, abdruck(b, f), f.d.sigName, 'data-fa="sigName"', { wer: T.unterschrift ? 'Bauherr oder beauftragter Dritter' : 'Auftraggeber' })}
         <p><button type="button" class="btn ye" data-act="fachStand">Neuen Stand speichern &amp; abgleichen</button> <button type="button" class="btn" data-act="fachWord">Vorschau (Word) herunterladen</button></p>
         <p class="mut">Hochgeladen wird nur diese Baustelle mit der Unterlage als Word (ENTWURF). Die App sendet nichts an Behörden oder Firmen. Frühere Stände bleiben erhalten.</p>
-        ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a> ${Pdf.knopf(s.docxId, s.pdfId)}${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
+        ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)} ${Pflicht.badge(s)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a> ${Pdf.knopf(s.docxId, s.pdfId)}${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
         <p><button type="button" class="btn" data-act="fachSpeichern">Nur Zwischenstand abgleichen</button> ${T.sigeGef ? '<button type="button" class="btn" data-act="fachSige">In den SiGe-Plan übernehmen</button>' : ''} ${Vorgang.wegKnopf('fachWeg', f.id)}</p></div>`;
   }
 
@@ -114,7 +119,11 @@ const Fach = (() => {
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id; if (!act || !act.startsWith('fach')) return false;
     if (act === 'fachNeu') {
-      const [typ, fest] = x.split('~'), bid = fest || document.getElementById('fachBaustelle').value; if (!bid) { api.toast('Bitte zuerst eine Baustelle wählen.'); return true; }
+      const [typ, fest] = x.split('~'); let bid = fest || document.getElementById('fachBaustelle').value;
+      if (!bid) {
+        if (!await Pflicht.fragen(TYPEN[typ].name, [{ s: 'P', t: 'Baustelle', z: '#fachBaustelle' }], { folge: 'Die App legt eine neue Baustelle ohne Kunde und Bezeichnung an. Beides trägst du später ein, bis dahin bleibt alles als Entwurf in diesem Gerät.' })) return true;
+        bid = (await B().neueBaustelle((await Pflicht.platzhalter({ svg: true })).id, 'svg')).id; await B().nameSetzen(bid);
+      }
       const f = { id: DB.id('u'), typ, d: { titel: '', ...(TYPEN[typ].vorgabe ? TYPEN[typ].vorgabe(await DB.get('baustellen', bid)) : {}) }, erstellt: jetzt(), g: jetzt() }; await B().baustelle(bid, b => { (b.fach = b.fach || []).push(f); });
       location.hash = `#${typ}/${bid}~${f.id}`; return true;
     }
@@ -130,7 +139,6 @@ const Fach = (() => {
       case 'fachWord': api.speichern(await dokument(b, f, await B().kundeVon(b) || b.kunde, null), 'VORSCHAU_' + dateiname(T, f, { datum: heute(), nr: naechsterStand(b, fid) }, 'docx')); return true;
       case 'fachSige': {   // ein Arbeitsablauf je Unterlage, erneutes Übernehmen aktualisiert nur Zeitraum, Firma und Bereich.
         // Steht dieselbe Arbeit schon im Plan (gleiche Firma, gleicher Zeitraum), kommt die Gefährdung auf Wunsch dort dazu, sonst stünde sie doppelt im Plan
-        if (!(f.d.titel || '').trim()) { api.toast('Bitte zuerst eine Bezeichnung eintragen.'); return true; }
         const gid = 'gf_' + fid, drin = da(b.vorgaenge).find(v => v.gef.some(y => y.id === gid));
         if (drin) { api.toast(`Steht schon im SiGe-Plan bei „${drin.titel}“.`, 5000); location.hash = '#sige/' + bid; return true; }
         const passt = !da(b.vorgaenge).some(v => v.id === 'v_' + fid) && f.d.firmaId && f.d.von && f.d.bis && da(b.vorgaenge).find(v => !da(b.fach).some(y => 'v_' + y.id === v.id) && v.firmaId === f.d.firmaId && v.von && v.bis && v.von <= f.d.bis && f.d.von <= v.bis);
@@ -138,7 +146,7 @@ const Fach = (() => {
           await B().baustelle(bid, q => { const v = q.vorgaenge.find(y => y.id === passt.id); v.gef.unshift({ id: gid, ueber: true, ...T.sigeGef, gr: jeDaten(T.sigeGef.gr, f.d) }); if (!v.anhang2) v.anhang2 = T.anhang2(f); v.g = jetzt(); });
           api.toast(`Im SiGe-Plan bei „${passt.titel}“ ergänzt.`); location.hash = '#sige/' + bid; return true;
         }
-        const id = 'v_' + fid, alt = da(b.vorgaenge).find(v => v.id === id), kopf = { titel: f.d.titel, firmaId: f.d.firmaId || '', bereich: f.d.bereich || '', von: f.d.von || '', bis: f.d.bis || '', weg: false, g: jetzt() };
+        const id = 'v_' + fid, alt = da(b.vorgaenge).find(v => v.id === id), kopf = { titel: f.d.titel || '', firmaId: f.d.firmaId || '', bereich: f.d.bereich || '', von: f.d.von || '', bis: f.d.bis || '', weg: false, g: jetzt() };
         await B().baustelle(bid, q => { q.vorgaenge = q.vorgaenge || []; const v = q.vorgaenge.find(y => y.id === id), gef = [{ id: DB.id('g'), ueber: true, ...T.sigeGef, gr: jeDaten(T.sigeGef.gr, f.d) }];
           if (v) Object.assign(v, kopf, alt ? {} : { gef }); else q.vorgaenge.push({ id, gewerk: '', anhang2: T.anhang2(f), gef, erstellt: jetzt(), ...kopf }); });
         api.toast(alt ? 'Im SiGe-Plan aktualisiert.' : 'Als Arbeitsablauf in den SiGe-Plan übernommen.'); location.hash = '#sige/' + bid; return true;
@@ -148,19 +156,17 @@ const Fach = (() => {
     return false;
   }
   async function speichern(T, b, f, mitStand) {
-    const k = await B().kundeVon(b), w = pruefen(b, f), id = b.id;
-    if (!(b.stamm.name || '').trim()) { api.toast('Bitte zuerst die Bezeichnung der Baustelle eintragen.'); return true; }
+    const k = await B().kundeVon(b), { luecken, hin } = pruefen(b, f), id = b.id; let ok = 'ok';
     if (mitStand) {
       if (!k) { api.toast('Kunde ist nicht im Gerät. Bitte „Alles abgleichen“.', 6000); return true; }
-      if (!(f.d.titel || '').trim()) { api.toast('Bitte zuerst eine Bezeichnung eintragen.'); return true; }
       if (await Logo.fehlt(f.d.logo, k)) return true;
-      if (w.length && !confirm('Hinweise:\n- ' + w.join('\n- ') + '\n\nTrotzdem ausgeben?')) return true;
-    }
-    await Vorgang.abschliessen({ was: mitStand ? T.name : 'Zwischenstand', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen,
-      setzen: async () => { if (!mitStand) return; await B().baustelle(id, q => { const u = q.fach.find(y => y.id === f.id), pend = staende(q, u).find(s => !s.docxId), g = jetzt(), anlass = (u.d.anlass || '').trim() || (naechsterStand(q, u.id, pend && pend.id) > 1 ? 'Fortschreibung' : 'Erstfassung');
+      ok = await Pflicht.fragen(T.name, luecken, { hin, kunde: k, folge: 'Fehlendes steht im Dokument als „offen“ oder „nicht beurteilt“. Der Stand ist als unvollständig markiert, mit dem nächsten Stand ergänzt du ihn.' }); if (!ok) return true;
+    } else if (k && k.offen) { api.toast('Im Gerät gespeichert. Nach Drive geht es, sobald der Kunde feststeht.', 5000); return true; }
+    await Vorgang.abschliessen({ was: mitStand ? T.name : 'Zwischenstand', okSchonGefragt: ok === 'weiter', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen,
+      setzen: async () => { await B().nameSetzen(id); if (!mitStand) return; const pfOffen = Pflicht.vermerk(luecken); await B().baustelle(id, q => { const u = q.fach.find(y => y.id === f.id), pend = staende(q, u).find(s => !s.docxId), g = jetzt(), anlass = (u.d.anlass || '').trim() || (naechsterStand(q, u.id, pend && pend.id) > 1 ? 'Fortschreibung' : 'Erstfassung');
         const sig = Uf.gilt(u.d.sig, abdruck(q, u)), unter = { sig, sigName: sig ? u.d.sigName || '' : '' };
-        if (pend) Object.assign(pend, { datum: heute(), anlass, g, g0: g, ...unter }); else (q.fachstaende = q.fachstaende || []).push({ id: DB.id('s'), fid: u.id, nr: naechsterStand(q, u.id), datum: heute(), anlass, g, g0: g, ...unter });
-        u.d = { ...u.d, anlass: '', sig: null }; u.g = g; }); } });
+        if (pend) Object.assign(pend, { datum: heute(), anlass, g, g0: g, pfOffen, ...unter }); else (q.fachstaende = q.fachstaende || []).push({ id: DB.id('s'), fid: u.id, nr: naechsterStand(q, u.id), datum: heute(), anlass, g, g0: g, pfOffen, ...unter });
+        u.d = { ...u.d, titel: (u.d.titel || '').trim() || Pflicht.ohneName(), anlass: '', sig: null }; u.g = g; }); } });
     return true;
   }
 
@@ -172,14 +178,14 @@ const Fach = (() => {
     const nr = stand ? stand.nr : naechsterStand(b, f.id), datum = stand ? stand.datum : heute();
     const kv = z => tabelle([W1, BR - W1], null, z.map(([a, c]) => [{ t: a, b: 1, fill: 'EEF3F3' }, c || { t: 'noch offen', b: 1 }]));
     if (f.d.logo && k.id) { const l = await Logo.bild(k); if (l) O.push(par(bild(l.blob, l.w, l.h, 4.5 * CM, 1.6 * CM, 'Kundenlogo'), { after: 40, jc: 'right' })); }
-    O.push(par(run(T.docTitel, { b: 1, sz: 32 }), { after: 40 }), txt(f.d.titel || '', { b: 1, sz: 24 }), txt(`${T.ohneKopf ? '' : s.name + ', '}Stand ${nr} vom ${api.datumDE(datum)}`, { sz: 22 }));
+    O.push(par(run(T.docTitel, { b: 1, sz: 32 }), { after: 40 }), txt(f.d.titel || 'ohne Bezeichnung', { b: 1, sz: 24 }), txt(`${T.ohneKopf ? '' : s.name + ', '}Stand ${nr} vom ${api.datumDE(datum)}`, { sz: 22 }));
     O.push(txt(`ENTWURF, Stand ${new Date().toLocaleString('de-DE')}. Endfassung nach Prüfung durch den Verfasser.`, { c: 'C62F22', sz: 18, after: 100 }), txt(T.rolleDoc, { after: 120 }));
     const ctx = { b, f, kv, tabelle, txt, titel, BR, teile: art => teileVon(b, f, art), datum: api.datumDE };
     if (!T.ohneKopf) O.push(titel('Baustelle'), kv([['Baustelle', [s.name, adresse(b)].filter(Boolean).join('\n')], ['Bauherr', s.bauherr], ['Bauleitung', [s.bauleitung, s.bauleitungTel].filter(Boolean).join(', ')]]));
     for (const a of T.abschnitte) {
       if (a.teile) { const l = teileVon(b, f, a.teile); O.push(titel(a.t), l.length ? T.teile[a.teile].doc(l, ctx) : txt('Noch nicht ermittelt.')); continue; }
       if (a.zaehlen) { O.push(titel(a.t), tabelle([BR - 5000, 1800, 3200], ['Prüfpunkt', 'Beurteilung', 'Fundstelle, Notiz'], a.felder.map(q => { const w = (q.opt.find(x => x[0] === f.d[q.k]) || [])[1]; return [q.t, { t: w || 'nicht beurteilt', b: !w || f.d[q.k] === 'offen' }, f.d[q.k + '_n'] || '']; }))); continue; }
-      const z = a.felder.filter(q => zeigt(q, f.d) && (q.pflicht || q.sonst || !leer(f.d, q, b) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q) || q.sonst]);
+      const z = a.felder.filter(q => zeigt(q, f.d) && (stufe(q, f.d, b) || q.sonst || !leer(f.d, q, b) || (q.art === 's' && (f.d[q.k + '_n'] || '').trim()))).map(q => [q.t, wert(b, f.d, q) || q.sonst]);
       const fotos = await BFoto.dokument(b, f.id, a.fotos, BR, { bild, masse, pflicht: !!stand });
       if (z.length || a.doc || fotos.length) O.push(titel(a.t)); if (a.doc) O.push(...a.doc(ctx)); if (z.length) O.push(kv(z)); O.push(...fotos);
     }

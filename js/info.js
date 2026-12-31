@@ -44,7 +44,7 @@ const Info = (() => {
     for (const l of B.leistungen) if (l.status !== 'synchronisiert') dazu(l.status === 'entwurf' ? 'entwurf' : 'wartet', 'Leistung' + (l.nr ? ' ' + l.nr : ''), l.kundeId, l.datum, '#lei/' + l.id, l.kundeName);
     for (const p of Object.values(await GfB.alle())) if (p.status === 'Entwurf') dazu('entwurf', 'GfB-Checkliste', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
       else if (GfB.offen(p)) dazu('wartet', 'GfB-Checkliste (geändert)', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
-    for (const k of Object.values(kunden)) if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
+    for (const k of Object.values(kunden)) if (k.offen) dazu('entwurf', 'Kunde noch festlegen', k.id, '', '#kunde/' + k.id); else if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
     for (const x of await Bau.lokal()) dazu(...x);
     for (const x of await Kb.lokal()) dazu(...x);
     const fri = await Fri.offenAnzahl();

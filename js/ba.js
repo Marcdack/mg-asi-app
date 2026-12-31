@@ -234,6 +234,16 @@ const BA = (() => {
     return { text: a && a.status === 'in-arbeit' ? 'Word in Arbeit' : 'Word angefordert', kl: '' };
   }
 
+  // Vor der Freigabe verlangte Abschnitte: § 14 Abs. 1 GefStoffV bei Gefahrstoffen, sonst fachlich nötig
+  const NOETIG = /^(Gefähr|Gefahren|Schutzmaß|Verhalten|Erste Hilfe)/, frei = b => b.status === 'FACHLICH PRÜFBAR', stufe = t => t.f === 'Rot' ? 'G' : 'F';
+  function luecken(b) {
+    const t = BAVM[b.vorlage], f = k => `[data-baf="${k}"]`, l = [];
+    if (!b.kundeId) l.push({ s: 'P', t: 'Kunde', z: f('kundeId') });
+    if (Pflicht.fehlt(b.kopf.gegenstand)) l.push({ s: 'P', t: 'Gegenstand', z: f('kopf.gegenstand') });
+    for (const [k, n] of [['arbeitsplatz', 'Arbeitsplatz / Bereich'], ['taetigkeit', 'Tätigkeit']]) if (Pflicht.fehlt(b.kopf[k])) l.push({ s: 'F', t: n, z: f('kopf.' + k) });
+    if (t && frei(b)) t.s.forEach((h, i) => { if (NOETIG.test(h) && Pflicht.fehlt(b.s[i])) l.push({ s: stufe(t), t: `Abschnitt „${h}“`, z: f('s.' + i) }); });
+    return l;
+  }
   const views = {
     async ba(id) {
       const { e, datumDE } = api;
@@ -289,15 +299,15 @@ const BA = (() => {
       <h2>${e(b.kopf.gegenstand || 'Neue Betriebsanweisung')}</h2>
       <div class="dgrid">
         <div class="card" style="border-left:8px solid ${farbe}">
-          <label class="f"><span>Kunde</span><select data-baf="kundeId" ${b.stoff ? 'disabled' : ''}>
+          <label class="f"><span>Kunde</span><select data-baf="kundeId" data-pf="P" ${b.stoff ? 'disabled' : ''}>
             <option value="">wählen</option>
             ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', kunden.filter(k => k.typ === 'asd').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})${k.gesperrt ? ' gesperrt' : ''}</option>`).join(''))}
             ${Vorgang.kundenGruppe('Individual-Kunden', kunden.filter(k => k.typ === 'ind').map(k => `<option value="${e(k.id)}" ${k.id === b.kundeId ? 'selected' : ''}>${e(k.name)}</option>`).join(''))}
           </select></label>${Vorgang.kundenLeer(kunden, alleK)}
-          ${KF.slice(0, 1).map(([k, l]) => `<label class="f"><span>${e(l)}</span><input type="text" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
+          ${KF.slice(0, 3).map(([k, l], i) => `<label class="f"><span>${e(l)}</span><input type="text" data-pf="${i ? 'F' : 'P'}" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
           <label class="f"><span>Aufgabe / Beschreibung (daraus werden Farbe und Piktogramme abgeleitet)</span><textarea rows="4" data-baf="kopf.notiz">${e(b.kopf.notiz || '')}</textarea></label>
-          <details data-baopen="kopf" ${b._open && b._open.kopf ? 'open' : ''}><summary class="mut">Weitere Angaben (optional)${KF.slice(1).some(([k]) => b.kopf[k]) ? ', ausgefüllt' : ''}</summary>
-          ${KF.slice(1).map(([k, l]) => `<label class="f"><span>${e(l)}</span><input type="text" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
+          <details data-baopen="kopf" ${b._open && b._open.kopf ? 'open' : ''}><summary class="mut">Weitere Angaben (optional)${KF.slice(3).some(([k]) => b.kopf[k]) ? ', ausgefüllt' : ''}</summary>
+          ${KF.slice(3).map(([k, l]) => `<label class="f"><span>${e(l)}</span><input type="text" data-baf="kopf.${k}" value="${e(b.kopf[k] || '')}"></label>`).join('')}
           </details>
           <label class="f"><span>Status</span><select data-baf="status">${STATUS.map(s => `<option ${s === b.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
         </div>
@@ -318,10 +328,10 @@ const BA = (() => {
         </div>
       </div>
       ${b.stoff ? stoffKarte(b.stoff) : ''}
-      ${t ? `<details class="card" data-baopen="abschn" ${b._open && b._open.abschn ? 'open' : ''}><summary><b>Abschnitte: Stichpunkte und Piktogramme (optional)</b> <span class="mut">${b.s.filter(x => (x || '').trim()).length} mit Text, ${b.pk.flat().length} Piktogramme: ${e(b.pk.flat().join(', ') || 'keine')}</span></summary>
+      ${t ? `<details class="card" data-baopen="abschn" ${b._open && b._open.abschn ? 'open' : ''}><summary><b>Abschnitte: Stichpunkte und Piktogramme</b> ${Pflicht.sum(stufe(t))} <span class="mut">${b.s.filter(x => (x || '').trim()).length} mit Text, ${b.pk.flat().length} Piktogramme: ${e(b.pk.flat().join(', ') || 'keine')}</span></summary>
         <div class="hint">Leere Abschnitte entwirft Claude nach dem Masterregelwerk V3, nichts erfunden, Unklares als „KLÄRUNG ERFORDERLICH“.</div>
         ${t.s.map((h, i) => `<div class="card" style="border-left:6px solid ${farbe}">
-          <label class="f"><span><b>${i + 1}. ${e(h)}</b></span><textarea rows="3" data-baf="s.${i}">${e(b.s[i] || '')}</textarea></label>
+          <label class="f"><span><b>${i + 1}. ${e(h)}</b></span><textarea rows="3" ${frei(b) && NOETIG.test(h) ? `data-pf="${stufe(t)}"` : ''} data-baf="s.${i}">${e(b.s[i] || '')}</textarea></label>
           <div class="pkrow">${(b.pk[i] || []).map(c => `<button type="button" class="pk" data-act="baPkWeg" data-i="${i}" data-c="${c}" title="entfernen${b.pkGrund && b.pkGrund[c] ? ', Stichwort: ' + e(b.pkGrund[c]) : ''}">${e(c)} ${e(PKM[c] ? PKM[c][1] : '')} ×</button>`).join('')}
             <select data-baf="pkAdd.${i}"><option value="">+ Piktogramm</option>${PIKTO.filter(p => !(b.pk[i] || []).includes(p[0])).map(p => `<option value="${p[0]}">${p[0]} ${e(p[1])}</option>`).join('')}</select></div>
         </div>`).join('')}
@@ -330,7 +340,7 @@ const BA = (() => {
       <label class="f"><textarea rows="3" data-baf="offen">${e(b.offen || '')}</textarea></label></details>
       <div class="row" style="margin-top:12px">
         <button class="btn pri" data-act="baSpeichern">Speichern (nach Drive)</button>
-        <button class="btn ye" data-act="baWord" ${t && b.kundeId && (b.kopf.gegenstand || '').trim() ? '' : 'disabled'}>BA erstellen lassen</button>
+        <button class="btn ye" data-act="baWord">BA erstellen lassen</button>
       </div>
       <p class="mut">„BA erstellen lassen“ speichert den Entwurf und gibt ihn an Claude. Erstellt wird die Word-Datei aus der Originalvorlage, sobald du im Chat „Aufträge abarbeiten“ schreibst. Sie landet im Kundenordner unter 060_Betriebsanweisungen.${b.status === 'Word angefordert' ? ` <b>${st.fertig || st.info ? e(st.text) + '.' : 'Für diese BA ist die Erstellung bereits angefordert.'}</b>${st.info ? ' ' + e(st.info) : ''}${st.link ? ` <a href="${e(st.link)}" target="_blank" rel="noopener">öffnen ↗</a>` : ''}` : ''}</p>`;
   }
@@ -353,12 +363,12 @@ const BA = (() => {
       if (v) { cur.vorlage = v; cur.vw = { man: true, eindeutig: true }; } else { cur.vw = null; }
       cur.pkManuell = false; neuBerechnen(cur); api.render(); return;
     }
-    if (f === 'status' || f === 'offen') cur[f] = v;
+    if (f === 'status' || f === 'offen') cur[f] = v; if (f === 'status' && final) api.render();
   }
 
   async function wordAnfordern(b = cur) {
     if (!b.kunde) throw new Error('Kunde fehlt.');
-    if (!(b.kopf.gegenstand || '').trim()) throw new Error('Gegenstand fehlt.');
+    if (!(b.kopf.gegenstand || '').trim()) b.kopf.gegenstand = 'offen';
     // Stoff aus dem Gefahrstoffverzeichnis: SDB lesen, offene Punkte neu bestimmen
     const sdbText = b.stoff ? await GefBa.vorbereiten(b) : null, vorher = { status: b.status, auftragId: b.auftragId };
     if (b.stoff) neuBerechnen(b);
@@ -399,8 +409,20 @@ const BA = (() => {
       case 'baFarbe': if (cur.vw) cur.vw.man = false; cur.pkManuell = false; neuBerechnen(cur); api.render(); return true;
       case 'baPkWeg': { const i = +t.dataset.i; cur.pk[i] = (cur.pk[i] || []).filter(c => c !== t.dataset.c); cur.pkManuell = true; api.render(); return true; }
       case 'baVorhanden': return run(async () => { const k = await DB.get('kunden', cur.kundeId); cur._vorhanden = await vorhandeneBA(k); });
-      case 'baSpeichern': if (!Vorgang.bestaetigen('Betriebsanweisung (Entwurf)')) return true; return run(speichern, 'In Drive gespeichert (myASI/_app/ba).');
-      case 'baWord': return run(async () => { await wordAnfordern(); await Desktop.auftraegeLaden(true); }, 'An Claude übergeben. Im Chat „Aufträge abarbeiten“ schreiben.');
+      case 'baSpeichern': {
+        const l = frei(cur) ? luecken(cur) : [];   // Entwurf speichern geht immer ohne Nachfrage nach Lücken
+        const ok = await Pflicht.fragen('Betriebsanweisung', l, { folge: 'Leeres bleibt „KLÄRUNG ERFORDERLICH“. Speichern geht trotzdem, ergänzen kannst du jederzeit.' });
+        if (!ok || (ok !== 'weiter' && !Vorgang.bestaetigen('Betriebsanweisung (Entwurf)'))) return true;
+        return run(speichern, 'In Drive gespeichert (myASI/_app/ba).');
+      }
+      case 'baWord': {
+        const b = cur, l = luecken(b).filter(x => x.s === 'P' || x.z.includes('kopf.')), k = b.kundeId && await DB.get('kunden', b.kundeId), t = BAVM[b.vorlage];
+        for (const x of l) if (x.z.includes('kundeId')) x.halt = true;   // ohne Kunde keine Ablage
+        if (!t) l.push({ s: 'P', t: 'Gegenstand oder Beschreibung, daraus folgt die Farbvorlage', z: '[data-baf="kopf.notiz"]', halt: true });
+        if (!(await Pflicht.fragen('Betriebsanweisung', l, { kunde: k || undefined, folge: l.some(x => x.halt) ? 'Ohne Kunde und Farbvorlage gibt es keinen Auftrag. Den Entwurf kannst du trotzdem weiterbearbeiten und speichern.' : 'Fehlendes steht im Auftrag und im Entwurf als „KLÄRUNG ERFORDERLICH“.' }))) return true;
+        const fehlt = l.map(x => x.t).join(', ');
+        return run(async () => { if (fehlt && !String(b.offen || '').includes(`KLÄRUNG ERFORDERLICH: ${fehlt}`)) b.offen = [b.offen, `KLÄRUNG ERFORDERLICH: ${fehlt}`].filter(Boolean).join('\n'); await wordAnfordern(b); await Desktop.auftraegeLaden(true); }, 'An Claude übergeben. Im Chat „Aufträge abarbeiten“ schreiben.');
+      }
     }
     return false;
   }

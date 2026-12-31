@@ -384,5 +384,12 @@ body:has(.dikb) #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 .ordb{position:fixed;left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card);border:2px solid var(--ye);box-shadow:0 4px 18px #0008;font-size:14px}
 .desk .ordb{left:216px;right:16px;bottom:16px;font-size:16px}
 .ordnen main{padding-bottom:170px}
-/* gesetzlich verlangte Angabe (Aushang Gesetze) */
-input.pflicht{border:2px solid var(--ye)}
+/* Pflichtfelder (js/pflicht.js): gelber Rahmen und Wort, solange nichts eingetragen ist */
+input.pflicht,select.pflicht,textarea.pflicht{border:2px solid var(--ye)}
+.pflicht:not(input):not(select):not(textarea){outline:2px solid var(--ye);outline-offset:3px;border-radius:8px}
+.pfw,[data-pfsum]{font-style:normal;font-size:12px;font-weight:600;color:var(--amb);margin-left:6px;overflow-wrap:anywhere}
+.row>label.f:has(.pfw){align-self:flex-end}
+.pfw+.btn.pflicht{margin-left:10px}
+label.f span[data-pfsum]{display:inline}
+.pfhin{margin:0 0 10px;font-size:13px}.pfrahmen{display:inline-block;width:16px;height:11px;border:2px solid var(--ye);border-radius:3px;vertical-align:-1px;margin-right:4px}
+.pfziel{box-shadow:0 0 0 5px color-mix(in srgb,var(--ye) 45%,transparent)}

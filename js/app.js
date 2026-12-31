@@ -221,7 +221,7 @@
         <div class="hint">Individual-Kunden werden von der SVG betreut, haben keinen Bezug zu ASD oder myASI und werden nur unter myASI/Individual_Kunden abgelegt.</div>
         <form class="card" id="indForm">
           ${h ? `<input type="hidden" name="hauptId" value="${e(h.id)}">` : ''}
-          <label class="f"><span>${h ? 'Name des Standorts (wird Ordnername)' : 'Firmenname (wird Ordnername)'}</span><input type="text" name="name" required value="${h ? e(h.name.replace(/\s*-\s*Hauptsitz\s*$/i, '')) + ' - ' : ''}"></label>
+          <label class="f"><span>${h ? 'Name des Standorts (wird Ordnername)' : 'Firmenname (wird Ordnername)'}</span><input type="text" name="name" data-pf="P" value="${h ? e(h.name.replace(/\s*-\s*Hauptsitz\s*$/i, '')) + ' - ' : ''}"></label>
           ${indFelder({})}
           <button class="btn pri" type="submit">Speichern</button>
         </form>`;
@@ -282,10 +282,10 @@
             <br><button class="btn" data-act="adrMyasi" data-id="${e(k.id)}" data-busy="myASI-Adresse wird übernommen" style="margin-top:6px">myASI-Adresse übernehmen</button></div>` : ''}
           ${k.typ === 'asd' ? `<p><a class="btn" href="#adr-bearbeiten/${e(k.id)}">Adresse ändern</a></p>` : ''}
           ${navLink(k) ? `<p><a class="btn" href="${e(navLink(k))}" target="_blank" rel="noopener">Navigation starten (Google Maps)</a></p>` : '<p class="mut">Keine Anschrift hinterlegt, Navigation nicht möglich.</p>'}
-          ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">Kundenordner wird beim nächsten Abgleich angelegt.</span>`}
+          ${k.driveFolderId ? `<a class="btn" href="#dateien/${e(k.id)}" style="margin-left:8px">Dateien (Drive)</a>` : `<span class="mut" style="margin-left:8px">${k.offen ? 'Der Kundenordner entsteht, sobald der Kunde feststeht.' : 'Kundenordner wird beim nächsten Abgleich angelegt.'}</span>`}
           <button class="btn del" data-act="kundeAus" data-id="${e(k.id)}" data-an="1" style="margin-left:8px">Kunde entfernen</button>
 `;
-      const beg = `<div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span><span class="badge">${STATUS[b.status]}</span></a>${Vorgang.wegKnopf('besuchLoeschen', b.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
+      const beg = `<div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}"><span class="grow">${datumDE(b.datum)} ${uhr(b.beginn)}</span>${Pflicht.badge(b)}<span class="badge">${STATUS[b.status]}</span></a>${Vorgang.wegKnopf('besuchLoeschen', b.id)}</div>`).join('') || '<span class="mut">keine</span>'}</div>`;
       const ortBlock = k.typ === 'ind' && !k.hauptId ? `<details class="card" id="kStandorte"><summary class="btn"><b>Standorte (${standorte.length})</b></summary>
           <div class="list">${standorte.map(s => `<div style="display:flex;align-items:center;gap:8px"><a style="flex:1" href="#kunde/${e(s.id)}"><span class="grow">${e(s.name)}<br><span class="mut">${e(navZiel(s))}</span></span></a>${navLink(s) ? `<a class="btn" href="${e(navLink(s))}" target="_blank" rel="noopener" style="flex:0 0 auto;width:auto" aria-label="Navigation zu ${e(s.name)}">Route</a>` : ''}</div>`).join('') || '<span class="mut">noch keine</span>'}</div>
           <p><a class="btn" href="#neuer-individual/${e(k.id)}">+ Standort anlegen</a></p></details>` : '';
@@ -293,6 +293,7 @@
         <h2>${e(k.name)}</h2>
         ${haupt ? `<p>Standort von <a href="#kunde/${e(haupt.id)}">${e(haupt.name)}</a></p>` : ''}
         ${Schutz.block(k.stammKonflikt, 'stammKonflikt', k.id, e)}
+        ${await Pflicht.kundeHtml(k)}
         ${await Menue.kundeSeite(k, { stamm, beg, nBeg: bs.length, gfb: () => gfbAbschnitt(k), standorte: ortBlock })}`;
     },
 
@@ -307,7 +308,7 @@
       const fremd = dc ? dc.liste.filter(x => !hier.has(x.id) && !aus.has(x.id)) : [];
       const geraet = () => `<div class="list card">${bs.map(b => `<div class="lrow"><a href="#besuch/${e(b.id)}">
         <span class="grow">${e(kunden[b.kundeId] ? kunden[b.kundeId].name : '?')}<br><span class="mut">${datumDE(b.datum)} ${uhr(b.beginn)}</span></span>
-        <span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>
+        ${Pflicht.badge(b)}<span class="badge ${b.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[b.status]}</span></a>
         <button type="button" class="btn del" data-act="besuchLoeschen" data-id="${e(b.id)}" >Entfernen</button></div>`).join('') || '<span class="mut">keine</span>'}</div>
         <p class="mut">Entfernen nimmt den Besuch mit Fotos und SDB nur aus diesem Gerät. Originale in Galerie/Download und bereits nach Drive übertragene Dateien bleiben erhalten.</p>`;
       const drive = () => `<div class="list card">${fremd.map(x => `<div class="lrow"><a href="#dbeg/${e(x.id)}">
@@ -339,7 +340,7 @@
       return `
         <h2>${e(k ? k.name : '?')}</h2>
         <div class="card">
-          <div class="row"><span class="badge">${STATUS[b.status]}</span>${b.syncAm ? `<span class="mut">Drive: ${new Date(b.syncAm).toLocaleString('de-DE')}</span>` : ''}</div>
+          <div class="row"><span class="badge">${STATUS[b.status]}</span>${Pflicht.badge(b)}${b.syncAm ? `<span class="mut">Drive: ${new Date(b.syncAm).toLocaleString('de-DE')}</span>` : ''}</div>
           <div class="row" style="margin-top:10px">
             <label class="f grow"><span>Datum</span><input type="date" data-feld="datum" value="${e(b.datum)}" ${zu ? 'disabled' : ''}></label>
           </div>
@@ -352,6 +353,7 @@
             <select data-feld="anlass" ${zu ? 'disabled' : ''}>${['', 'Erstbegehung', 'Wiederholungsbegehung', 'Nachbegehung', 'Sonstiges'].map(o => `<option ${b.anlass === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
           <label class="f"><span>Teilnehmer</span><input type="text" data-feld="teilnehmer" value="${e(b.teilnehmer || '')}" ${zu ? 'disabled' : ''}></label>
         </div>
+        ${zu ? Pflicht.kasten(b) : ''}
         ${await Bn.besuchHinweis(b, k)}
 
         <h3>Gesprächs-Checkliste</h3>
@@ -453,6 +455,7 @@
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Fri.init({ e, toast, datumDE, kSchl, render: () => render() });
   Info.init({ e, toast, datumDE, render: () => render() });
+  Pflicht.init({ indNeu, sauber, kSchl, toast, render: () => render() });
   Menue.init({ e, datumDE, kSchl, navLink });
   Einst.init({ e, kSchl, istInstalliert });
   Anordnen.init({ e, toast, render: () => render(), teilen: () => kachelnTeilen(), frei: () => !syncLaeuft && !inBearbeitung() && document.visibilityState === 'visible' && (OBEN.includes(aktuell.name) || aktuell.name === 'kunde') && !(document.activeElement && document.activeElement.matches('input,textarea,select')) });
@@ -683,22 +686,17 @@
           t.closest('.ph').classList.toggle('sel', f.auswahl); t.textContent = f.auswahl ? '✓' : ''; return;
         }
         case 'abschliessen': {
-          const offenF = await Vof.hinweis(aktuell.arg);
-          if (offenF && !confirm(offenF + '\n\nTrotzdem abschließen?')) return;
-          const b = await DB.get('besuche', aktuell.arg), offenB = await Bra.hinweis(b);
-          if (offenB && !confirm(offenB + '\n\nTrotzdem abschließen?')) return;
-          let ende = b.ende;
-          if (!ende) {
-            const jetzt = new Date();
-            if (!confirm(`Es ist kein Ende eingetragen. Ende auf jetzt (${uhr(jetzt)} Uhr) setzen und abschließen?\n\nAbbrechen: Ende selbst eintragen.`)) { document.querySelector('[data-feld=ende]').focus(); return; }
-            ende = jetzt.toISOString();
-          }
+          // Eine Nachfrage für alles: fehlende Angaben, Ende, Brandschutz, Betreuungsnachweis (js/pflicht.js)
+          const bid = aktuell.arg, luecken = await Vof.luecken(bid), b = await DB.get('besuche', bid), k = await DB.get('kunden', b.kundeId);
+          const ende = b.ende || new Date().toISOString();
           if (b.beginn && new Date(ende) <= new Date(b.beginn)) { toast('Ende liegt vor dem Beginn. Bitte Zeiten prüfen.', 6000); return; }
-          if (await Bn.fehlt(await DB.get('kunden', b.kundeId)) && !confirm('Erstbesuch: Für diesen Kunden liegt noch kein unterschriebener Betreuungsnachweis vor (Pflicht).\n\nTrotzdem abschließen?\n\nAbbrechen: zurück, Nachweis über „Betreuungsnachweis ausfüllen“.')) return;
-          const bid = aktuell.arg;
-          await Vorgang.abschliessen({ was: 'Begehung', sync: () => vorgangHochladen({ art: 'besuch', id: bid }), render, toast,
+          const ok = await Pflicht.fragen('Begehung', luecken, { kunde: k, hin: [
+            !b.ende && { t: `Kein Ende eingetragen. „Trotzdem weiter“ setzt das Ende auf jetzt (${uhr(ende)} Uhr).`, z: '[data-feld=ende]' }, await Bra.hinweis(b),
+            await Bn.fehlt(k) && 'Erstbesuch: Für diesen Kunden liegt noch kein unterschriebener Betreuungsnachweis vor.'] });
+          if (!ok) return;
+          await Vorgang.abschliessen({ was: 'Begehung', okSchonGefragt: ok === 'weiter', sync: () => vorgangHochladen({ art: 'besuch', id: bid }), render, toast,
             angekommen: async () => ((await DB.get('besuche', aktuell.arg)) || {}).status === 'synchronisiert',
-            setzen: () => besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.abgeschlossenAm = new Date().toISOString(); }) });
+            setzen: () => besuchAendern(x => { x.ende = ende; x.status = 'abgeschlossen'; x.pfOffen = Pflicht.vermerk(luecken); x.abgeschlossenAm = new Date().toISOString(); }) });
           return render();
         }
         case 'ckKonflikt': {
@@ -727,6 +725,7 @@
           toast(ok ? 'Dauerhafter Speicher gewährt.' : 'Nicht gewährt. Nach Installation der App erneut versuchen.'); return render();
         }
         default:
+          if (await Pflicht.aktion(t)) return;
           if (await Vof.aktion(t)) return;
           if (await Desktop.aktion(t)) return;
           if (await BA.aktion(t)) return;
@@ -852,9 +851,11 @@
         if (!k.stammGeaendert && !k.stammBasis) k.stammBasis = stammVon(k);
         Object.assign(k, stamm, { stammGeaendert: true, stammKonflikt: null });
       } else {
-        const name = sauber(fd.name);
-        if (!name) return;
-        k = indNeu(name, { ...stamm, ...(fd.hauptId ? { hauptId: fd.hauptId, ...((await DB.get('kunden', fd.hauptId) || {}).svg ? { svg: true } : {}) } : {}) });
+        const name = sauber(fd.name), rest = { ...stamm, ...(fd.hauptId ? { hauptId: fd.hauptId, ...((await DB.get('kunden', fd.hauptId) || {}).svg ? { svg: true } : {}) } : {}) };
+        if (!name) {
+          if (!(await Pflicht.fragen('Kunde', [{ s: 'P', t: fd.hauptId ? 'Name des Standorts' : 'Firmenname', z: '#indForm [name=name]' }], { folge: 'Der Kunde wird ohne Namen gespeichert und bleibt nur in diesem Gerät. Der Ordner in Drive entsteht, sobald der Name eingetragen ist.' }))) return;
+          k = await Pflicht.platzhalter(rest);
+        } else k = indNeu(name, rest);
       }
       await DB.put('kunden', k);
       if (fd.kid) toast('Gespeichert. Wird beim nächsten Abgleich nach Drive übertragen.');
@@ -1220,6 +1221,7 @@
       k.driveFolderId = null; k.stammDriveId = null; if (k.typ === 'ind') k.stammGeaendert = true;
     }
     if (k.driveFolderId) return k.driveFolderId;
+    if (k.offen) throw new Error(`Kunde steht noch nicht fest („${k.name}“), bitte beim Kunden festlegen`);
     let id = null;
     if (k.typ === 'asd') {
       const nr = sauber(k.nr);
@@ -1458,7 +1460,7 @@
       await DB.put('kunden', k);
     }
     // Neu angelegte oder geänderte Individual-Kunden nach Drive: Ordner und 000_Stammdaten/kunde.json
-    lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId)).sort((a, b) => !!a.hauptId - !!b.hauptId);
+    lokal = (await DB.all('kunden')).filter(k => k.typ === 'ind' && !k.offen && (!k.driveFolderId || k.stammGeaendert || !k.stammDriveId)).sort((a, b) => !!a.hauptId - !!b.hauptId);
     const strittig = lokal.filter(k => k.stammKonflikt);
     for (const k of lokal.filter(k => !k.stammKonflikt)) {
       const warNeu = !k.driveFolderId && !k.wiederAnlegen;
