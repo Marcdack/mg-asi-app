@@ -186,8 +186,8 @@ const GfB = (() => {
     const neu = () => `${s ? '' : `<div class="card"><p>Die Vorlagen sind noch nicht im Gerät. Einmal mit Netz laden, dafür ist die Google-Anmeldung nötig. Danach geht das Ausfüllen auch offline.</p>
         <button class="btn" data-act="gfbSchemaNeu">Vorlagen laden</button></div>`}<div class="card">
         <p class="mut">Kunde wählen. Danach Vorlage(n) aus myASI wählen und die Basis-Checkliste ausfüllen.</p>
-        <div class="row"><select id="gfbKunde" data-pf="P" style="flex:1"><option value="">Kunde wählen …</option>
-          ${kunden.map(k => `<option value="${e(k.id)}">${e(k.name)}${k.typ === 'asd' ? ' (' + e(k.nr || '') + ')' : ' (Individual)'}</option>`).join('')}</select>
+        <div class="row"><select id="gfbKunde" data-pf="P" style="flex:1" ${kunden.some(k => k.id === Wf.fest()) ? 'disabled' : ''}><option value="">Kunde wählen …</option>
+          ${kunden.map(k => `<option value="${e(k.id)}" ${k.id === Wf.fest() ? 'selected' : ''}>${e(k.name)}${k.typ === 'asd' ? ' (' + e(k.nr || '') + ')' : ' (Individual)'}</option>`).join('')}</select>
           <button class="btn pri" data-act="gfbNeu">Anlegen</button></div>${Vorgang.kundenLeer(kunden, kunden)}</div>`;
     const liste = () => `
       <div class="list card">${zeilen.join('') || '<span class="mut">keine</span>'}</div>

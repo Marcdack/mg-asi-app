@@ -458,7 +458,7 @@
   Fri.init({ e, toast, datumDE, kSchl, render: () => render() });
   Info.init({ e, toast, datumDE, render: () => render() });
   Pflicht.init({ indNeu, sauber, kSchl, toast, render: () => render() });
-  Menue.init({ e, datumDE, kSchl, navLink });
+  Menue.init({ e, datumDE, kSchl, navLink, ersetzen: h => hinauf(h) });
   Einst.init({ e, kSchl, istInstalliert });
   Anordnen.init({ e, toast, render: () => render(), teilen: () => kachelnTeilen(), frei: () => !syncLaeuft && !inBearbeitung() && document.visibilityState === 'visible' && (OBEN.includes(aktuell.name) || aktuell.name === 'kunde') && !(document.activeElement && document.activeElement.matches('input,textarea,select')) });
 
@@ -496,7 +496,7 @@
     aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
     const ausR = Busy.an('Lädt …');
     let html;
-    try { await Anordnen.laden(); html = await views[aktuell.name](aktuell.arg); }
+    try { await Anordnen.laden(); const wfZeile = await Wf.rahmen(aktuell.name, aktuell.arg); html = wfZeile + await views[aktuell.name](aktuell.arg); }
     catch (err) { console.error(err); html = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
     finally { ausR(); }
     if (nr !== zeichenNr) return zeichnet;

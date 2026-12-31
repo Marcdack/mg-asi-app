@@ -49,7 +49,7 @@ const Wf = (() => {
         ['ba', 'Schriftliche Betriebsanweisung', '§ 12 Abs. 2 BetrSichV. Eine Betriebsanleitung genügt, wenn sie gleichwertige Angaben enthält.']] },
     { id: 'elektro', s: 'blitz', t: 'Elektrische Anlagen und Geräte', ck: [['dguv3', 'Letzte Prüfung']], text: 'Die Fristen hängen von Art und Einsatzort ab.',
       anf: [['fest', 'Ortsfeste Anlagen, in der Regel alle 4 Jahre', '§ 5 DGUV Vorschrift 3, in Räumen und Anlagen besonderer Art 1 Jahr, durch Elektrofachkraft'], ['orts', 'Ortsveränderliche Geräte, Richtwert 6 Monate', '§ 5 DGUV Vorschrift 3, Baustellen 3 Monate. Höchstens 1 Jahr in Werkstatt und Fertigung, 2 Jahre im Büro.']] },
-    { id: 'gefahr', s: 'flasche', t: 'Gefahrstoffe', jn: 'gefstoff', ba: 'Gefahrstoffe', schul: { unterw: 'Jährliche Unterweisung Gefahrstoffe' }, modul: () => ['gef', 'Gefahrstoffverzeichnis öffnen'],
+    { id: 'gefahr', s: 'flasche', t: 'Gefahrstoffe', jn: 'gefstoff', ba: 'Gefahrstoffe', schul: { unterw: 'Jährliche Unterweisung Gefahrstoffe' }, modul: () => ['gef/-neu', 'Gefahrstoffverzeichnis öffnen'],
       anf: [['gsv', 'Gefahrstoffverzeichnis', '§ 6 Abs. 12 GefStoffV, bei nur geringer Gefährdung nicht erforderlich', 'gsv'], ['sdb', 'Sicherheitsdatenblätter zugänglich', '§ 14 Abs. 1 GefStoffV', 'sdb'], ['ba', 'Schriftliche Betriebsanweisung', '§ 14 Abs. 1 GefStoffV'],
         ['unterw', 'Mündliche Unterweisung vor Aufnahme und mindestens jährlich, mit Unterschrift', '§ 14 Abs. 2 GefStoffV']] },
     { id: 'kran', mehr: 1, s: 'gurt', t: 'Krane, Anschlagmittel', ba: 'Krane und Anschlagmittel', schul: { befaehigt: 'Unterweisung und Befähigung Kranführer' },
@@ -259,6 +259,51 @@ const Wf = (() => {
     };
   }
 
+  // ---------- Kunde des geöffneten Workflows ----------
+  // Solange ein Workflow offen ist, gilt sein Kunde in allen Modulen, dort wird nicht noch einmal nach dem Kunden gefragt (Marco 31.12.2026).
+  // Es endet mit „Verlassen“, auf der Startseite, in der Kundenliste und auf der Seite eines anderen Kunden.
+  let aktiv = null;
+  const merkeAktiv = x => { aktiv = x; try { if (x) sessionStorage.setItem('wfAktiv', JSON.stringify(x)); else sessionStorage.removeItem('wfAktiv'); } catch (err) { /* ohne Speicher gilt es bis zum Neuladen */ } };
+  // Kunden-ID oder leer
+  const fest = () => aktiv ? aktiv.kundeId : '';
+  const SPEICHER = { pr: 'pruefungen', psa: 'psa', psag: 'psa', bra: 'brand', kd: 'dokumente', gef: 'gefahrstoffe', asa: 'sitzungen', lei: 'leistungen', bn: 'nachweise', bau: 'baustellen', baub: 'baubegehungen' };
+  // Gehört der geöffnete Vorgang einem anderen Kunden?
+  async function fremd(name, arg) {
+    if (!arg || arg.startsWith('-')) return false;
+    if (['fri', 'dateien', 'kunde'].includes(name)) return arg !== aktiv.kundeId;
+    if (name === 'dbeg') return arg !== aktiv.begId;
+    let x = SPEICHER[name] && await DB.get(SPEICHER[name], arg.split('~')[0]);
+    if (name === 'baub' && x) x = await DB.get('baustellen', x.baustelleId);
+    if (name === 'gfb') x = (await GfB.alle())[arg];
+    if (name === 'ba') { const c = await DB.setting('driveBA'); x = c && c.liste.find(y => y.id === arg); if (x) return !!x.kunde && x.kunde.name !== aktiv.name; }
+    return !!x && x.kundeId !== aktiv.kundeId;
+  }
+  // Vor jeder Ansicht (js/app.js): Stand bestimmen, liefert die Zeile über dem Modul
+  async function rahmen(name, arg) {
+    if (!aktiv) { try { aktiv = JSON.parse(sessionStorage.getItem('wfAktiv') || 'null'); } catch (err) { aktiv = null; } }
+    const b = name === 'besuch' && await DB.get('besuche', arg), id = name === 'wf' ? arg.split('~')[0] : b && b.wfId;
+    if (['start', 'kunden', 'wf-neu', 'neuer-individual', 'ind-import'].includes(name) || (name === 'wf' && !id) || (aktiv && name === 'kunde' && arg !== aktiv.kundeId)) { if (aktiv) merkeAktiv(null); return ''; }
+    if (id) {
+      const w = (await alle()).find(x => x.id === id), k = w && (await DB.all('kunden')).find(x => gehoert(w, x));
+      merkeAktiv(k && !w.kopf.fertig ? { id, kundeId: k.id, name: k.name, begId: w.kopf.begId || (b && b.jsonId) || '', ziel: name === 'wf' ? arg : id } : null); return '';
+    }
+    if (!aktiv || ['besuch', 'cklwahl', 'einstellungen', 'info'].includes(name)) return '';
+    const k = await DB.get('kunden', aktiv.kundeId); if (!k) { merkeAktiv(null); return ''; }
+    if (await fremd(name, arg)) return '';
+    const s = SCHRITTE.find(x => x[1] === aktiv.ziel.split('~')[1]);
+    return `<div class="wfbar" id="wfBar"><span class="grow">Workflow: <b>${e(k.name)}</b></span><button type="button" class="btn" data-act="wfVerlassen" aria-label="Workflow verlassen">Verlassen</button><a class="btn" href="#wf/${e(aktiv.ziel)}">${s ? `Zurück zu „${s[2]}“` : 'Zum Workflow'}</a></div>`;
+  }
+  // „Neue Begehung“ meint im Workflow dessen Begehung
+  async function begehungZiel() { const L = await ein(aktiv.id); return ziel(L, 3).slice(1); }
+  // Angefangene Vorgänge des Kunden fortsetzen statt doppelt anlegen
+  async function entwuerfe(k) {
+    if (!k) return {};
+    const juengster = l => l.filter(x => x.kundeId === k.id).sort((a, b) => String(b.erstellt).localeCompare(String(a.erstellt)))[0];
+    const [pr, psa, brand] = await Promise.all([DB.all('pruefungen'), DB.all('psa'), DB.all('brand')]), P = t => juengster(pr.filter(x => x.teil === t && x.status === 'erfassung')), S = a => juengster(psa.filter(x => x.art === a && x.status === 'entwurf'));
+    return { regal: ['pr', P('regal'), 'Regalprüfung'], leiter: ['pr', P('leiter'), 'Leiterprüfung'], brand: ['bra', juengster(brand.filter(x => x.status === 'entwurf')), 'Brandschutzbegehung'], absturz: ['psag', S('pruefung'), 'Prüfung PSAgA'], psa: ['psa', S('plan'), 'PSA-Plan'] };
+  }
+  const weiterMit = x => x && x[1] ? [`${x[0]}/${encodeURIComponent(x[1].id)}`, `${x[2]} vom ${de(x[1].datum)} fortsetzen`] : null;
+
   // ---------- Ansichten ----------
   const views = { async wf(arg) {
     const B = await basis(); if (!arg) return waehlen(B);
@@ -363,11 +408,11 @@ const Wf = (() => {
   }
 
   // ---------- 5 Themen ----------
-  function themen(L) {
-    const { w, k } = L, id = e(w.id), sicht = L.th.filter(x => !x.t.mehr || x.x.an || x.x.w), rest = L.th.filter(x => !sicht.includes(x));
+  async function themen(L) {
+    const { w, k } = L, da = await entwuerfe(k), id = e(w.id), sicht = L.th.filter(x => !x.t.mehr || x.x.an || x.x.w), rest = L.th.filter(x => !sicht.includes(x));
     const seg = (name, werte, wert, attr) => `<div class="seg" role="group" aria-label="${e(name)}">${werte.map(([v, t]) => `<button type="button" data-act="${attr[0]}" ${attr[1]} data-v="${v}" aria-pressed="${wert === v}">${t}</button>`).join('')}</div>`;
     const karte = ({ t, x, wert, aus, n }) => {
-      const m = k && t.modul && t.modul(encodeURIComponent(k.id), L.b && encodeURIComponent(L.b.id));
+      const m = k && t.modul && (weiterMit(da[t.id])) || k && t.modul && t.modul(encodeURIComponent(k.id), L.b && encodeURIComponent(L.b.id));
       return `<div class="card wft" data-thema="${t.id}"><h3><svg viewBox="0 0 24 24" aria-hidden="true">${Menue.symbol(t.s)}</svg><span class="grow">${t.t}</span>${t.mehr ? `<button type="button" class="btn wfx" data-act="wfThemaWeg" data-id="${id}" data-t="${t.id}" aria-label="${e(t.t)} ausblenden">Ausblenden</button>` : ''}</h3>
         ${seg(t.t + ' vorhanden', [['ja', 'ja'], ['nein', 'nein'], ['unklar', 'unklar']], wert, ['wfThema', `data-id="${id}" data-t="${t.id}"`])}${aus ? '<p class="mut">aus dem Gespräch übernommen</p>' : ''}
         ${wert !== 'ja' ? '' : `${(t.ck || []).map(c => { const v = L.ck(c[0]), alt = zuAlt(L, c), d = CHECKLISTE.abschnitte.flatMap(a => a.punkte).find(p => p.id === c[0]).t === 'datum'; return `<div class="row">${`<label class="f grow"><span>${c[1]} (laut Gespräch)</span><input type="${d ? 'date' : 'number'}" ${d ? '' : 'min="0" inputmode="numeric"'} data-wfck="${id}|${t.id}|${c[0]}" value="${e(v)}"></label>`}</div>${alt ? `<p><span class="badge fr-b">älter als ${alt} Monate</span></p>` : ''}`; }).join('')}
@@ -453,13 +498,13 @@ const Wf = (() => {
   }
 
   // ---------- 9 Erstellen und prüfen ----------
-  function erstellen(L, B) {
-    const { w, k } = L, auf = Object.entries(w.aus.auf || {}), v = vorschlaege(L), ok = w.aus.ok || {};
+  async function erstellen(L, B) {
+    const { w, k } = L, plan = weiterMit((await entwuerfe(k)).psa) || [`psa/neu~${encodeURIComponent(k ? k.id : '')}`, 'PSA-Plan beginnen'], auf = Object.entries(w.aus.auf || {}), v = vorschlaege(L), ok = w.aus.ok || {};
     if (!auf.length) return `<div class="card"><p>Noch keine Dokumente angefordert.</p><p><a class="btn" href="#wf/${e(w.id)}~auswahl">Zur Auswahl</a></p></div>`;
     return `<div class="card mliste">${auf.map(([key, aid]) => {
       const a = B.auf.find(x => x.id === aid), x = v.find(y => y.key === key), l = a && a.ergebnis && /^https:\/\//.test(a.ergebnis.link || '') ? a.ergebnis.link : '';
       return `<div class="wfv"><label class="chk"><input type="checkbox" data-wfok="${e(w.id)}" value="${e(key)}" ${ok[key] ? 'checked' : ''}> <span><b>${e(x ? x.titel : key.split('|').pop())}</b><br><span class="mut">${ok[key] ? `geprüft am ${de(ok[key].slice(0, 10))}` : aid === 'app' ? 'wird im Modul der App erstellt' : a && a.ergebnis && a.ergebnis.text ? e(a.ergebnis.text) : 'Haken setzen, wenn geprüft'}</span></span></label>
-        <span class="wfp">${aid === 'app' ? `<a class="btn" href="#psa/neu~${encodeURIComponent(k ? k.id : '')}">PSA-Plan beginnen</a>` : a ? stBadge(a) : '<span class="badge fr-f">Stand nicht geladen</span>'}${l ? `<a class="btn" href="${e(l)}" target="_blank" rel="noopener">Öffnen</a>` : ''}</span></div>`; }).join('')}</div>
+        <span class="wfp">${aid === 'app' ? `<a class="btn" href="#${plan[0]}">${plan[1]}</a>` : a ? stBadge(a) : '<span class="badge fr-f">Stand nicht geladen</span>'}${l ? `<a class="btn" href="${e(l)}" target="_blank" rel="noopener">Öffnen</a>` : ''}</span></div>`; }).join('')}</div>
       <p class="mut">Claude bearbeitet die Aufträge, wenn du im Chat „Aufträge abarbeiten“ schreibst. Nach myASI geht nichts ohne dein ausdrückliches Ja.</p><p><a class="btn" href="#auftraege">Alle Aufträge</a></p>`;
   }
 
@@ -520,6 +565,7 @@ const Wf = (() => {
   async function aktion(t) {
     const act = t.dataset.act, id = t.dataset.id; if (!act || !/^wf[A-Z]/.test(act)) return false;
     switch (act) {
+      case 'wfVerlassen': merkeAktiv(null); await api.render(); return true;
       case 'wfStart': { const k = await DB.get('kunden', id); if (k) location.hash = 'wf/' + await beginnen(k); return true; }
       case 'wfSkip': { const nr = t.dataset.nr; await aendern(id, 'skip', x => { if (x[nr]) delete x[nr]; else x[nr] = 1; }); location.hash = 'wf/' + id; return true; }
       case 'wfWeg': {
@@ -573,5 +619,5 @@ const Wf = (() => {
       try { await eingabe(t); } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); } finally { aus(); }
     });
   }
-  return { umhaengen, init, views, aktion, abgleich, laden, offenAnzahl, stand, besuchBlock, laufend, _test: { alle, eintraege, lage, basis, vorschlaege, THEMEN, kalender, mailText } };
+  return { fest, rahmen, begehungZiel, umhaengen, init, views, aktion, abgleich, laden, offenAnzahl, stand, besuchBlock, laufend, _test: { alle, eintraege, lage, basis, vorschlaege, THEMEN, kalender, mailText } };
 })();

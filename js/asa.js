@@ -322,7 +322,7 @@ const Asa = (() => {
   async function start(arg) {
     const ans = await DB.setting('ansicht'), weg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alle = await DB.all('kunden'), kunden = alle.filter(k => !weg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de')), namen = Object.fromEntries(alle.map(k => [k.id, k.name]));
-    const gem = await DB.setting('kdKunde'), wahl = kunden.find(k => k.id === gem);
+    const gem = Wf.fest() || await DB.setting('kdKunde'), wahl = kunden.find(k => k.id === gem);
     const opt = (t, nr) => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}" ${k === wahl ? 'selected' : ''}>${e(k.name)}${nr ? ` (${e(k.nr)})` : ''}</option>`).join('');
     const s = await sitzungen(null, namen), offen = [], faellig = [];
     for (const k of kunden) {
@@ -332,7 +332,7 @@ const Asa = (() => {
     offen.sort(nachTermin);
     const hinweis = await vorlagenHinweis();
     const neu = () => `${hinweis}
-      <div class="card"><label class="f"><span>Kunde</span><select id="asaKunde" data-pf="P"><option value="">bitte wählen</option>
+      <div class="card"><label class="f"><span>Kunde</span><select id="asaKunde" data-pf="P" ${wahl && wahl.id === Wf.fest() ? 'disabled' : ''}><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         ${wahl ? `${pflicht(wahl)}<p><a class="btn ye" href="#asa/neu~${e(wahl.id)}">Neue Sitzung</a></p>` : '<p class="mut">Danach „Neue Sitzung“. Teilnehmer, Themen und offene Maßnahmen kommen aus dem letzten Protokoll des Kunden.</p>' + Menue.spaeter('#asa/neu~KUNDEOFFEN')}</div>`;
     const massnahmen = () => `

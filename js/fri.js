@@ -322,7 +322,7 @@ const Fri = (() => {
   }
   const punkt = f => `<div class="frp"><span class="frt">${e(TNAME[f.art])}</span>${marke(f.r)}<span class="grow">${e(f.text)}</span></div>`;
 
-  const views = { async fri(arg) { return arg && !arg.startsWith('-') ? kundeSeite(arg) : uebersicht(arg); } };
+  const views = { async fri(arg) { arg = arg || Wf.fest(); return arg && !arg.startsWith('-') ? kundeSeite(arg) : uebersicht(arg); } };
 
   async function uebersicht(arg) {
     const B = await basis(), kopf = await hinweis(B), rot = n => n ? [n + ' dringend', 'fr-d'] : '', d = t => gruppe(B, t).filter(x => x.d).length;
