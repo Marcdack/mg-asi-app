@@ -1,7 +1,7 @@
 // SiGeKo: gemeinsamer Unterbau für Fachunterlagen je Baustelle (Asbest: js/asb.js, Arbeits- und Sicherheitsplan: js/asp.js).
 // Eine Unterlage besteht aus Abschnitten mit Feldern und aus Teilen (z. B. Gefahrstoffe, Tätigkeiten). Alles steht in der Baustelle (js/bau.js):
 //   b.fach[] = { id, typ, d: { Feld: Wert }, g }, b.fachteile[] = { id, fid, art, d, g }, b.fachstaende[] = { id, fid, nr, datum, anlass, g }
-// Jeder Eintrag trägt seinen Zeitstempel, zwei Geräte überschreiben sich nicht. Ein Stand wird als Word und PDF (ENTWURF) abgelegt:
+// Jeder Eintrag trägt seinen Zeitstempel, zwei Geräte überschreiben sich nicht. Ein Stand wird als Word (ENTWURF) abgelegt:
 //   <Kundenordner>/040_Begehungen/Baustelle_<Name>/<Ordner der Unterlage>/<Datei>_<Bezeichnung>_<Datum>_Stand<n>_ENTWURF
 const Fach = (() => {
   let api;
@@ -92,8 +92,8 @@ const Fach = (() => {
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-fa="anlass" value="${e(f.d.anlass || '')}" placeholder="${st.length ? 'z. B. neuer Befund' : 'Erstfassung'}"></label>
         ${T.unterschrift ? '' : await Uf.sifaZeile()}${Uf.feldFrei('fach', b.id + '~' + f.id, f.d.sig, abdruck(b, f), f.d.sigName, 'data-fa="sigName"', { wer: T.unterschrift ? 'Bauherr oder beauftragter Dritter' : 'Auftraggeber' })}
         <p><button type="button" class="btn ye" data-act="fachStand">Neuen Stand speichern &amp; abgleichen</button> <button type="button" class="btn" data-act="fachWord">Vorschau (Word) herunterladen</button></p>
-        <p class="mut">Hochgeladen wird nur diese Baustelle mit der Unterlage als Word und PDF (ENTWURF). Die App sendet nichts an Behörden oder Firmen. Frühere Stände bleiben erhalten.</p>
-        ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a>${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
+        <p class="mut">Hochgeladen wird nur diese Baustelle mit der Unterlage als Word (ENTWURF). Die App sendet nichts an Behörden oder Firmen. Frühere Stände bleiben erhalten.</p>
+        ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a> ${Pdf.knopf(s.docxId, s.pdfId)}${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
         <p><button type="button" class="btn" data-act="fachSpeichern">Nur Zwischenstand abgleichen</button> ${T.sigeGef ? '<button type="button" class="btn" data-act="fachSige">In den SiGe-Plan übernehmen</button>' : ''} ${Vorgang.wegKnopf('fachWeg', f.id)}</p></div>`;
   }
 
@@ -208,9 +208,8 @@ const Fach = (() => {
       const s = b.fachstaende.find(y => y.id === sid), { ORDNER, san } = B();
       const dir = await Drive.ensureFolder(T.ordner, await Drive.ensureFolder(san(`Baustelle_${b.stamm.name}`), await Drive.ensureFolder(ORDNER, kid)));
       Busy.text(`Abgleich: ${T.name} erzeugen …`);
-      const docxId = await Drive.upload(dateiname(T, f, s, 'docx'), DOCX, await dokument(b, f, k2, s), dir); let pdfId = null, pdfFehler = null;
-      try { pdfId = await Drive.upload(dateiname(T, f, s, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
-      b = await B().baustelle(b.id, q => { Object.assign(q.fachstaende.find(y => y.id === sid), { docxId, pdfId, pdfFehler, ordnerId: dir, sigAm: s.sig ? s.sig.am : null, sig: null, g: jetzt() }); }); n++;
+      const docxId = await Drive.upload(dateiname(T, f, s, 'docx'), DOCX, await dokument(b, f, k2, s), dir);
+      b = await B().baustelle(b.id, q => { Object.assign(q.fachstaende.find(y => y.id === sid), { docxId, ordnerId: dir, sigAm: s.sig ? s.sig.am : null, sig: null, g: jetzt() }); }); n++;
     }
     return n;
   }

@@ -1,9 +1,9 @@
 // Modul Brandschutz (Marco 30.12.2026). Für ASD- und Individual-Kunden.
 // Brandschutzbegehung: Prüfpunkte mit Fundstelle, Mängel mit Fotos, Löscherbedarf nach ASR A2.2, Brandschutzhelfer, Fristen.
-// Eigenständig: Prüfliste (Word, PDF) und Auftrag „brandschutzbericht“, Claude erstellt daraus den Bericht im Layout V5.
+// Eigenständig: Prüfliste (Word) und Auftrag „brandschutzbericht“, Claude erstellt daraus den Bericht im Layout V5.
 // Als Zusatz zur normalen Begehung: Die Mängel werden vor Ort erfasste Feststellungen des Besuchs (js/vof.js) und stehen dann im normalen Bericht.
 // Brandschutzordnung Teil A, B, C: Vorlagen in js/kd.js (Gruppe Brandschutz), hier nur verlinkt.
-// Ablage: 080_Brandschutz/<Datum>_Brandschutzbegehung (Word, PDF, JSON mg-asi-brandschutzbegehung/1, Fotos). Nichts geht nach myASI.
+// Ablage: 080_Brandschutz/<Datum>_Brandschutzbegehung (Word, JSON mg-asi-brandschutzbegehung/1, Fotos). Nichts geht nach myASI.
 // Vorgänge im Gerät: Speicher „brand“ (status entwurf | bereit | synchronisiert), Fotos in „dateien“ (art brfoto).
 // Gemeinsamer Stand myASI/_app/brandschutz.json (mg-asi-brandschutz/1), eintraege { <id>: Begehung }, je Eintrag gilt der neueste Zeitstempel g.
 const Bra = (() => {
@@ -224,8 +224,8 @@ const Bra = (() => {
       <div class="card"><h3>Abschluss</h3>${Kopf.wahl(v.kopf, 'data-braf="kopf"', dis)}${await Logo.wahl(k, v.logo, 'data-braf="logo"', dis)}${await Uf.sifaZeile()}
         ${feld('Name des Unterzeichners beim Kunden (Druckschrift)', 'kundeName', v.kundeName, dis)}${Uf.feld('brand', v.id, v.sig, { wer: 'Kunde', dis: zu, nr: '1' })}
         <p>${zu ? `<button type="button" class="btn" data-act="braOeffnen" data-id="${e(v.id)}">Wieder öffnen und bearbeiten</button>` : `<button type="button" class="btn ${v.sig ? 'ye' : ''}" data-act="braAbschluss" data-id="${e(v.id)}">2. Speichern &amp; abgleichen</button>`}</p>
-        <p class="mut">Ablage nach ${ORDNER} als Word, PDF und Fotos. ${v.besuchId ? '' : 'Danach liegt der Auftrag für den Begehungsbericht Brandschutz bereit, Claude bearbeitet ihn auf Zuruf „Aufträge abarbeiten“. '}Mit „Speichern &amp; abgleichen“ gibst du die Prüfliste frei, erst dann wird deine Unterschrift eingesetzt.</p>
-        ${v.ablage ? `<p style="overflow-wrap:anywhere">Ablage: ${e(v.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(v.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>` : ''}${v.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(v.docxId)}/view" target="_blank" rel="noopener">Word</a>${v.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(v.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}${v.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(v.pdfFehler)}</p>` : ''}
+        <p class="mut">Ablage nach ${ORDNER} als Word mit den Fotos. ${v.besuchId ? '' : 'Danach liegt der Auftrag für den Begehungsbericht Brandschutz bereit, Claude bearbeitet ihn auf Zuruf „Aufträge abarbeiten“. '}Mit „Speichern &amp; abgleichen“ gibst du die Prüfliste frei, erst dann wird deine Unterschrift eingesetzt.</p>
+        ${v.ablage ? `<p style="overflow-wrap:anywhere">Ablage: ${e(v.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(v.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>` : ''}${v.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(v.docxId)}/view" target="_blank" rel="noopener">Word</a> ${Pdf.knopf(v.docxId, v.pdfId)}${v.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(v.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}${v.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(v.pdfFehler)}</p>` : ''}
         <p class="row wrap"><button type="button" class="btn" data-act="braWord" data-id="${e(v.id)}">Vorschau (Word) herunterladen</button> ${Vorgang.wegKnopf('braLoeschen', v.id, 'Aus der App entfernen')}</p></div>`;
   }
   async function vorgaenge(k) {   // im Gerät und aus Drive, neueste zuerst; k: nur dieser Kunde
@@ -475,7 +475,7 @@ const Bra = (() => {
         }
         const docxId = await Drive.upload(dateiname(v, 'docx'), DOCX, await word(v, k), dir, v.docxId || undefined); await aendern(v.id, x => { x.docxId = docxId; x.ablage = ablage; });
         let pdfId = v.pdfId || null, pdfFehler = null;
-        try { Busy.text(`Abgleich: ${WAS}, PDF erzeugen …`); pdfId = await Drive.upload(dateiname(v, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir, v.pdfId || undefined); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
+        if (pdfId) try { Busy.text(`Abgleich: ${WAS}, PDF erneuern …`); pdfId = await Drive.upload(dateiname(v, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir, v.pdfId || undefined); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
         const { sig, ...inhalt } = v, daten = { format: 'mg-asi-brandschutzbegehung/1', app: CONFIG.appVersion, kopf: Kopf.art(v.kopf), kunde: { ...kunde, anschrift: Psa.adresse(k) }, datum: v.datum, unterschriebenAm: sig ? sig.am : null, dokument: { docxId, pdfId }, ablage: { ...ablage, kundenordnerId: kid }, begehung: inhalt,
           bericht: { kopf: { teilnehmer: v.teilnehmer, bereiche: v.bereiche, notizen: v.notizen || '', gesamt: v.gesamt, positiv: String(v.positiv || '').split('\n').map(str).filter(Boolean) }, feststellungen: modell(v, fotos) }, loescherbedarf: v.fl.filter(f => bedarf(f).qm).map(f => ({ name: f.name, gefaehrdung: f.gef, ...bedarf(f) })), fristen: fristen(v), fotos: fotos.map(f => ({ nr: f.nr, ref: f.ref, art: fotoArt(f, v), punkt: (VON[f.ref] || {}).n || '', bereich: f.bereich || '', datei: f.dateiname, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })), uebertragen: jetzt() };
         const jsonId = await Drive.upload(dateiname(v, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, v.jsonId || undefined);

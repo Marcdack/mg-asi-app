@@ -2,7 +2,7 @@
 // Grundlage: DGUV Regel 112-198 Abschnitt 10.3 (mindestens alle 12 Monate, sachkundige Person), DGUV Grundsatz 312-906, Gebrauchsanleitungen.
 // Höhensicherungs- und Abseilgeräte: Marcos Sachkunde gilt dort nur, wenn der Hersteller es zulässt (Bescheinigung vom 11.10.2024).
 // Ohne eingetragene Herstellerangabe lässt die App nur Bestand, Frist und fremden Nachweis zu, Ergebnis „nicht geprüft“.
-// Ablage: 200_Regal und Leiterprüfungen/<Datum>_PSAgA (Word, PDF, JSON mg-asi-psaga-pruefung/1, Fotos).
+// Ablage: 200_Regal und Leiterprüfungen/<Datum>_PSAgA (Word, JSON mg-asi-psaga-pruefung/1, Fotos).
 const Psag = (() => {
   let api;
   const e = s => api.e(s), str = s => String(s ?? '').trim(), heute = () => new Date().toLocaleDateString('sv-SE');
@@ -160,7 +160,7 @@ const Psag = (() => {
       <h3>Ausrüstung (${v.geraete.length})</h3>${v.geraete.map((g, i) => geraetHtml(v, g, i, fotos, dis)).join('') || '<p class="mut">Noch keine Ausrüstung. Nach dem Abschluss merkt sich die App den Bestand für die nächste Prüfung.</p>'}
       ${zu ? '' : `<div class="card"><label class="f"><span>Ausrüstung hinzufügen</span><select id="psagNeu"><option value="">bitte wählen</option>${Object.entries(ARTEN).map(([a, x]) => `<option value="${a}">${e(x.t)}</option>`).join('')}</select></label>${v.geraete.some(g => g.etikett) ? '<p><button type="button" class="btn" data-act="psagScan">Etikett scannen</button></p>' : ''}</div>`}
       <h3>Organisation im Betrieb</h3><div class="card">${ORG.map(([n, q]) => { const o = v.org[nr(n)] || {}, p = 'org.' + nr(n); return punktHtml(p, n, q, o, O_WERTE, null, dis) + (o.w === 'mangel' ? `<div>${f('Maßnahme', p + '.mass', o.mass, dis, { rows: 2 })}<div class="row">${f('Verantwortlich (Funktion)', p + '.wer', o.wer, dis, { kl: 'grow' })}${f('Frist, leer = sofort', p + '.frist', o.frist, dis, { typ: 'date', kl: 'grow' })}</div></div>` : ''); }).join('')}</div>
-      ${await Psa.abschlussHtml(v, k, 'Ablage nach 200_Regal und Leiterprüfungen als Word, PDF und Fotos. Der Bestand des Kunden wird übernommen.')}`;
+      ${await Psa.abschlussHtml(v, k, 'Ablage nach 200_Regal und Leiterprüfungen als Word mit den Fotos. Der Bestand des Kunden wird übernommen.')}`;
   }
   const letzteText = x => x.gesperrt ? 'gesperrt' : x.letzte ? `${x.letzte.erg === 'fremd' ? 'fremder Nachweis' : 'geprüft'} ${api.datumDE(x.letzte.datum)}${x.letzte.erg === 'fremd' ? '' : ', ' + ergText(x.letzte.erg)}` : 'noch nicht geprüft';
   const views = {

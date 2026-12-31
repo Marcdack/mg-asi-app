@@ -288,7 +288,7 @@ const Desktop = (() => {
       const tabelle = l => () => `${c ? `<table class="tab"><thead><tr><th>Erstellt</th><th>Auftrag</th><th>Kunde</th><th>Status</th><th>Ergebnis</th><th></th></tr></thead><tbody>
           ${l.map(x => `<tr class="${aus.has(x.id) ? 'ausgebl' : ''}"><td>${datumDE(x.erstellt.slice(0, 10))}</td><td>${e(name(x))}${x.typ === 'ba-erstellen' && x.vorlage ? ` <span class="mut">${e(x.vorlage.farbe + ' ' + x.vorlage.name)}</span>` : ''}${x.hinweis ? `<div class="mut">${e(x.hinweis)}</div>` : ''}</td>
             <td>${e(x.kunde.name)}</td><td><span class="badge ${x.status === 'erledigt' ? 'ok' : x.status === 'klaerung' ? 'warn' : ''}">${e(STATUS_TXT[x.status] || x.status)}</span></td>
-            <td>${x.ergebnis && x.ergebnis.link && /^https:\/\//.test(x.ergebnis.link) ? `<a href="${e(x.ergebnis.link)}" target="_blank" rel="noopener">${e(x.ergebnis.titel || 'öffnen')}</a>` : e((x.ergebnis && x.ergebnis.text) || '')}</td>
+            <td>${x.ergebnis && x.ergebnis.link && /^https:\/\//.test(x.ergebnis.link) ? `<a href="${e(x.ergebnis.link)}" target="_blank" rel="noopener">${e(x.ergebnis.titel || 'öffnen')}</a> ${Pdf.knopfLink(x.ergebnis.link, x.ergebnis.titel)}` : e((x.ergebnis && x.ergebnis.text) || '')}</td>
             <td>${entfKnopf('auftraege', x.id, aus.has(x.id), `Auftrag „${name(x)}“ (${x.kunde.name})`)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
         </tbody></table>
         <p class="mut">Stand ${new Date(c.geladen).toLocaleString('de-DE')}${entferntHtml('auftraege', nAus, zeige)}</p>` : '<p class="mut">Noch nicht geladen.</p>'}`;
@@ -358,7 +358,7 @@ const Desktop = (() => {
         ${s.punkte.map(p => `<tr><td>${e(p.frage)}</td><td>${p.typ === 'datum' && p.antwort ? datumDE(p.antwort) : e(p.antwort)}${p.notiz ? `<div class="mut">${e(p.notiz)}</div>` : ''}</td></tr>`).join('')}
       </tbody></table></div>`).join('') || '<p class="mut">Keine Angaben.</p>')}
       ${(j.checklisten || []).length ? `<h3>Checklisten aus myASI (${j.checklisten.length})</h3>${j.checklisten.map(c => `<div class="card"><h3>${e(c.name)} <span class="mut">${e(c.art)} · ${c.beantwortet}/${c.fragenGesamt} beantwortet · ${c.fragen.filter(f => f.mangel).length} Mängel</span>
-        ${c.docxId ? ` <a href="https://drive.google.com/file/d/${e(c.docxId)}/view" target="_blank" rel="noopener">Word ↗</a>` : ''}</h3>
+        ${c.docxId ? ` <a href="https://drive.google.com/file/d/${e(c.docxId)}/view" target="_blank" rel="noopener">Word ↗</a> ${Pdf.knopf(c.docxId)}` : ''}</h3>
         <table class="kv"><tbody>${c.fragen.map(f => `<tr class="${f.mangel ? 'mangel' : ''}"><td>${f.nr ? e(f.nr) + ' ' : ''}${e(f.frage)}${f.abschnitt ? `<div class="mut">${e(f.abschnitt)}</div>` : ''}</td>
           <td>${f.mangel ? '<span class="badge warn">Mangel</span> ' : ''}${e([f.antwort, ...f.optionen, f.angabe].filter(Boolean).join(' · '))}${f.bemerkung ? `<div class="mut">${e(f.bemerkung)}</div>` : ''}${f.fotos.length ? `<div class="mut">Foto ${e(f.fotos.join(', '))}</div>` : ''}${f.mangel && f.massnahmeVorlage ? `<div class="mut">Maßnahme laut Vorlage: ${e(f.massnahmeVorlage)}</div>` : ''}</td></tr>`).join('') || '<tr><td class="mut">keine Angaben</td></tr>'}</tbody></table></div>`).join('')}` : ''}
       ${(j.sdb || []).length ? `<h3>Sicherheitsdatenblätter</h3><div class="card">${j.sdb.map(s => `<div>${e(s.produkt || s.datei)}</div>`).join('')}</div>` : ''}

@@ -48,6 +48,7 @@ const Dateien = (() => {
             : `<div class="lrow"><span class="grow">${e(f.name)}<br><span class="mut">${new Date(f.modifiedTime).toLocaleDateString('de-DE')} ${groesse(+f.size)}</span></span>
                 <a class="btn" href="${e(f.webViewLink || '#')}" target="_blank" rel="noopener">Öffnen</a>
                 <button type="button" class="btn" data-act="dateiLaden" data-busy="Datei wird aus Drive geladen" data-id="${e(f.id)}" data-name="${e(f.name)}" data-mime="${e(f.mimeType)}">Herunterladen</button>
+                ${f.mimeType === Pdf.DOCX || /\.docx$/i.test(f.name) ? Pdf.knopf(f.id) : ''}
                 ${navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(f.id)}" data-name="${e(f.name)}" data-mime="${e(f.mimeType)}">Teilen</button>` : ''}</div>`).join('')
             || '<span class="mut">Ordner ist leer.</span>'}
         </div>

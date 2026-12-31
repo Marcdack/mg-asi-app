@@ -3,7 +3,7 @@
 //   Geräte überschreiben sich nicht: Stammdaten, jede Firma, jeder Mangel und jede Begehung tragen einen Zeitstempel (g),
 //   beim Zusammenführen gilt je Eintrag der neueste Stand. Entfernte Einträge bleiben als weg:true erhalten.
 // Baustellenbegehung: ein Vorgang im Gerät wie die Regalprüfung. Abgleich nach
-//   <Kundenordner>/040_Begehungen/Baustelle_<Name>/<Datum>_Nr<n>/ mit Fotos, Erfassungsdatei, Protokoll (Word, PDF, ENTWURF) und Auftrag.
+//   <Kundenordner>/040_Begehungen/Baustelle_<Name>/<Datum>_Nr<n>/ mit Fotos, Erfassungsdatei, Protokoll (Word, ENTWURF) und Auftrag.
 // Die App schreibt nie nach myASI.
 const Bau = (() => {
   let api;
@@ -352,9 +352,9 @@ const Bau = (() => {
       <div class="card"><h3>Abschluss</h3>${Kopf.wahl(g.kopf, 'data-baug="kopf"', dis, kopfOpt(b))}${k ? await Logo.wahl(k, g.logo, 'data-baug="logo"', dis) : ''}
         ${await Uf.sifaZeile()}${Uf.feldFrei('baubeg', g.id, g.sig, sigAbdruck(g, fotos), g.sigName, 'data-baug="sigName"', { wer: 'Auftraggeber oder Bauleitung', dis: zu })}
         ${zu ? '<p><button type="button" class="btn" data-act="bauOeffnen">Wieder öffnen und bearbeiten</button></p>' : `<p><button type="button" class="btn ye" data-act="bauAbschluss">Speichern &amp; abgleichen</button></p>
-          <p class="mut">Hochgeladen wird nur diese Begehung mit ihrer Baustelle: Fotos, Erfassungsdatei und Protokoll (Word und PDF, ENTWURF) nach ${ORDNER}.</p>`}
+          <p class="mut">Hochgeladen wird nur diese Begehung mit ihrer Baustelle: Fotos, Erfassungsdatei und Protokoll (Word, ENTWURF) nach ${ORDNER}.</p>`}
         ${g.ablage ? `<p>Ablage: ${e(g.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(g.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>
-          <p><a class="btn" href="https://drive.google.com/file/d/${e(g.docxId)}/view" target="_blank" rel="noopener">Protokoll (Word)</a>${g.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(g.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>
+          <p><a class="btn" href="https://drive.google.com/file/d/${e(g.docxId)}/view" target="_blank" rel="noopener">Protokoll (Word)</a> ${Pdf.knopf(g.docxId, g.pdfId)}${g.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(g.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>
           ${g.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(g.pdfFehler)}</p>` : ''}` : ''}
         <p><button type="button" class="btn" data-act="bauWord">Protokoll-Vorschau (Word) herunterladen</button> ${Vorgang.wegKnopf('bauBegWeg', g.id, 'Aus der App entfernen')}</p></div>`;
   }
@@ -649,7 +649,7 @@ const Bau = (() => {
     }
     Busy.text('Abgleich: Baustellenbegehung, Protokoll erzeugen …');
     g.docxId = await Drive.upload(dateiname(g, 'docx'), DOCX, await protokoll(g, b, k2, fotos), dir, g.docxId || undefined);
-    try { g.pdfId = await Drive.upload(dateiname(g, 'pdf'), 'application/pdf', await Drive.pdfAusWord(g.docxId, appDir), dir, g.pdfId || undefined); g.pdfFehler = null; }
+    if (g.pdfId) try { g.pdfId = await Drive.upload(dateiname(g, 'pdf'), 'application/pdf', await Drive.pdfAusWord(g.docxId, appDir), dir, g.pdfId || undefined); g.pdfFehler = null; }
     catch (err) { console.warn('PDF', err); g.pdfFehler = err.message || String(err); }
     g.ablage = g.ablage || { pfad: `${await Dateien.kundenPfad(k2, istSvg(b))}/${ORDNER}/${bsOrdner}/${g.datum}_Nr${g.nr}`, ordnerId: dir };
     const kunde = { typ: k2.typ, ...(istSvg(b) ? { sigekoFuer: 'svg' } : { myasiId: k2.myasiId || null }), nr: k2.nr || null, name: k2.name };
@@ -659,7 +659,7 @@ const Bau = (() => {
     g.jsonId = await Drive.upload(dateiname(g, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, g.jsonId || undefined);
     if (!g.auftragAngelegt) {
       const am = jetzt(), auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'baustellenprotokoll', erstellt: am, status: 'offen', kunde, baubegehung: { fileId: g.jsonId, baustelle: b.stamm.name, nr: g.nr, datum: g.datum, ordnerId: dir, protokollDocx: g.docxId },
-        hinweis: 'Protokoll-Entwurf liegt vor. Vorgehen nach ANWEISUNG_baustellenbericht.md (_Module/09_SiGeKo): Fotos auswerten, Feststellungen und Maßnahmen ausformulieren, weitere auf den Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Bericht mit der Berichtsvorlage Baustelle zuerst als Entwurf ohne Unterschrift, Endfassung als Word und PDF erst nach Freigabe neben den Protokoll-Entwurf.', kopf: Kopf.art(g.kopf),
+        hinweis: 'Protokoll-Entwurf liegt vor. Vorgehen nach ANWEISUNG_baustellenbericht.md (_Module/09_SiGeKo): Fotos auswerten, Feststellungen und Maßnahmen ausformulieren, weitere auf den Fotos erkennbare Mängel nur als Vorschlag kennzeichnen. Bericht mit der Berichtsvorlage Baustelle zuerst als Entwurf ohne Unterschrift, Endfassung als Word (PDF nur auf Marcos Wunsch) erst nach Freigabe neben den Protokoll-Entwurf.', kopf: Kopf.art(g.kopf),
         regeln: REGEL(k2, b), ergebnis: null };
       await Drive.upload(`Auftrag_${am.slice(0, 10)}_baustellenprotokoll_${san(k2.nr || k2.name)}_${auftrag.id}.json`, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), await Drive.ensureFolder('auftraege', appDir));
       g.auftragAngelegt = am;

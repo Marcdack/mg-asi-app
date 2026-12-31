@@ -1,4 +1,4 @@
-// SiGeKo, Angebot für den Kunden (Marco 24.12.2026): entsteht aus der Kalkulation der Baustelle (js/unt.js), Ausgabe als Word und PDF.
+// SiGeKo, Angebot für den Kunden (Marco 24.12.2026): entsteht aus der Kalkulation der Baustelle (js/unt.js), Ausgabe als Word, PDF auf Wunsch.
 // Eingaben liegen in b.stamm (ang_…) und je Leistung in b.aufwand (text, wahl), abgelegte Angebote in b.angebote. Die App versendet nichts.
 // Preise und Ansätze stehen nie im Code. Standardtexte sind je Auftragnehmer in den Kalkulationsansätzen und je Angebot änderbar.
 const Ang = (() => {
@@ -140,12 +140,12 @@ const Ang = (() => {
       <details class="card" id="angTexte"><summary><b>Texte</b> <span class="mut">nur für dieses Angebot ändern</span></summary>${TEXTE.map(([key, t, w]) => z(t, 'ang_' + key, str(c['ang_' + key]) || w, 3)).join('')}<p class="mut">Leere Felder folgen der grau angezeigten Vorgabe. Vorgaben je Auftragnehmer stehen in den <a href="#unt/kalk">Kalkulationsansätzen</a>.</p></details>
       <div class="card">${bogen[m.firma] ? '<p class="mut">Dokumentenkopf: Briefbogen des Auftragnehmers aus Drive.</p>' : Kopf.wahl(s.ang_kopf, 'data-unts="ang_kopf"', '', { std: 'ohne', arten: ['ohne', 'mg'], hinweis: 'Für diesen Auftragnehmer ist kein Briefbogen hinterlegt.' })}<label class="f"><span>Deine Unterschrift im Angebot</span>${B().wahlHtml([['ja', 'einsetzen'], ['nein', 'Feld frei lassen']], s.ang_sifa || '', 'data-unts="ang_sifa"', '', `wie üblich (${B().fuer(b) === 'privat' ? 'einsetzen' : 'Feld frei lassen, Auftrag der SVG'})`)}</label>${mitSifa(b) ? await Uf.sifaZeile() : ''}
         <p><button type="button" class="btn" data-act="angVorschau">Vorschau (Word) herunterladen</button> <button type="button" class="btn ye" data-act="angAblegen">Angebot ablegen &amp; abgleichen</button></p>
-        <p class="mut">Ablage im Kundenordner unter ${B().ORDNER}/Baustelle/${ORDNER} als Word und PDF. Die App versendet nichts. Ist der Auftraggeber eine Privatperson, bitte Widerrufsbelehrung prüfen (§ 312g BGB), sie ist nicht enthalten.</p></div>
-      <h3>Abgelegte Angebote (${l.length})</h3><div class="list card">${l.map(x => `<div class="lrow"><span class="grow">Nr. ${e(x.nr)} vom ${api.datumDE(x.datum)}<br><span class="mut">${x.betrag === null || x.betrag === undefined ? '' : U().eur(x.betrag)} · gültig bis ${api.datumDE(x.gueltig)}</span><br>${x.docxId ? `<a href="${drv(x.docxId)}" target="_blank" rel="noopener">Word ↗</a>${x.pdfId ? ` <a href="${drv(x.pdfId)}" target="_blank" rel="noopener">PDF ↗</a>` : ` <span class="badge warn">PDF fehlt${x.pdfFehler ? ': ' + e(x.pdfFehler) : ''}</span>`}` : '<span class="badge">wartet auf Abgleich</span>'}
+        <p class="mut">Ablage im Kundenordner unter ${B().ORDNER}/Baustelle/${ORDNER} als Word. Die App versendet nichts. Ist der Auftraggeber eine Privatperson, bitte Widerrufsbelehrung prüfen (§ 312g BGB), sie ist nicht enthalten.</p></div>
+      <h3>Abgelegte Angebote (${l.length})</h3><div class="list card">${l.map(x => `<div class="lrow"><span class="grow">Nr. ${e(x.nr)} vom ${api.datumDE(x.datum)}<br><span class="mut">${x.betrag === null || x.betrag === undefined ? '' : U().eur(x.betrag)} · gültig bis ${api.datumDE(x.gueltig)}</span><br>${x.docxId ? `<a href="${drv(x.docxId)}" target="_blank" rel="noopener">Word ↗</a>${x.pdfId ? ` <a href="${drv(x.pdfId)}" target="_blank" rel="noopener">PDF ↗</a>` : ''} ${Pdf.knopf(x.docxId, x.pdfId)}` : '<span class="badge">wartet auf Abgleich</span>'}
         ${B().wahlHtml(STAND, x.stand || 'offen', `data-untang="${e(x.id)}.stand"`, '', null)}${auftragHtml(b, x)}</span>${Vorgang.wegKnopf('angWeg', x.id)}</div>`).join('') || '<span class="mut">noch keins</span>'}</div>`;
   }
   // Auftragserteilung am Handy: zusätzliche, unterschriebene Fassung neben dem Angebot, das Angebot selbst bleibt unverändert
-  const auftragHtml = (b, x) => x.sigDocxId ? `<br><span class="badge ok">Auftrag am Handy unterschrieben ${x.sigAm ? api.datumDE(x.sigAm.slice(0, 10)) : ''}</span> <a href="https://drive.google.com/file/d/${e(x.sigPdfId || x.sigDocxId)}/view" target="_blank" rel="noopener">ansehen ↗</a>${x.sigFehler ? ` <span class="badge warn">PDF fehlt: ${e(x.sigFehler)}</span>` : ''}`
+  const auftragHtml = (b, x) => x.sigDocxId ? `<br><span class="badge ok">Auftrag am Handy unterschrieben ${x.sigAm ? api.datumDE(x.sigAm.slice(0, 10)) : ''}</span> <a href="https://drive.google.com/file/d/${e(x.sigPdfId || x.sigDocxId)}/view" target="_blank" rel="noopener">ansehen ↗</a> ${Pdf.knopf(x.sigDocxId, x.sigPdfId)}`
     : x.sig ? '<br><span class="badge">Auftrag unterschrieben, wartet auf Abgleich</span>' : x.docxId && x.m && x.stand !== 'abgelehnt' ? (x.gueltig < heute() ? '<br><span class="mut">Gültigkeit abgelaufen, für eine Unterschrift bitte neu anbieten.</span>' : `<label class="f"><span>Name des Unterzeichners (Druckschrift)</span><input type="text" data-angname="${e(x.id)}"></label>${Uf.feld('ang', b.id + '~' + x.id, null, { wer: 'Auftraggeber' })}`) : '';
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id; if (!act || !act.startsWith('ang')) return false;
@@ -177,16 +177,14 @@ const Ang = (() => {
         const nr = await nummer(aid); b = await B().baustelle(id, q => { const y = q.angebote.find(x => x.id === aid); y.nr = nr; y.m.nr = nr; y.g = jetzt(); }); a = b.angebote.find(x => x.id === aid);
       }
       Busy.text('Abgleich: Angebot erzeugen …');
-      const docxId = await Drive.upload(dateiname(a.m, b, 'docx'), DOCX, await dokument(a.m), dir); let pdfId = null, pdfFehler = null;
-      try { pdfId = await Drive.upload(dateiname(a.m, b, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
-      b = await B().baustelle(id, q => { const y = q.angebote.find(x => x.id === aid); Object.assign(y, { docxId, pdfId, pdfFehler, ordnerId: dir, g: jetzt() }); }); n++;   // m bleibt: Grundlage der Fassung mit Unterschrift des Auftraggebers
+      const docxId = await Drive.upload(dateiname(a.m, b, 'docx'), DOCX, await dokument(a.m), dir);
+      b = await B().baustelle(id, q => { const y = q.angebote.find(x => x.id === aid); Object.assign(y, { docxId, ordnerId: dir, g: jetzt() }); }); n++;   // m bleibt: Grundlage der Fassung mit Unterschrift des Auftraggebers
     }
     for (const { id: aid } of da(b.angebote).filter(x => x.docxId && x.m && x.sig && !x.sigDocxId && !x.weg)) {
       const a = b.angebote.find(x => x.id === aid), m = { ...a.m, sigK: a.sig, sigName: a.sigName }, nm = end => dateiname(m, b, end).replace(/\.(\w+)$/, '_Auftrag.$1');
       Busy.text('Abgleich: unterschriebenen Auftrag erzeugen …');
-      const sigDocxId = await Drive.upload(nm('docx'), DOCX, await dokument(m), a.ordnerId); let sigPdfId = null, sigFehler = null;
-      try { sigPdfId = await Drive.upload(nm('pdf'), 'application/pdf', await Drive.pdfAusWord(sigDocxId, appDir), a.ordnerId); } catch (err) { console.warn('PDF', err); sigFehler = err.message || String(err); }
-      b = await B().baustelle(id, q => { const y = q.angebote.find(x => x.id === aid); Object.assign(y, { sigDocxId, sigPdfId, sigFehler, sigAm: a.sig.am, g: jetzt() }); delete y.m; delete y.sig; }); n++;
+      const sigDocxId = await Drive.upload(nm('docx'), DOCX, await dokument(m), a.ordnerId);
+      b = await B().baustelle(id, q => { const y = q.angebote.find(x => x.id === aid); Object.assign(y, { sigDocxId, sigAm: a.sig.am, g: jetzt() }); delete y.m; delete y.sig; }); n++;
     }
     return n;
   }

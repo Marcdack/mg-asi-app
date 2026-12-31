@@ -195,13 +195,14 @@ const Drive = (() => {
   // Dann bleibt diese Fassung als Kopie daneben liegen.
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   async function upload(name, mime, blob, parentId, fileId, stand) {
-    const angaben = fileId ? (name ? { name } : {}) : { name, parents: [parentId] };
+    const angaben = fileId ? (name ? { name } : {}) : { name, parents: [parentId] }; let pdf = null;
     if (mime === DOCX) angaben.appProperties = { mgasiSha: [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('') };
     if (fileId && (stand || mime === DOCX)) {
       const da = await meta(fileId, 'id,name,modifiedTime,appProperties,sha256Checksum');
       if (stand && da.modifiedTime !== stand) throw standFehler();
       const sha = mime === DOCX && da.appProperties && da.appProperties.mgasiSha;
       if (sha && da.sha256Checksum && da.sha256Checksum !== sha) await handSichern(da);
+      pdf = mime === DOCX && da.appProperties && da.appProperties.mgasiPdf;
     }
     const body = new FormData();
     body.append('metadata', new Blob([JSON.stringify(angaben)], { type: 'application/json' }));
@@ -212,7 +213,13 @@ const Drive = (() => {
     const r = await call(url, { method: fileId ? 'PATCH' : 'POST', body });
     const j = await r.json();
     selbst.set(j.id, j.modifiedTime);
+    if (pdf) await Pdf.erneuern(j.id, pdf);   // zu diesem Word gibt es ein PDF: mit erneuern, damit es nicht veraltet
     return j.id;
+  }
+  // Vermerk an der Datei (unsichtbar): Word -> zugehöriges PDF
+  async function vermerken(fileId, appProperties) {
+    const j = await (await call(`${API}/files/${fileId}?fields=id,modifiedTime&supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties }) })).json();
+    if (j.modifiedTime) selbst.set(j.id, j.modifiedTime);
   }
 
   const standFehler = () => Object.assign(new Error('Wurde gerade auf einem anderen Gerät geändert, bitte noch einmal versuchen'), { konflikt: true });
@@ -306,6 +313,6 @@ const Drive = (() => {
     }
   }
   function cacheLeeren() { cache.clear(); }
-  return { bleibt, bleibenAus, weiterleiten, rueckAdresse, get rueckkehr() { return rueckkehr; }, aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, uploadGross, wiederholen, listeLesen, listeSchreiben, standNach: id => selbst.get(id), readJson, blob, esc,
+  return { bleibt, bleibenAus, weiterleiten, rueckAdresse, get rueckkehr() { return rueckkehr; }, aenderungsPunkt, aenderungen, signIn: anmelden, bereit, hintergrund, parents, aktiv, meta, exportPdf, pdfAusWord, vermerken, cacheLeeren, list, findFolder, createFolder, ensureFolder, findFile, upload, uploadGross, wiederholen, listeLesen, listeSchreiben, standNach: id => selbst.get(id), readJson, blob, esc,
     get angemeldet() { return !!token && Date.now() < tokenExp; } };
 })();
