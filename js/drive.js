@@ -50,7 +50,8 @@ const Drive = (() => {
     if (!einrichten && (!bleibt() || LS.lesen('pause') || Date.now() - letzterWeg < 120000)) return false;
     letzterWeg = Date.now();
     const clientId = (await DB.setting('clientId')) || CONFIG.clientId, konto = await DB.setting('googleKonto');
-    if (!clientId || (!einrichten && !konto) || !(await googleErreichbar()) || !darf()) return false;
+    if (!clientId || (!einrichten && !konto) || !(await googleErreichbar())) return false;
+    if (!darf()) { letzterWeg = 0; return false; }   // gerade in Benutzung: später erneut
     const state = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
     LS.setzen('weg', { state, hash: location.hash, einrichten });
     location.replace('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({

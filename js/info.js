@@ -24,21 +24,24 @@ const Info = (() => {
   }
 
   // Offene Vorgänge in diesem Gerät, über alle Module. stand: 'entwurf' | 'wartet'; modul: Schritt in app.js schritteListe()
-  async function lokal() {
-    const kunden = Object.fromEntries((await DB.all('kunden')).map(k => [k.id, k]));
+  const lokal = () => DB.gemerkt('info.lokal', lokalLesen);
+  async function lokalLesen() {
+    // Bestände gleichzeitig lesen: Am Handy kostet jeder Zugriff nacheinander spürbar Zeit
+    const B = {}; await Promise.all(['kunden', 'besuche', 'pruefungen', 'nachweise', 'dokumente', 'gefahrstoffe', 'sitzungen', 'leistungen', 'psa', 'brand'].map(async s => { B[s] = await DB.all(s); }));
+    const kunden = Object.fromEntries(B.kunden.map(k => [k.id, k]));
     const out = [];
     const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', asa: 'sitzungen', psa: 'psa', psag: 'psa', bra: 'brandschutz', lei: 'leistungen', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen', kb: 'kurzberichte' };
     const dazu = (stand, art, kundeId, datum, href, kunde, modul) => out.push({ stand, modul: modul || MODUL[href.slice(1).split('/')[0]], art, kundeId, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
-    for (const b of await DB.all('besuche')) {
+    for (const b of B.besuche) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
       else if (b.status === 'abgeschlossen' || b.ckGeaendert) dazu('wartet', b.ckGeaendert ? 'Begehung (Checkliste geändert)' : 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
     }
-    for (const p of await DB.all('pruefungen')) if (p.status !== 'synchronisiert') dazu(p.status === 'erfassung' ? 'entwurf' : 'wartet', PRUEF[p.teil] || 'Prüfung', p.kundeId, p.datum, '#pr/' + p.id);
-    for (const n of await DB.all('nachweise')) if (n.status !== 'synchronisiert') dazu(n.status === 'entwurf' ? 'entwurf' : 'wartet', 'Betreuungsnachweis', n.kundeId, n.datum, '#bn/' + n.id);
-    for (const d of await DB.all('dokumente')) if (d.status !== 'synchronisiert') dazu(d.status === 'entwurf' ? 'entwurf' : 'wartet', d.name || 'Kundendokument', d.kundeId, d.datum, '#kd/' + d.id);
-    for (const g of await DB.all('gefahrstoffe')) if (g.status !== 'synchronisiert') dazu(g.status === 'entwurf' ? 'entwurf' : 'wartet', 'Gefahrstoffverzeichnis', g.kundeId, g.datum, '#gef/' + g.id);
-    for (const s of await DB.all('sitzungen')) if (s.status !== 'synchronisiert') dazu(s.status === 'entwurf' ? 'entwurf' : 'wartet', s.stufe === 'protokoll' ? 'ASA-Protokoll' : 'ASA-Einladung', s.kundeId, s.datum, '#asa/' + s.id);
-    for (const l of await DB.all('leistungen')) if (l.status !== 'synchronisiert') dazu(l.status === 'entwurf' ? 'entwurf' : 'wartet', 'Leistung' + (l.nr ? ' ' + l.nr : ''), l.kundeId, l.datum, '#lei/' + l.id, l.kundeName);
+    for (const p of B.pruefungen) if (p.status !== 'synchronisiert') dazu(p.status === 'erfassung' ? 'entwurf' : 'wartet', PRUEF[p.teil] || 'Prüfung', p.kundeId, p.datum, '#pr/' + p.id);
+    for (const n of B.nachweise) if (n.status !== 'synchronisiert') dazu(n.status === 'entwurf' ? 'entwurf' : 'wartet', 'Betreuungsnachweis', n.kundeId, n.datum, '#bn/' + n.id);
+    for (const d of B.dokumente) if (d.status !== 'synchronisiert') dazu(d.status === 'entwurf' ? 'entwurf' : 'wartet', d.name || 'Kundendokument', d.kundeId, d.datum, '#kd/' + d.id);
+    for (const g of B.gefahrstoffe) if (g.status !== 'synchronisiert') dazu(g.status === 'entwurf' ? 'entwurf' : 'wartet', 'Gefahrstoffverzeichnis', g.kundeId, g.datum, '#gef/' + g.id);
+    for (const s of B.sitzungen) if (s.status !== 'synchronisiert') dazu(s.status === 'entwurf' ? 'entwurf' : 'wartet', s.stufe === 'protokoll' ? 'ASA-Protokoll' : 'ASA-Einladung', s.kundeId, s.datum, '#asa/' + s.id);
+    for (const l of B.leistungen) if (l.status !== 'synchronisiert') dazu(l.status === 'entwurf' ? 'entwurf' : 'wartet', 'Leistung' + (l.nr ? ' ' + l.nr : ''), l.kundeId, l.datum, '#lei/' + l.id, l.kundeName);
     for (const p of Object.values(await GfB.alle())) if (p.status === 'Entwurf') dazu('entwurf', 'GfB-Checkliste', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
       else if (GfB.offen(p)) dazu('wartet', 'GfB-Checkliste (geändert)', p.kundeId, p.kopf && p.kopf.datum, '#gfb/' + p.id, p.kunde && p.kunde.name);
     for (const k of Object.values(kunden)) if (k.typ === 'ind' && (k.stammGeaendert || !k.driveFolderId)) dazu('wartet', 'Stammdaten', k.id, '', '#kunde/' + k.id);
@@ -46,10 +49,10 @@ const Info = (() => {
     for (const x of await Kb.lokal()) dazu(...x);
     const fri = await Fri.offenAnzahl();
     if (fri) dazu('wartet', `Fristen und Mängel (${fri} ${fri === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#fri', 'alle Kunden', 'fristen');
-    for (const p of await DB.all('psa')) if (p.status !== 'synchronisiert') dazu(p.status === 'entwurf' ? 'entwurf' : 'wartet', p.art === 'plan' ? 'PSA-Plan' : 'Prüfung PSAgA', p.kundeId, p.datum, (p.art === 'plan' ? '#psa/' : '#psag/') + p.id);
+    for (const p of B.psa) if (p.status !== 'synchronisiert') dazu(p.status === 'entwurf' ? 'entwurf' : 'wartet', p.art === 'plan' ? 'PSA-Plan' : 'Prüfung PSAgA', p.kundeId, p.datum, (p.art === 'plan' ? '#psa/' : '#psag/') + p.id);
     const psa = await Psa.offenAnzahl();
     if (psa) dazu('wartet', `PSA, Liste und Bestand (${psa} ${psa === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#psa', 'alle Kunden', 'psa');
-    for (const p of await DB.all('brand')) if (p.status !== 'synchronisiert') dazu(p.status === 'entwurf' ? 'entwurf' : 'wartet', 'Brandschutzbegehung', p.kundeId, p.datum, '#bra/' + p.id);
+    for (const p of B.brand) if (p.status !== 'synchronisiert') dazu(p.status === 'entwurf' ? 'entwurf' : 'wartet', 'Brandschutzbegehung', p.kundeId, p.datum, '#bra/' + p.id);
     const bra = await Bra.offenAnzahl();
     if (bra) dazu('wartet', `Brandschutz, Liste (${bra} ${bra === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#bra', 'alle Kunden', 'brandschutz');
     const bst = await Bst.offenAnzahl();
@@ -59,7 +62,8 @@ const Info = (() => {
   }
 
   // Auf zwei Geräten geändert: offene Entscheidungen (Vorgang öffnen) und Hinweise auf ersetzte Angaben (js/schutz.js), nur dieses Gerät
-  async function pruefen() {
+  const pruefen = () => DB.gemerkt('info.pruefen', pruefenLesen);
+  async function pruefenLesen() {
     const kunden = await DB.all('kunden'), name = id => (kunden.find(k => k.id === id) || {}).name || '';
     return [
       ...(await DB.all('besuche')).filter(b => (b.konflikt || []).length).map(b => ({ was: `Begehung vom ${api.datumDE(b.datum)}, ${name(b.kundeId)}`, texte: b.konflikt.map(k => k.text), href: '#besuch/' + b.id })),
@@ -97,11 +101,11 @@ const Info = (() => {
     const files = await Drive.list("name contains 'Geraet_' and mimeType='application/json' and trashed=false", 'files(id,name,modifiedTime)');
     const nachId = new Map();
     for (const f of files) {
-      let j = null;
-      try { j = await Drive.readJson(f.id); } catch (err) { console.warn('Gerätestand nicht lesbar', f.name, err); j = vorher.get(f.id); }
+      let j = null; const v = vorher.get(f.id);
+      try { j = v && v.mod === f.modifiedTime ? v : await Drive.readJson(f.id); } catch (err) { console.warn('Gerätestand nicht lesbar', f.name, err); j = vorher.get(f.id); }
       if (!j || j.format !== 'mg-asi-geraet/1' || !j.id || j.id === g.id) continue;
       const alt = nachId.get(j.id);
-      if (!alt || String(alt.gemeldet) < String(j.gemeldet)) nachId.set(j.id, { ...j, dateiId: f.id });
+      if (!alt || String(alt.gemeldet) < String(j.gemeldet)) nachId.set(j.id, { ...j, dateiId: f.id, mod: f.modifiedTime });
     }
     await DB.setting('geraete', { geladen: new Date().toISOString(), liste: [...nachId.values()] });
   }

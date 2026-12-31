@@ -1,5 +1,6 @@
 // Lokaler Speicher (IndexedDB). Alles wird zuerst im Gerät gespeichert.
 const DB = (() => {
+  let schreibstand = 0;            // zählt jeden Schreibvorgang, siehe gemerkt()
   const NAME = 'mg-asi', VERSION = 11;   // 2: Betreuungsnachweise (0.6.14), 3: Regal-/Leiterprüfungen (0.6.16), 4: Kundendokumente (0.6.34), 5: Gefahrstoffe (0.6.46), 6: Leistungen (0.6.54), 7: Baustellen (0.6.55), 8: ASA-Sitzungen (0.6.56), 9: PSA (0.6.87), 10: Brandschutz (0.6.88)
   let dbp;
   function open() {
@@ -68,16 +69,29 @@ const DB = (() => {
     const d = await open();
     return new Promise((res, rej) => {
       const t = d.transaction(store, mode);
+      if (mode !== 'readonly') schreibstand++;
       const s = t.objectStore(store);
       let out;
       Promise.resolve(fn(s)).then(v => { out = v; });
-      t.oncomplete = () => res(out);
+      t.oncomplete = () => { if (mode !== 'readonly') schreibstand++; res(out); };
       t.onerror = () => rej(t.error);
       t.onabort = () => rej(t.error);
     });
   }
   const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  // Aufwendige Auswertung über viele Bestände kurz merken: gilt, bis dieses Fenster etwas speichert, höchstens 5 s (anderes Fenster).
+  // Das Ergebnis ist gemeinsam, Aufrufer dürfen es nicht verändern.
+  const merk = new Map();
+  function gemerkt(name, fn) {
+    const m = merk.get(name);
+    if (m && m.stand === schreibstand && Date.now() - m.zeit < 5000) return m.wert;
+    const neu = { stand: schreibstand, zeit: Date.now(), wert: fn() };
+    merk.set(name, neu);
+    neu.wert.catch(() => { if (merk.get(name) === neu) merk.delete(name); });
+    return neu.wert;
+  }
   return {
+    gemerkt,
     get: (s, k) => tx(s, 'readonly', st => req(st.get(k))),
     all: (s) => tx(s, 'readonly', st => req(st.getAll())),
     byIndex: (s, i, v) => tx(s, 'readonly', st => req(st.index(i).getAll(v))),

@@ -48,14 +48,47 @@
   }
 
   // ---------- Fotos verkleinern ----------
-  async function verkleinern(file, maxKante, q) {
+  // Rechnet in einem eigenen Prozess (Worker), damit die App dabei bedienbar bleibt. Immer nur ein Bild zur Zeit, sonst wird am
+  // Handy der Speicher knapp. Kann der Browser das nicht oder scheitert es, geht es wie früher im Fenster selbst.
+  const BILD = `const masse = (b, k) => { const f = Math.min(1, k / Math.max(b.width, b.height)); return [Math.round(b.width * f), Math.round(b.height * f)]; };
+    onmessage = async ({ data: { datei, kante, q } }) => {
+      try {
+        const bmp = await createImageBitmap(datei, { imageOrientation: 'from-image' }), [w, h] = masse(bmp, kante), c = new OffscreenCanvas(w, h);
+        c.getContext('2d').drawImage(bmp, 0, 0, w, h); bmp.close();
+        postMessage({ blob: await c.convertToBlob({ type: 'image/jpeg', quality: q }) });
+      } catch (err) { postMessage({ fehler: String(err && err.message || err) }); }
+    };`;
+  let bildProzess = null, bildUhr = null, bildKette = Promise.resolve(), bildGeht = typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
+  const bildEnde = () => { if (bildProzess) bildProzess.terminate(); bildProzess = null; };
+  function imProzess(datei, kante, q) {
+    clearTimeout(bildUhr);
+    if (!bildProzess) { const u = URL.createObjectURL(new Blob([BILD], { type: 'text/javascript' })); bildProzess = new Worker(u); setTimeout(() => URL.revokeObjectURL(u), 10000); }
+    const w = bildProzess;
+    return new Promise((res, rej) => {
+      const uhr = setTimeout(() => rej(new Error('keine Antwort')), 30000), ende = fn => x => { clearTimeout(uhr); fn(x); };
+      w.onmessage = ende(ev => ev.data.blob ? res(ev.data.blob) : rej(new Error(ev.data.fehler)));
+      w.onerror = ende(ev => { ev.preventDefault(); rej(new Error(ev.message || 'Worker')); });
+      w.postMessage({ datei, kante, q });
+    }).finally(() => { bildUhr = setTimeout(bildEnde, 20000); });   // danach den Speicher wieder freigeben
+  }
+  function verkleinern(file, maxKante, q) {
+    const l = bildKette.then(async () => {
+      if (bildGeht) try { return await imProzess(file, maxKante, q); } catch (err) { console.warn('Bild im Fenster verkleinern', err); clearTimeout(bildUhr); bildEnde(); }
+      return imFenster(file, maxKante, q);
+    });
+    bildKette = l.catch(() => {});
+    return l;
+  }
+  async function imFenster(file, maxKante, q) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const f = Math.min(1, maxKante / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas');
     c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     bmp.close && bmp.close();
-    return new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    c.width = c.height = 0;
+    return blob;
   }
   // Aufnahmezeit aus EXIF (DateTimeOriginal), sonst Dateidatum. Ergebnis als ISO-Zeit.
   async function aufnahmezeit(file) {
@@ -346,7 +379,7 @@
           </div>`}
           <p class="mut">Foto antippen: groß ansehen, markieren, Ausschnitt, einer Feststellung zuordnen oder aus der App entfernen (Original in der Galerie bleibt). Kreis oben rechts: für Drive auswählen (gelb umrandet = wird übertragen).</p>
           <div class="photos">${frei.map(f => `<div class="ph ${f.auswahl ? 'sel' : ''}">
-              <img alt="${e(f.bereich)} ${f.nr}" src="${objUrl(f.thumb || f.blob)}" data-foto="${e(f.id)}" ${b.status === 'erfassung' ? '' : 'data-fotoweg="0"'}><button type="button" class="chk" data-act="fotoWahl" data-id="${e(f.id)}" ${f.driveId ? 'disabled' : ''} aria-label="für Drive auswählen">${f.driveId ? '☁' : f.auswahl ? '✓' : ''}</button><span class="cap">${e(f.bereich)} ${f.nr}</span></div>`).join('')}</div>
+              <img alt="${e(f.bereich)} ${f.nr}" src="${objUrl(f.thumb || f.blob)}" decoding="async" data-foto="${e(f.id)}" ${b.status === 'erfassung' ? '' : 'data-fotoweg="0"'}><button type="button" class="chk" data-act="fotoWahl" data-id="${e(f.id)}" ${f.driveId ? 'disabled' : ''} aria-label="für Drive auswählen">${f.driveId ? '☁' : f.auswahl ? '✓' : ''}</button><span class="cap">${e(f.bereich)} ${f.nr}</span></div>`).join('')}</div>
         </div>
 
         <h3>Sicherheitsdatenblätter (${sdb.length})</h3>
@@ -435,7 +468,20 @@
     if (geoeffnet || !n || n === 'start' || n === 'desk') history.replaceState(null, '', '#' + heim);
   })();
   let aktuell = { name: 'start', arg: '' };
-  async function render() {
+  // Berührt der Nutzer gerade den Bildschirm? Selbsttätiges Neuzeichnen und Neuladen warten so lange, sonst geht ein Tippen ins Leere.
+  let finger = false, beruehrt = 0;
+  const merkeBeruehrung = an => () => { finger = an; beruehrt = Date.now(); };
+  document.addEventListener('pointerdown', merkeBeruehrung(true), { capture: true, passive: true });
+  for (const x of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) document.addEventListener(x, merkeBeruehrung(false), { capture: true, passive: true });
+  window.addEventListener('scroll', () => { beruehrt = Date.now(); }, { passive: true });
+  const unberuehrt = ms => (!finger || Date.now() - beruehrt > 10000) && Date.now() - beruehrt > ms;
+
+  // Ein neuer Aufruf überholt den laufenden: Eine langsam geladene Seite erscheint nicht mehr über der inzwischen geöffneten.
+  // leise: selbsttätig, ersetzt die Seite nur, wenn sich etwas geändert hat
+  let zeichnet = Promise.resolve(), zeichenNr = 0, zeichenOffen = 0, gezeichnet = '';
+  const render = leise => { zeichenOffen++; return (zeichnet = zeichnen(leise === 'leise', ++zeichenNr).finally(() => { zeichenOffen--; })); };
+  const STAND = /<p class="mut infostand">[\s\S]*?<\/p>/;
+  async function zeichnen(leise, nr) {
     const [name, arg] = (location.hash.slice(1) || (Desktop.istDesk() ? 'desk' : 'start')).split('/');
     const offen = [...document.querySelectorAll('details.sec')].map(d => d.open);
     const gleich = aktuell.name === name && aktuell.arg === (arg ? decodeURIComponent(arg) : '');
@@ -444,9 +490,18 @@
     const y = window.scrollY;
     aktuell = { name: views[name] ? name : 'start', arg: arg ? decodeURIComponent(arg) : '' };
     const ausR = Busy.an('Lädt …');
-    try { await Anordnen.laden(); $view.innerHTML = await views[aktuell.name](aktuell.arg); }
-    catch (err) { console.error(err); $view.innerHTML = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
+    let html;
+    try { await Anordnen.laden(); html = await views[aktuell.name](aktuell.arg); }
+    catch (err) { console.error(err); html = `<div class="hint">Konnte nicht geladen werden: ${e(err.message || err)}</div>`; }
     finally { ausR(); }
+    if (nr !== zeichenNr) return zeichnet;
+    if (leise && gleich && html.replace(STAND, '') === gezeichnet.replace(STAND, '')) {   // nur die Zeile „Stand“ erneuern
+      const alt = $view.querySelector('.infostand'), neu = html.match(STAND);
+      if (alt && neu) alt.outerHTML = neu[0];
+      gezeichnet = html; updSync(); Anordnen.fragen().catch(err => console.warn('Anordnung', err)); return;
+    }
+    if (leise && !unberuehrt(600)) return leiseZeichnen();   // während des Ladens berührt
+    $view.innerHTML = gezeichnet = html;
     Anordnen.zeichnen(aktuell.name);   // eigene Reihenfolge der Kacheln
     if (gleich) document.querySelectorAll('details.sec').forEach((d, i) => { if (offen[i]) d.open = true; });
     if (gleich) for (const id of auf) { const d = document.getElementById(id); if (d) d.open = true; }
@@ -496,7 +551,7 @@
   // change-Ereignis speichert; kurz warten, bis die Speicherung durch ist, dann neu zeichnen.
   function eingabeSichern() {
     const a = document.activeElement;
-    if (a && a !== document.body && a.matches('input,textarea,select,[contenteditable]')) { a.blur(); return true; }
+    if (a && a !== document.body && a.matches('input,textarea,select,[contenteditable]')) { a.blur(); return a.type !== 'search'; }   // Suchfelder speichern nichts
     return false;
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') eingabeSichern(); });
@@ -923,13 +978,16 @@
   const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'bst', 'psa', 'psag', 'bra', 'kb', 'kd', 'gef', 'asa', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'ang'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
   const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg && !aktuell.arg.startsWith('-')) || !!document.querySelector('.vg,.bstscan');
   // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
+  let leiseUhr = null;
   function leiseZeichnen() {
+    clearTimeout(leiseUhr);
+    if (zeichenOffen || !unberuehrt(1000)) { leiseUhr = setTimeout(leiseZeichnen, 500); return; }
     if (inBearbeitung() || !(OBEN.includes(aktuell.name) || aktuell.name === 'kunde')) return;
     const a = document.activeElement;
     // Leere Kundenauswahl: neu zeichnen, auch wenn das Auswahlfeld noch den Fokus hat, solange nichts eingetippt ist
-    if ($view.querySelector('.kundenleer') && ![...$view.querySelectorAll('input:not([type=checkbox]):not([type=radio]),textarea')].some(x => x.value)) return void render();
+    if ($view.querySelector('.kundenleer') && ![...$view.querySelectorAll('input:not([type=checkbox]):not([type=radio]),textarea')].some(x => x.value)) return void render('leise');
     if ((a && a.matches('input,textarea,select')) || [...$view.querySelectorAll('input[type=search],select')].some(x => x.value && !['kdKunde', 'leiKunde'].includes(x.id))) return;
-    render();
+    render('leise');
   }
 
   // Abgelaufene Anmeldung selbst erneuern (nur mit „Angemeldet bleiben“). Die Seite lädt dabei neu, daher nur, wenn nichts in
@@ -940,9 +998,16 @@
     !inBearbeitung() && (OBEN.includes(aktuell.name) || aktuell.name === 'kunde') && Date.now() - dateiwahl > 10 * 60000 &&
     !(document.activeElement && document.activeElement.matches('input,textarea,select')) &&
     ![...$view.querySelectorAll('input[type=search],textarea')].some(x => x.value) && !$view.querySelector('dialog[open]');
-  const anmeldungErneuern = async () => ruht() && !(await Drive.bereit()) && Drive.weiterleiten({ darf: ruht });
+  // Nicht mitten in der Bedienung, das sähe wie ein Hänger aus: erst nach 4 s ohne Berührung.
+  let erneuernUhr = null;
+  async function anmeldungErneuern() {
+    clearTimeout(erneuernUhr);
+    if (!ruht() || await Drive.bereit()) return false;
+    if (!unberuehrt(4000)) { if (Drive.bleibt()) erneuernUhr = setTimeout(() => automatik('ruhe'), 4000); return false; }
+    return Drive.weiterleiten({ darf: () => ruht() && unberuehrt(4000) });
+  }
 
-  // anlass: 'start' | 'zurueck' | 'netz' | 'angemeldet' | 'wechsel'
+  // anlass: 'start' | 'zurueck' | 'netz' | 'angemeldet' | 'wechsel' | 'ruhe'
   async function automatik(anlass) {
     if (await anmeldungErneuern()) return;
     if (anlass !== 'wechsel') hochOffen = (await Info.lokal()).some(x => x.stand === 'wartet');

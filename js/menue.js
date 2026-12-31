@@ -162,14 +162,16 @@ const Menue = (() => {
     const block = (id, titel, inhalt) => `<details class="card" id="${id}"><summary class="btn"><b>${titel}</b></summary>${inhalt}</details>`;
     const kopf = h => h.slice(0, h.indexOf('</summary>')), anzahl = h => (kopf(h).match(/\((\d+)\)<\/b>/) || [])[1], ziel = h => h.match(/id="(\w+)"/)[1];
     const zu = h => h.replace(/^(<details class="card" id="\w+") open>/, '$1>');   // nichts klappt von selbst auf
-    const fri = zu(await Fri.kundenBlock(k)), logo = await Logo.kundenBlock(k), st = block('kStamm', 'Stammdaten und Ansprechpartner', stamm);
+    // Alle Abschnitte lesen nur, daher gleichzeitig laden: nacheinander dauerte die Kundenseite am Handy spürbar länger
+    const [oben, friRoh, logo, ...teile] = await Promise.all([kundeKopf(k), Fri.kundenBlock(k), Logo.kundenBlock(k), gfb(), Pr.kundenBlock(k, 'regal'), Pr.kundenBlock(k, 'leiter'), ...[Psa, Bra, Gef, Bn, Kd, Asa, Bau, Lei].map(m => m.kundenBlock(k))]);
+    const fri = zu(friRoh), st = block('kStamm', 'Stammdaten und Ansprechpartner', stamm);
     const dr = (kopf(fri).match(/(\d+) dringend/) || [])[1], bald = (kopf(fri).match(/(\d+) bald/) || [])[1];
     const logoFehlt = (kopf(logo).match(/\((.*?)\)<\/b>/) || [])[1] === 'keins';
     const begBlock = block('kBeg', `Begehungen (${nBeg})`, beg);
-    const vor = [[await gfb(), 'haken', 'GfB'], [await Pr.kundenBlock(k, 'regal'), 'regal', 'Regal&shy;prüfungen'], [await Pr.kundenBlock(k, 'leiter'), 'leiter', 'Leiter&shy;prüfungen'], [await Psa.kundenBlock(k), 'schild', 'PSA'], [await Bra.kundenBlock(k), 'feuer', 'Brandschutz'], [await Gef.kundenBlock(k), 'flasche', 'Gefahr&shy;stoffe'],
-      [await Bn.kundenBlock(k), 'stift', 'Betreuungs&shy;nachweise'], [await Kd.kundenBlock(k), 'blatt', 'Kunden&shy;dokumente'], [await Asa.kundenBlock(k), 'gruppe', 'ASA-Sitzungen'], [await Bau.kundenBlock(k), 'helm', 'Baustellen'], [await Lei.kundenBlock(k), 'euro', 'Leistungen']].filter(x => x[0]).map(([h, ...r]) => [zu(h), ...r]);
+    const vor = [['haken', 'GfB'], ['regal', 'Regal&shy;prüfungen'], ['leiter', 'Leiter&shy;prüfungen'], ['schild', 'PSA'], ['feuer', 'Brandschutz'], ['flasche', 'Gefahr&shy;stoffe'],
+      ['stift', 'Betreuungs&shy;nachweise'], ['blatt', 'Kunden&shy;dokumente'], ['gruppe', 'ASA-Sitzungen'], ['helm', 'Baustellen'], ['euro', 'Leistungen']].map((r, i) => [teile[i], ...r]).filter(x => x[0]).map(([h, ...r]) => [zu(h), ...r]);
     const vKachel = ([h, symbol, t]) => auf(ziel(h), symbol, t, '', /Erstbesuch: fehlt/.test(kopf(h)) ? zahl('fehlt', 'fr-d') : zahl(anzahl(h) || '', /badge warn/.test(kopf(h)) ? 'fr-d' : ''));
-    return `${await kundeKopf(k)}
+    return `${oben}
       ${klein([auf('kFri', 'uhr', 'Fristen und Mängel', dr ? 'dringend' : bald ? 'bald fällig' : 'nichts fällig', dr ? zahl(dr, 'fr-d') : zahl(bald || '')), auf('kStamm', 'person', 'Stamm&shy;daten', 'Kontakte'), auf('kLogo', 'bild', 'Logo', logoFehlt ? 'fehlt' : 'vorhanden'),
         standorte && auf('kStandorte', 'firma', 'Standorte', '', zahl(anzahl(standorte) || ''))])}
       <div class="mteile">${fri}${st}${logo}${standorte}</div>
