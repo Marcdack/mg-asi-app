@@ -108,6 +108,8 @@ const Wf = (() => {
   const umhaengen = async (altId, neu) => {
     for (const [key, x] of Object.entries(await eintraege())) if (key.endsWith('|kopf') && x.kundeId === altId) await aendern(key.split('|')[0], 'kopf', y => { y.kundeId = neu.id; y.kunde = api.kSchl(neu); });
   };
+  // Ohne festen Kunden bleibt alles im Gerät: gleiche Nachfrage wie in den Modulen
+  const kundeFest = async id => { const w = (await alle()).find(x => x.id === id), k = w && (await DB.all('kunden')).find(x => gehoert(w, x)); return !(k && k.offen) || Pflicht.fragen('Workflow', [], { kunde: k }); };
   const teilName = key => { const [, a, b] = key.split('|'); return a === 't' ? 'Thema ' + ((thema(b) || {}).t || b) : ({ kopf: 'Betreuung', termin: 'Termin', skip: 'Schritte', u: 'Unterlage', aus: 'Auswahl' })[a] || a; };
   // Einträge zu Workflows zusammensetzen
   function bauen(ein) {
@@ -546,12 +548,12 @@ const Wf = (() => {
       }
       case 'wfVor': { const th = t.dataset.t; await aendern(id, 't|' + th, x => { x.vor = !x.vor; }); await aendern(id, 'aus', x => { if (x.an) delete x.an['ba|' + th]; }); await zeichnen(); return true; }
       case 'wfMehr': await aendern(id, 't|' + t.dataset.t, x => { x.an = 1; }); await zeichnen(); return true;
-      case 'wfSpeichern': await Vorgang.abschliessen({ was: 'Workflow', okSchonGefragt: true, setzen: () => aendern(id, 'kopf', x => { x.vorOrt = x.vorOrt || jetzt(); }), sync: () => api.sync({ art: 'workflow', id }), render: api.render, toast: api.toast,
+      case 'wfSpeichern': if (!await kundeFest(id)) { await aendern(id, 'kopf', x => { x.vorOrt = x.vorOrt || jetzt(); }); await zeichnen(); return true; } await Vorgang.abschliessen({ was: 'Workflow', okSchonGefragt: true, setzen: () => aendern(id, 'kopf', x => { x.vorOrt = x.vorOrt || jetzt(); }), sync: () => api.sync({ art: 'workflow', id }), render: api.render, toast: api.toast,
         angekommen: async () => !Object.keys((await DB.setting('wfNeu')) || {}).some(k => k.startsWith(id + '|')) && !(await DB.byIndex('dateien', 'besuch', id)).length }); await api.render(); return true;
-      case 'wfAuswerten': await auswerten(id); return true;
+      case 'wfAuswerten': if (await kundeFest(id)) await auswerten(id); return true;
       case 'wfBest': { const key = t.dataset.key; await aendern(id, 'aus', x => { x.best = { ...x.best }; if (x.best[key]) delete x.best[key]; else x.best[key] = jetzt(); }); await zeichnen(); return true; }
       case 'wfNurSpeichern': { const v = vorschlaege(await ein(id)); await aendern(id, 'aus', x => { x.fertig = jetzt(); x.an = { ...x.an, ...Object.fromEntries(v.map(y => [y.key, y.an])) }; }); api.toast('Auswahl gespeichert.'); await zeichnen(); return true; }
-      case 'wfDoks': await anfordern(id); return true;
+      case 'wfDoks': if (await kundeFest(id)) await anfordern(id); return true;
       case 'wfFertig': { const an = t.dataset.an === '1'; await aendern(id, 'kopf', x => { x.fertig = an ? jetzt() : ''; }); api.toast(an ? 'Betreuung abgeschlossen.' : 'Betreuung wieder geöffnet.'); await zeichnen(); return true; }
     }
     return false;
