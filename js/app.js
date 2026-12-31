@@ -337,6 +337,7 @@
           ${a.punkte.map(p => feld(p, (b.checkliste || {})[p.id] || {}, false)).join('')}</div></details>`;
       }).join('');
       return `
+        ${await Wf.besuchBlock(b)}
         <h2>${e(k ? k.name : '?')}</h2>
         <div class="card">
           <div class="row"><span class="badge">${STATUS[b.status]}</span>${b.syncAm ? `<span class="mut">Drive: ${new Date(b.syncAm).toLocaleString('de-DE')}</span>` : ''}</div>
@@ -418,7 +419,7 @@
 
   const istInstalliert = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Psa.views, Psag.views, Bra.views, Kb.views, Kd.views, Gef.views, Asa.views, Lei.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views, Einst.views);
+  Object.assign(views, Desktop.views, BA.views, MyASI.views, Dateien.views, GfB.views, GfBM.views, IndImport.views, Ckl.views, Bn.views, Pr.views, Bst.views, Psa.views, Psag.views, Bra.views, Kb.views, Kd.views, Gef.views, Asa.views, Lei.views, Wf.views, Fri.views, Sig.views, Bau.views, Sige.views, Asb.views, Asp.views, Vor.views, Ufs.views, Plp.views, Unt.views, Ang.views, Info.views, Menue.views, Einst.views);
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), besuchStand });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Kopf.init({ e });
@@ -451,6 +452,7 @@
   Asa.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Bau.init({ e, toast, datumDE, kSchl, sauber, indNeu, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n), verkleinern, aufnahmezeit });
   Lei.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
+  Wf.init({ e, toast, datumDE, kSchl, render: () => render(), sync: vorgangHochladen, verkleinern, besuchAendern: (fn, id) => besuchAendern(fn, true, id) });
   Fri.init({ e, toast, datumDE, kSchl, render: () => render() });
   Info.init({ e, toast, datumDE, render: () => render() });
   Menue.init({ e, datumDE, kSchl, navLink });
@@ -529,7 +531,7 @@
     Pr.nachRender();
   }
   // Zurück-Pfeil: sichtbar in Unteransichten (Kunde, Besuch, Detail, Editor, Formulare)
-  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'bst', 'psa', 'bra', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'start', 'begneu', 'weiter', 'mehr', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
+  const OBEN = ['desk', 'dbeg', 'ba', 'gfb', 'pr', 'bst', 'psa', 'bra', 'kd', 'gef', 'asa', 'lei', 'sig', 'bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'auftraege', 'wf', 'start', 'begneu', 'weiter', 'mehr', 'kunden', 'besuche', 'einstellungen', 'info', 'fri'];
   let schritte = 0;
   const $back = document.getElementById('backBtn');
   function backZeigen() {
@@ -543,6 +545,7 @@
     const [n, a] = location.hash.slice(1).split('/');
     if (['bau', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt'].includes(n) && !a) { hinauf('sig'); return; }
     if (n === 'kb' && a) { hinauf(decodeURIComponent(a).replace('~', '/')); return; }
+    if (n === 'wf' && a) { hinauf(a.includes('~') ? 'wf/' + a.split('~')[0] : 'wf'); return; }
     if (n === 'ang' && a) { hinauf('unt/' + a); return; }
     if (OBEN.includes(n) && !a) { hinauf(Desktop.istDesk() ? 'desk' : Menue.leiste(n) === 'mehr' && n !== 'mehr' ? 'mehr' : 'start'); return; }
     hinauf({ kunde: 'kunden', 'neuer-individual': 'kunden/ind', 'ind-import': 'kunden/ind', 'ind-bearbeiten': 'kunden/ind', 'adr-bearbeiten': 'kunden', myasi: 'kunden/asd', gfbm: 'gfbm', dateien: 'kunden', bn: 'kunden', pr: 'pr', psag: 'psa', bra: 'bra', kd: 'kd', gef: 'gef', asa: 'asa', lei: 'lei', baub: 'bau', besuch: 'besuche', erfassung: 'besuche', cklwahl: 'besuche' }[n] || (OBEN.includes(n) ? n : (Desktop.istDesk() ? 'desk' : 'start')));
@@ -601,7 +604,8 @@
         case 'abschnitt': Menue.aktion(t); return;
         case 'neuerBesuch': {
           const b = { id: DB.id('b'), kundeId: t.dataset.id, datum: heute(), beginn: new Date().toISOString(), ende: null,
-            status: 'erfassung', checkliste: {}, bereiche: ['Allgemein'], aktBereich: 'Allgemein', fotoNr: 0, erstellt: new Date().toISOString() };
+            status: 'erfassung', checkliste: {}, bereiche: ['Allgemein'], aktBereich: 'Allgemein', fotoNr: 0, erstellt: new Date().toISOString(),
+            ...(t.dataset.wf ? { wfId: t.dataset.wf, anlass: t.dataset.anlass || '' } : {}) };   // aus dem Workflow begonnen
           await DB.put('besuche', b); schutz(); location.hash = 'besuch/' + b.id; return;
         }
         case 'besuchLoeschen': {
@@ -756,6 +760,7 @@
           if (await Gef.aktion(t)) return;
           if (await Asa.aktion(t)) return;
           if (await Lei.aktion(t)) return;
+          if (await Wf.aktion(t)) return;
           if (await Fri.aktion(t)) return;
           if (await Info.aktion(t)) return;
           if (t.dataset.act === 'adrMyasi') {
@@ -965,6 +970,7 @@
     { name: 'Regal- und Leiterbestand', re: /^bestand\.json$/, laden: () => inApp(d => Bst.laden(d)) },
     { name: 'PSA', re: /^psa\.json$/, laden: () => inApp(Psa.uebersicht) },
     { name: 'Brandschutz', re: /^brandschutz\.json$/, laden: () => inApp(Bra.uebersicht) },
+    { name: 'Workflow', re: /^workflow\.json$/, laden: () => inApp(Wf.laden) },
     { name: 'Fristen und Mängel', re: /^(fristen|Feststellungen_.*|(Regal|Leiter)pruefung_.*)\.json$/, eigene: true, laden: () => inApp(Fri.laden), fehlt: () => Fri.fehlt() },
     { name: 'Link zu Claude', re: /^claude_link\.json$/, laden: () => inApp(Desktop.claudeLinkLaden), nurGeaendert: true, fehlt: async () => Desktop.istDesk() && !(await DB.setting('claudeLink')) },
     { name: 'Anordnung der Kacheln', re: /^kachelordnung\.json$/, laden: () => inApp(Anordnen.abgleich), nurGeaendert: true, fehlt: () => Anordnen.fehlt() },
@@ -975,7 +981,7 @@
   TEILE.push({ name: 'Aufträge', eigene: true, trifft: n => /\.json$/.test(n) && !ANDERE_JSON.test(n) && !TEILE.some(t => t.re && t.re.test(n)), laden: () => Desktop.auftraegeLaden(true) });
   const trifft = (t, f) => !f.ordner && (t.eigene || !f.selbst) && (t.re ? t.re.test(f.name) : t.trifft(f.name));
 
-  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'bst', 'psa', 'psag', 'bra', 'kb', 'kd', 'gef', 'asa', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'ang'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
+  const EDITOR = ['besuch', 'cklwahl', 'bn', 'pr', 'bst', 'psa', 'psag', 'bra', 'kb', 'kd', 'gef', 'asa', 'lei', 'gfb', 'ba', 'dbeg', 'bau', 'baub', 'sige', 'asb', 'asp', 'vor', 'ufs', 'plp', 'unt', 'ang', 'wf'], FORMULAR = ['neuer-individual', 'ind-bearbeiten', 'ind-import', 'adr-bearbeiten', 'myasi'];
   const inBearbeitung = () => FORMULAR.includes(aktuell.name) || (EDITOR.includes(aktuell.name) && !!aktuell.arg && !aktuell.arg.startsWith('-')) || !!document.querySelector('.vg,.bstscan');
   // Liste neu zeichnen, aber keine angefangene Eingabe oder Suche verlieren
   let leiseUhr = null;
@@ -1103,6 +1109,7 @@
     ['GfB aus myASI', null, () => GfBM.laden(true)],
     ['Betriebsanweisungen', null, () => BA.listeLaden(true)],
     ['Begehungen aus Drive', null, () => Desktop.begehungenLaden(true)],
+    ['Workflow', 'workflow', () => Wf.abgleich(c.ko, c.appDir)],
     ['Fristen und Mängel', 'fristen', () => Fri.laden(c.appDir)],
     ['Aufträge', null, () => Desktop.auftraegeLaden(true)],
     ['Link zu Claude', null, () => Desktop.claudeLinkLaden(c.appDir)],
@@ -1157,7 +1164,7 @@
     }
   }
 
-  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'sitzung' | 'leistung' | 'baustelle' | 'baubegehung' | 'logo' | 'bestand' | 'psa' | 'psabestand' | 'brand' | 'kurz', id }
+  // „Speichern & abgleichen“: überträgt ausschließlich diesen Vorgang. nur: { art: 'besuch' | 'nachweis' | 'pruefung' | 'dokument' | 'gefahrstoff' | 'sitzung' | 'leistung' | 'baustelle' | 'baubegehung' | 'logo' | 'bestand' | 'psa' | 'psabestand' | 'brand' | 'workflow' | 'kurz', id }
   // mitMeldung: Ergebnis als Hinweis zeigen (ohne Vorgang-Dialog aufgerufen)
   async function vorgangHochladen(nur, mitMeldung = false) {
     if (syncLaeuft) { if (mitMeldung) toast('Abgleich läuft bereits.'); return; }
@@ -1182,6 +1189,7 @@
       else if (nur.art === 'baustelle' || nur.art === 'baubegehung') n = await Bau.abgleich(c.ko, c.appDir, nur);
       else if (nur.art === 'leistung') n = await Lei.abgleich(c.appDir, nur.id);
       else if (nur.art === 'logo') n = await Logo.abgleich(c.ko, nur.id);
+      else if (nur.art === 'workflow') n = await Wf.abgleich(c.ko, c.appDir, nur.id);
       else if (nur.art === 'kurz') n = await Kb.abgleich(nur.id);
       if (['besuch', 'brand', 'baubegehung'].includes(nur.art)) n += await Kb.abgleich(Kb.schluessel(nur.art, nur.id));   // fertiger Kurzbericht zu dieser Begehung
       await DB.setting('letzterFehler', null);
@@ -1328,7 +1336,7 @@
     const daten = {
       format: 'mg-asi-begehung/1', app: CONFIG.appVersion, checklisteVersion: CHECKLISTE.version,
       kunde: { typ: k.typ, nr: k.nr || null, myasiId: k.myasiId || null, name: k.name },
-      datum: b.datum, beginn: b.beginn, ende: b.ende, ...(b.kennung ? { kennung: b.kennung } : {}), anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
+      datum: b.datum, beginn: b.beginn, ende: b.ende, ...(b.kennung ? { kennung: b.kennung } : {}), ...(b.wfId ? { workflow: b.wfId } : {}), anlass: b.anlass || '', teilnehmer: b.teilnehmer || '',
       bereiche: b.bereiche, checkliste: CHECKLISTE.abschnitte.map(a => ({ abschnitt: a.titel, punkte: a.punkte.map(p => ({ id: p.id, frage: p.q, typ: p.t, antwort: (b.checkliste[p.id] || {}).w || '', notiz: (b.checkliste[p.id] || {}).n || '' })) })),
       fotos: fotos.map(f => ({ datei: f.dateiname, bereich: f.bereich, nr: f.nr, aufgenommen: f.aufgenommen, driveId: f.driveId, ...(f.marken ? { markiert: true } : {}) })),
       feststellungen: Vof.daten(b, fotos), notizen: (b.notizen || '').trim(), kopf: Kopf.art(b.kopf),

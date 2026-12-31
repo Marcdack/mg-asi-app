@@ -16,7 +16,7 @@ const Fri = (() => {
     ['brUebung', 'Brandschutz: Evakuierungsübung nach (Monate)', 1, 60], ['brBso', 'Brandschutz: Brandschutzordnung überprüfen nach (Monate)', 1, 60], ['brBeg', 'Brandschutz: nächste Brandschutzbegehung nach (Monate)', 1, 60]];
   // Dringlichkeit: d dringend, b bald fällig oder zu klären, f Angabe fehlt, o in Ordnung, n nichts erfasst
   const RANG = { d: 0, b: 1, f: 2, o: 3, n: 4 };
-  const THEMEN = [['gfb', 'GfB'], ['beg', 'Begehung'], ['asa', 'ASA-Sitzung'], ['regal', 'Regalprüfung'], ['leiter', 'Leiterprüfung'], ['psa', 'PSA-Plan'], ['psaga', 'Prüfung PSAgA'], ['brand', 'Brandschutz'], ['mangel', 'Mängel'], ['wv', 'Wiedervorlagen'], ['std', 'Stundenkonto']];
+  const THEMEN = [['gfb', 'GfB'], ['beg', 'Begehung'], ['asa', 'ASA-Sitzung'], ['regal', 'Regalprüfung'], ['leiter', 'Leiterprüfung'], ['psa', 'PSA-Plan'], ['psaga', 'Prüfung PSAgA'], ['brand', 'Brandschutz'], ['mangel', 'Mängel'], ['wv', 'Wiedervorlagen'], ['wf', 'Workflow'], ['std', 'Stundenkonto']];
   const TNAME = Object.fromEntries(THEMEN);
   const BEGEHUNG_NR = new Set([1501, 1502]), VOR_ORT = new Set([1201, 1401, 1501, 1502, 1601, 1602]);   // Leistungsnummern der ASD
 
@@ -163,9 +163,9 @@ const Fri = (() => {
       fuer(id).pruefungen.push({ ...p, weg: prWeg.has(p.id) });
     }
     const eigene = Object.entries(ein).filter(([k, x]) => k.startsWith('t|') && !x.weg).map(([key, x]) => ({ key, ...x }));
-    const [bestand, psa, brand, asa, gfb, gfbAlle, historie, vorgemerkt, baust] = await Promise.all([Bst.alle(), Psa.stand(), Bra.stand(), Asa.stand(), GfBM.stand(), GfB.alle(), DB.setting('leiHistorie'), Lei.vorgemerkt(), DB.all('baustellen')]);
+    const [bestand, psa, brand, asa, gfb, gfbAlle, historie, vorgemerkt, wf, baust] = await Promise.all([Bst.alle(), Psa.stand(), Bra.stand(), Asa.stand(), GfBM.stand(), GfB.alle(), DB.setting('leiHistorie'), Lei.vorgemerkt(), Wf.stand(), DB.all('baustellen')]);
     return { H, bald: plusTage(H, w.vorlaufTage), w, ein, kunden, fuer, ohneKunde, eigene, fehler: q.fehler || [], geladen: q.geladen,
-      bestand, psa, brand, asa, gfb, gfbListen: Object.values(gfbAlle), historie, vorgemerkt,
+      bestand, psa, brand, asa, gfb, gfbListen: Object.values(gfbAlle), historie, vorgemerkt, wf,
       baustellen: baust.filter(b => !(aus.baustellen || []).includes(b.id) && !kWeg.has(b.kunde.key)) };
   }
   const rangVon = (faellig, B) => !faellig ? 'o' : faellig < B.H ? 'd' : faellig <= B.bald ? 'b' : 'o';
@@ -284,6 +284,8 @@ const Fri = (() => {
     if (offen.length) fr.push({ art: 'mangel', r: offen.reduce((r, m) => RANG[m.r] < RANG[r] ? m.r : r, 'o'), faellig: offen.map(m => m.frist).filter(Boolean).sort()[0], text: `${mz(offen.length, 'offener Mangel', 'offene Mängel')}${ueber.length ? `, ${ueber.length} überfällig oder sofort` : ''}${ohne ? `, ${ohne} ohne Frist` : ''}`, mehr: '' });
     const eigene = B.eigene.filter(x => schl.includes(x.kunde)).sort((a, b) => !!a.erledigt - !!b.erledigt || a.datum.localeCompare(b.datum));
     for (const x of eigene) if (!x.erledigt) fr.push({ art: 'wv', r: rangVon(x.datum, B), faellig: x.datum, text: `${x.text}, ${seit(x.datum, B, 'am')}`, mehr: '' });
+    // Termine, angeforderte Unterlagen und fehlende Nachweise aus dem Workflow (js/wf.js). Ohne Datum: zu klären
+    for (const x of B.wf(k)) fr.push({ art: 'wf', href: x.href, r: x.r || (x.datum ? rangVon(x.datum, B) : 'b'), faellig: x.datum, text: x.text, mehr: x.mehr || '' });
     let std = null;
     if (k.typ === 'asd') {
       const s = k.kontingent && k.kontingent.stdAS, vor = B.vorgemerkt(k);
@@ -369,11 +371,12 @@ const Fri = (() => {
   async function kundeSeite(id) {
     const k = await DB.get('kunden', id); if (!k) return '<p>Kunde nicht gefunden.</p>';
     const B = await basis(), x = kundeRechnen(k, B), erl = x.ml.filter(m => m.erledigt), c = B.fuer(k.id), haupt = k.hauptId && await DB.get('kunden', k.hauptId);
-    const schl = [api.kSchl(k), k.id], bau = baustellen(B).filter(y => schl.includes(y.b.kunde.key) || y.b.kundeId === k.id), prs = c.pruefungen.sort((a, b) => b.datum.localeCompare(a.datum));
+    const wfZ = x.fr.filter(f => f.art === 'wf').sort((a, b) => RANG[a.r] - RANG[b.r]), schl = [api.kSchl(k), k.id], bau = baustellen(B).filter(y => schl.includes(y.b.kunde.key) || y.b.kundeId === k.id), prs = c.pruefungen.sort((a, b) => b.datum.localeCompare(a.datum));
     return `<h2>${e(k.name)}</h2><p><span class="badge ${k.typ === 'ind' ? 'ind' : ''}">${e(kundeArt(k))}</span>${haupt ? ` <span class="mut">Standort von ${e(haupt.name)}</span>` : ''} <a href="#kunde/${e(k.id)}">Kundendaten öffnen</a></p>
       ${await hinweis(B)}
-      <h3>Fristen</h3><div class="list card">${x.fr.filter(f => f.art !== 'mangel' && f.art !== 'wv').map(f => fristZeile(f, k)).join('')}
+      <h3>Fristen</h3><div class="list card">${x.fr.filter(f => !['mangel', 'wv', 'wf'].includes(f.art)).map(f => fristZeile(f, k)).join('')}
         ${x.std ? `<div class="lrow fremd"><span class="grow"><b>Stundenkonto</b> ${marke(x.std.r, x.std.wert < 0 ? 'überzogen' : '')}<br>${e(x.std.text)}${k.stand ? `<br><span class="mut">Datenstand myASI ${de(String(k.stand).slice(0, 10))}</span>` : ''}</span></div>` : ''}</div>
+      ${wfZ.length ? `<h3>Aus dem Workflow (${wfZ.length})</h3><div class="card mliste" id="friWf">${wfZ.map(f => `<a class="mz" href="${e(f.href)}"><span class="grow">${e(f.text)}${f.mehr ? `<br><span class="mut">${e(f.mehr)}</span>` : ''}</span>${marke(f.r)}</a>`).join('')}</div>` : ''}
       <h3>Offene Mängel und Maßnahmen (${x.offen.length})</h3><div class="list card" id="friOffen">${x.offen.map(mangelHtml).join('') || '<span class="mut">keine bekannt</span>'}</div>
       <p class="mut">Aus Checklisten und Feststellungen der Begehungen, Regal- und Leiterprüfungen (orange, rot, Mangel) und ASA-Protokollen. Nicht enthalten sind Punkte, die nur im Word-Bericht stehen, und Gefährdungen aus der GfB in myASI.${c.weg ? ` ${mz(c.weg, 'aus der App entfernte Begehung ist', 'aus der App entfernte Begehungen sind')} nicht berücksichtigt.` : ''}</p>
       ${bau.length ? `<p>SiGeKo, getrennt geführt: ${bau.map(y => `<a href="#bau/${e(y.b.id)}">${e(y.b.stamm.name || 'Baustelle')}</a> (${y.ml.length} offen)`).join(', ')}</p>` : ''}
