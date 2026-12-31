@@ -163,9 +163,10 @@ const Fri = (() => {
       fuer(id).pruefungen.push({ ...p, weg: prWeg.has(p.id) });
     }
     const eigene = Object.entries(ein).filter(([k, x]) => k.startsWith('t|') && !x.weg).map(([key, x]) => ({ key, ...x }));
+    const [bestand, psa, brand, asa, gfb, gfbAlle, historie, vorgemerkt, baust] = await Promise.all([Bst.alle(), Psa.stand(), Bra.stand(), Asa.stand(), GfBM.stand(), GfB.alle(), DB.setting('leiHistorie'), Lei.vorgemerkt(), DB.all('baustellen')]);
     return { H, bald: plusTage(H, w.vorlaufTage), w, ein, kunden, fuer, ohneKunde, eigene, fehler: q.fehler || [], geladen: q.geladen,
-      bestand: await Bst.alle(), psa: await Psa.stand(), brand: await Bra.stand(), asa: await Asa.stand(), gfb: await GfBM.stand(), gfbListen: Object.values(await GfB.alle()), historie: await DB.setting('leiHistorie'), vorgemerkt: await Lei.vorgemerkt(),
-      baustellen: (await DB.all('baustellen')).filter(b => !(aus.baustellen || []).includes(b.id) && !kWeg.has(b.kunde.key)) };
+      bestand, psa, brand, asa, gfb, gfbListen: Object.values(gfbAlle), historie, vorgemerkt,
+      baustellen: baust.filter(b => !(aus.baustellen || []).includes(b.id) && !kWeg.has(b.kunde.key)) };
   }
   const rangVon = (faellig, B) => !faellig ? 'o' : faellig < B.H ? 'd' : faellig <= B.bald ? 'b' : 'o';
   const seit = (faellig, B, was = 'fällig') => faellig < B.H ? `überfällig seit ${de(faellig)}` : `${was} ${de(faellig)}`;
@@ -303,7 +304,8 @@ const Fri = (() => {
     }).filter(x => x.ml.length).sort((x, y) => RANG[x.r] - RANG[y.r] || y.ue - x.ue || (x.b.stamm.name || '').localeCompare(y.b.stamm.name || '', 'de'));
   }
   // Für das Infocenter: Zahl der Kunden bzw. Baustellen mit dringendem Punkt
-  async function dringend() { const B = await basis(); return [...gruppe(B, 'asd'), ...gruppe(B, 'ind')].filter(x => x.d).length + baustellen(B).filter(x => x.ue).length; }
+  const dringend = () => DB.gemerkt('fri.dringend', dringendRechnen);   // Start, Infocenter und Kopf fragen kurz nacheinander
+  async function dringendRechnen() { const B = await basis(); return [...gruppe(B, 'asd'), ...gruppe(B, 'ind')].filter(x => x.d).length + baustellen(B).filter(x => x.ue).length; }
 
   // ---------- Anzeige ----------
   const RTEXT = { d: 'dringend', b: 'bald / klären', f: 'Angabe fehlt', o: 'in Ordnung', n: 'nicht erfasst' };

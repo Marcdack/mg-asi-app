@@ -137,8 +137,11 @@ const Foto = (() => {
   }
 
   // Vorschaubilder nachladen (für data-fthumb), auch in später eingefügtem HTML
+  // Bilder in zugeklappten Abschnitten erst beim Aufklappen, das hält große Begehungen am Handy flüssig.
+  const verdeckt = img => { for (let d = img.closest('details'); d; d = d.parentElement.closest('details')) if (!d.open && !(d.firstElementChild && d.firstElementChild.matches('summary') && d.firstElementChild.contains(img))) return true; return false; };
   async function fuellen(wurzel) {
     for (const img of (wurzel || document).querySelectorAll('img[data-fthumb]:not([src])')) {
+      if (verdeckt(img) || img.hasAttribute('src')) continue;
       img.setAttribute('src', '');
       const f = await DB.get('dateien', img.dataset.fthumb);
       if (!f) { img.closest('.fthumbw') ? img.closest('.fthumbw').remove() : img.remove(); continue; }
@@ -154,6 +157,7 @@ const Foto = (() => {
       ev.preventDefault(); ev.stopPropagation();
       zeigen(img.dataset.foto, { loeschen: img.dataset.fotoweg !== '0', titel: img.dataset.fototitel });
     }, true);
+    document.addEventListener('toggle', ev => { if (ev.target.open) fuellen(ev.target); }, true);
     new MutationObserver(() => fuellen()).observe(document.body, { childList: true, subtree: true });
   }
   return { init, zeigen, fuellen, nachLoeschen, werkzeuge, bearbeiten };
