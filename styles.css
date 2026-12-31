@@ -6,7 +6,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-app
 button,input,select,textarea{font:inherit;color:inherit}
 h2{font-size:20px;margin:4px 0 12px}h3{font-size:17px;margin:0 0 8px}
 .top{position:sticky;top:0;z-index:5;background:#0d5c63;color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;display:flex;align-items:center;gap:10px}
-.plate{display:flex;align-items:center;flex:0 0 auto;padding:3px 6px;border-radius:6px;background:var(--ye)}.plate img{height:30px;width:auto;display:block}
+.plate{display:flex;align-items:center;flex:0 0 auto}.plate img{height:30px;width:auto;display:block}
 .top h1{font-size:20px;margin:0;flex:1}
 .sync{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:16px;padding:4px 10px;font-size:13px;white-space:nowrap}
 .sync:not(.stand){border:2px solid var(--ye);font-size:14px;font-weight:600;padding:5px 11px}.sync:disabled:not(.stand){opacity:.6}
