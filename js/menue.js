@@ -1,11 +1,11 @@
 // Menüführung (Marco 29.12.2026): „zuerst der Kunde“, alle Menüs an Handy und PC als gleiche Kacheln (kachel, seite, kundeSeite).
-// Am Handy: Start mit Kundensuche und vier Kacheln, Seite „Mehr“ (dort SiGeKo; „Etikett scannen“ steht unter Regale und Leitern, Marco 31.12.2026). Am PC: Seite „Desktop“ (js/desktop.js) mit eigenem Aussehen, das so bleiben soll, dazu die Seitenleiste.
+// Am Handy: Start mit Kundensuche, breiter Kachel „Workflow“ (js/wf.js) und vier Kacheln, Seite „Mehr“ (dort SiGeKo; „Etikett scannen“ steht unter Regale und Leitern, Marco 31.12.2026). Am PC: Seite „Desktop“ (js/desktop.js) mit eigenem Aussehen, das so bleiben soll, dazu die Seitenleiste.
 const Menue = (() => {
   const ZULETZT = 5, ZEIGE = 3;
   let api, suche = '', sucheIn = '';
 
   // Ansicht -> Punkt der unteren Leiste (nur Handy)
-  const LEISTE = { start: 'start', begneu: 'start', weiter: 'start', kunden: 'kunden', kunde: 'kunden', 'neuer-individual': 'kunden', 'ind-import': 'kunden', 'ind-bearbeiten': 'kunden', 'adr-bearbeiten': 'kunden', myasi: 'kunden', dateien: 'kunden', fri: 'fri' };
+  const LEISTE = { start: 'start', wf: 'start', 'wf-neu': 'start', begneu: 'start', weiter: 'start', kunden: 'kunden', kunde: 'kunden', 'neuer-individual': 'kunden', 'ind-import': 'kunden', 'ind-bearbeiten': 'kunden', 'adr-bearbeiten': 'kunden', myasi: 'kunden', dateien: 'kunden', fri: 'fri' };
   const leiste = name => LEISTE[name] || 'mehr';
 
   const zeile = (href, titel, klein = '', rechts = '') => `<a class="mz" href="${api.e(href)}"><span class="grow"><b>${titel}</b>${klein ? `<br><span class="mut">${klein}</span>` : ''}</span>${rechts || '<span class="mut" aria-hidden="true">›</span>'}</a>`;
@@ -21,6 +21,8 @@ const Menue = (() => {
 
   // Kacheln der Startseite (Marco 29.12.2026): Symbol, Titel, Anzahl
   const SYMBOL = {
+    kal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>', weg: '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="19" r="2.5"/><path d="M8.5 5H13q5 0 5 4.5M18 14.5Q18 19 13 19H8.5"/>',
+    stapler: '<path d="M3 16V9h6l3 5v2M9 9V5h2M16 4v14h5"/><circle cx="5.5" cy="18" r="2"/><circle cx="11.5" cy="18" r="2"/>', zahnrad: '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', blitz: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', firma: '<path d="M4 21V5h9v16M13 10h7v11M2 21h20M7 9h3M7 13h3M7 17h3M16 14h1M16 17h1"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>',
     liste: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', blatt: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>', regal: '<path d="M4 3v18M20 3v18M4 8h16M4 14h16M4 20h16M8 8V5h4v3M13 14v-3h4v3"/>',
     leiter: '<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8"/>', drucker: '<path d="M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7z"/>', warnung: '<path d="M12 4l9 16H3zM12 10v5M12 17.5v.01"/>', gruppe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.3.8 3.5 2.7 3.5 5.5"/>',
@@ -105,7 +107,7 @@ const Menue = (() => {
       sucheFuer('start');
       const { e } = api, kunden = await sichtbareKunden(), nach = new Map(kunden.map(k => [k.id, k]));
       const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => nach.get(id)).filter(Boolean);
-      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz();
+      const ent = await entwuerfe(), dr = await Fri.dringend(), inf = await Info.kurz(), wf = (await Wf.laufend()).length;
       const neu = inf.klaerung ? zahl(inf.klaerung + ' klären', 'fr-d') : zahl(inf.ergebnisse || '');
       return `${!((await DB.setting('clientId')) || CONFIG.clientId) ? '<div class="hint">Noch keine Google-Client-ID eingetragen. Erfassen geht trotzdem, der Abgleich mit Drive erst danach. <a href="#einstellungen/anmeldung">Einstellungen</a></div>' : ''}
         ${suchfeld()}
@@ -114,7 +116,8 @@ const Menue = (() => {
           ${zuletzt.length ? `<div class="mchips" aria-label="Zuletzt geöffnete Kunden">${zuletzt.map(k => `<a href="#kunde/${encodeURIComponent(k.id)}">${e(k.name)}</a>`).join('')}</div>` : ''}
           ${kunden.length ? '' : '<div class="hint" style="margin-top:12px">Noch keine Kunden im Gerät. „Alles“ oben rechts lädt sie aus Drive.</div>'}
           <div class="mkacheln">
-            ${kachel('href="#begneu"', 'beg', 'Neue Begehung', 'Kunde wählen', '', 'haupt')}
+            ${kachel('href="#wf"', 'weg', 'Workflow', 'Kunden von Termin bis Ablage führen', wf ? zahl(wf === 1 ? '1 läuft' : wf + ' laufen') : '', 'haupt breit')}
+            ${kachel('href="#begneu"', 'beg', 'Neue Begehung', 'ohne Workflow')}
             ${kachel('href="#weiter"', 'stift', 'Weiter&shy;arbeiten', ent.length ? 'offene Entwürfe' : 'keine Entwürfe', zahl(ent.length || ''))}
             ${kachel('href="#fri"', 'uhr', 'Fristen und Mängel', dr ? 'was ist fällig' : 'nichts dringend', dr ? zahl(dr + ' dringend', 'fr-d') : '')}
             ${kachel('href="#info/claude"', 'fach', 'Rückmeldungen', 'Ergebnisse, Rückfragen', neu)}
@@ -190,10 +193,10 @@ const Menue = (() => {
     const anruf = nummern.length === 1 ? `<a class="btn" href="tel:${e(nummern[0].replace(/[^\d+]/g, ''))}">Anrufen</a>` : nummern.length ? '<button type="button" class="btn" data-act="abschnitt" data-ziel="kStamm">Anrufen</button>' : '';
     const weg = route ? `<a class="btn" href="${e(route)}" target="_blank" rel="noopener">Route</a>` : '';
     const direkt = (h, symbol, t) => kachel(`href="#${h}"`, symbol, t, ''), ab = (ziel, symbol, t) => auf(ziel, symbol, t, '', '', '', false);
-    const ent = (await entwuerfe()).filter(x => x.kundeId === k.id);
+    const ent = (await entwuerfe()).filter(x => x.kundeId === k.id), wf = (await Wf.laufend(k)).length;
     return `<p class="mut mk">${[kundeArt(k), k.ort].filter(Boolean).map(e).join(' · ')}${k.gesperrt ? ' <span class="badge warn">in myASI gesperrt</span>' : ''}${k.nichtInListe ? ' <span class="badge warn">nicht mehr in der myASI-Kundenliste</span>' : ''}</p>
       ${anruf || weg ? `<div class="${anruf && weg ? 'mzwei' : 'mzwei eins'}">${anruf}${weg}</div>` : ''}
-      ${klein([kachel(`data-act="neuerBesuch" data-id="${e(k.id)}"`, 'beg', 'Neue Begehung', '', '', 'haupt voll'),
+      ${klein([kachel(`data-act="wfStart" data-id="${e(k.id)}"`, 'weg', 'Workflow', '', wf ? zahl('läuft') : '', 'haupt voll'), kachel(`data-act="neuerBesuch" data-id="${e(k.id)}"`, 'beg', 'Neue Begehung', '', '', 'haupt voll'),
         direkt('gfb/neu~' + id, 'haken', 'GfB-Checkliste'), direkt(`pr/neu~${id}~regal`, 'regal', 'Regal&shy;prüfung'), direkt(`pr/neu~${id}~leiter`, 'leiter', 'Leiter&shy;prüfung'),
         ab('kPsa', 'schild', 'PSA'), ab('kBra', 'feuer', 'Brandschutz'), ab('kGef', 'flasche', 'Gefahr&shy;stoffe'), asd && direkt('bn/neu~' + id, 'stift', 'Betreuungs&shy;nachweis'), ab('kKd', 'blatt', 'Kunden&shy;dokumente'),
         direkt('asa/neu~' + id, 'gruppe', 'ASA-Sitzung'), ab('kBau', 'helm', 'Baustellen'), asd && direkt('lei/neu~' + id, 'euro', 'Leistung')])}
@@ -216,5 +219,5 @@ const Menue = (() => {
     document.addEventListener('toggle', ev => { if (ev.target.parentElement && ev.target.parentElement.matches('.mteile')) knoepfeZeichnen(); }, true);
   }
   function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
-  return { spaeter, init, views, aktion, leiste, kachel, kacheln, klein, auf, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, sichtbareKunden, nachRender: filtern };
+  return { spaeter, init, views, aktion, leiste, symbol: s => SYMBOL[s], kachel, kacheln, klein, auf, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, sichtbareKunden, nachRender: filtern };
 })();

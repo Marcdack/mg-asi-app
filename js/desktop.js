@@ -12,6 +12,7 @@ const Desktop = (() => {
   // Reihenfolge der Kacheln auf dem Desktop (Startseite am PC). Die Seitenleiste in index.html hat dieselbe Reihenfolge, bei Änderungen beide anpassen.
   const MODS = [
     { id: 'kunden', name: 'Kunden', kurz: 'ASD- und Individual-Kunden, Stammdaten, Dateien.', c: '#5b6fd0', href: '#kunden' },
+    { id: 'wf', name: 'Workflow', kurz: 'Kunden von Termin bis Ablage führen.', c: '#6a4fb3', href: '#wf' },
     { id: 'beg-as', name: 'ASI-Begehung (Arbeitssicherheit)', kurz: 'Erfassung mobil, Auswertung hier.', c: '#0d5c63', href: '#dbeg' },
     { id: 'sig', name: 'SiGeKo', kurz: 'Baustellenbetreuung, SiGe-Plan, Arbeits- und Sicherheitsplan, Asbest.', c: '#b86e00', href: '#sig' },
     { id: 'reg', name: 'Regal- und Leiterprüfung', kurz: 'Prüfliste mit Ampel, Fotos am Prüfpunkt, Protokoll.', c: '#8a5a00', href: '#pr' },
@@ -37,7 +38,7 @@ const Desktop = (() => {
     ['gef', 'flasche', 'Gefahrstoffe', 'Verzeichnisse'],
     ['lei', 'euro', 'Leistung', 'Zeiten prüfen, freigeben']
   ];
-  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' }, 'brandschutzbericht': { name: 'Begehungsbericht Brandschutz' }, 'unterlagen-auswertung': { name: 'Kundenunterlagen auswerten' } };
+  const WEITERE_TYPEN = { 'ba-erstellen': { name: 'Betriebsanweisung als Word' }, 'gfb-paket': { name: 'GfB-Freigabepaket (myASI)' }, 'pruefbericht': { name: 'Regal-/Leiterprüfbericht' }, 'leistung-erfassen': { name: 'Leistung in myASI erfassen' }, 'baustellenprotokoll': { name: 'Baustellenprotokoll' }, 'brandschutzbericht': { name: 'Begehungsbericht Brandschutz' }, 'unterlagen-auswertung': { name: 'Kundenunterlagen auswerten' }, 'workflow-auswertung': { name: 'Gemeinsame Auswertung (Workflow)' } };
   const STATUS_TXT = { offen: 'offen', 'in-arbeit': 'in Arbeit', erledigt: 'erledigt', 'klaerung': 'Klärung nötig', zurueckgezogen: 'zurückgezogen' };
 
   let api;                 // Hilfsfunktionen aus app.js
@@ -52,6 +53,11 @@ const Desktop = (() => {
     return { root, app, auf };
   }
 
+  // Antworten der Gesprächs-Checkliste für den Workflow (js/wf.js), ohne Freitexte
+  function gespraech(j) {
+    const l = (j.checkliste || []).flatMap(a => a.punkte || []).filter(p => p.antwort);
+    return { gespraech: l.length, ck: Object.fromEntries(l.filter(p => p.typ !== 'text').map(p => [p.id, p.antwort])) };
+  }
   async function begehungenLaden(neu) {
     const c = await DB.setting('driveBegehungen');
     if (c && !neu) return c;
@@ -67,7 +73,7 @@ const Desktop = (() => {
         if (j.format !== 'mg-asi-begehung/1') continue;
         await api.besuchStand(f.id, j, f.modifiedTime);   // Kopie im erfassenden Gerät nachziehen
         liste.push({ id: f.id, name: f.name, geaendert: f.modifiedTime, kunde: j.kunde, datum: j.datum, beginn: j.beginn, ende: j.ende,
-          anlass: j.anlass, fotos: (j.fotos || []).length, sdb: (j.sdb || []).length,
+          anlass: j.anlass, fotos: (j.fotos || []).length, sdb: (j.sdb || []).length, workflow: j.workflow || null, ...gespraech(j),
           maengel: Fst.mangelListe(j), ordner: (j.ablage && j.ablage.kundenordnerId) || null });   // für Fristen und offene Mängel (js/fri.js)
       } catch (err) { console.warn('Begehung nicht lesbar', f.name, err); if (v) liste.push(v); }   // letzter bekannter Stand
     }
@@ -376,11 +382,12 @@ const Desktop = (() => {
     }
   }
 
-  async function auftragAnlegen(typ, begId) {
+  // zusatz: weitere Felder des Auftrags (js/wf.js), dann gelten die Eingabefelder der Seite nicht. Liefert die Kennung des Auftrags.
+  async function auftragAnlegen(typ, begId, zusatz = null) {
     const j = await Drive.readJson(begId);
     const t = AUFTRAGSTYPEN[typ];
     if (t.nurAsd && j.kunde.typ !== 'asd') throw new Error('Nur für ASD-Kunden.');
-    const hinweis = (document.getElementById('aufHinweis') || {}).value || '';
+    const hinweis = zusatz ? zusatz.hinweis || '' : (document.getElementById('aufHinweis') || {}).value || '';
     const jetzt = new Date().toISOString();
     const auftrag = {
       format: 'mg-asi-auftrag/1', id: DB.id('a'), typ, erstellt: jetzt, status: 'offen',
@@ -392,11 +399,16 @@ const Desktop = (() => {
       ergebnis: null,
       ...(await Fst.fuerAuftrag(typ, begId, j))
     };
-    const o = await ordner();
-    const name = `Auftrag_${jetzt.slice(0, 10)}_${typ}_${(j.kunde.nr || j.kunde.name).replace(/[\/\\:*?"<>|]/g, '_')}_${auftrag.id}.json`;
+    if (zusatz) { const { hinweis: _, ...rest } = zusatz; Object.assign(auftrag, rest); }
+    await auftragSpeichern(auftrag);
+    api.toast(`Auftrag „${t.name}“ angelegt.`);
+    return auftrag.id;
+  }
+  async function auftragSpeichern(auftrag) {
+    const o = await ordner(), { typ, kunde: { nr, name: kn }, erstellt } = auftrag;
+    const name = `Auftrag_${erstellt.slice(0, 10)}_${typ}_${(nr || kn).replace(/[\/\\:*?"<>|]/g, '_')}_${auftrag.id}.json`;
     await Drive.upload(name, 'application/json', new Blob([JSON.stringify(auftrag, null, 2)], { type: 'application/json' }), o.auf);
     await auftraegeLaden(true);
-    api.toast(`Auftrag „${t.name}“ angelegt.`);
   }
 
   async function aktion(t) {
@@ -467,5 +479,5 @@ const Desktop = (() => {
   }
 
   const auftragName = typ => (AUFTRAGSTYPEN[typ] || WEITERE_TYPEN[typ] || {}).name || '';
-  return { views, aktion, init, module: MODULE, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, claudeLinkLaden, claudeLinkZeigen, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu };
+  return { views, aktion, init, module: MODULE, auftragName, nachRender: bilderLaden, istDesk: () => window.innerWidth >= 900, begehungenLaden, auftraegeLaden, claudeLinkLaden, claudeLinkZeigen, ansichtLaden, ausblenden, geloescht, geloeschtVerbergen, adresse, entfernen, entfernt, entferntHtml, entfKnopf, zeigeWeg, auftragZu, auftragAnlegen, auftragSpeichern };
 })();

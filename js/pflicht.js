@@ -116,6 +116,7 @@ const Pflicht = (() => {
     const eins = x => { const y = ersetzen(ersetzen(x, alt.name, neu.name), altId, neu.id); if (y.kunde && typeof y.kunde === 'object') y.kunde = { ...y.kunde, ...kurz }; return y; };
     for (const s of SPEICHER) for (const x of await DB.all(s)) if (x.kundeId === altId || (s === 'dateien' && x.kunde === altId)) await DB.put(s, eins(x));
     await GfB.umhaengen(altId, eins);
+    await Wf.umhaengen(altId, neu);
     if (neu.id !== altId) await DB.del('kunden', altId);
   }
   async function aktion(t) {

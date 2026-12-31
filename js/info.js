@@ -30,7 +30,7 @@ const Info = (() => {
     const B = {}; await Promise.all(['kunden', 'besuche', 'pruefungen', 'nachweise', 'dokumente', 'gefahrstoffe', 'sitzungen', 'leistungen', 'psa', 'brand'].map(async s => { B[s] = await DB.all(s); }));
     const kunden = Object.fromEntries(B.kunden.map(k => [k.id, k]));
     const out = [];
-    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', asa: 'sitzungen', psa: 'psa', psag: 'psa', bra: 'brandschutz', lei: 'leistungen', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen', kb: 'kurzberichte' };
+    const MODUL = { besuch: 'begehungen', pr: 'pruefungen', bn: 'nachweise', kd: 'dokumente', gef: 'gefahrstoffe', asa: 'sitzungen', psa: 'psa', psag: 'psa', bra: 'brandschutz', lei: 'leistungen', gfb: 'gfb', kunde: 'kunden', bau: 'baustellen', baub: 'baustellen', kb: 'kurzberichte', wf: 'workflow' };
     const dazu = (stand, art, kundeId, datum, href, kunde, modul) => out.push({ stand, modul: modul || MODUL[href.slice(1).split('/')[0]], art, kundeId, kunde: kunde || (kunden[kundeId] || {}).name || 'Kunde nicht im Gerät', datum: datum || '', href });
     for (const b of B.besuche) {
       if (b.status === 'erfassung') dazu('entwurf', 'Begehung', b.kundeId, b.datum, '#besuch/' + b.id);
@@ -57,6 +57,8 @@ const Info = (() => {
     if (bra) dazu('wartet', `Brandschutz, Liste (${bra} ${bra === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#bra', 'alle Kunden', 'brandschutz');
     const bst = await Bst.offenAnzahl();
     if (bst) dazu('wartet', `Regal- und Leiterbestand (${bst} ${bst === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#bst', 'alle Kunden', 'bestand');
+    const wf = await Wf.offenAnzahl();
+    if (wf) dazu('wartet', `Workflow (${wf} ${wf === 1 ? 'Änderung' : 'Änderungen'})`, '', '', '#wf', 'alle Kunden', 'workflow');
     for (const l of await Logo.alle()) if (l.offen) dazu('wartet', 'Kundenlogo', l.kundeId, '', '#kunde/' + l.kundeId, '', 'logos');
     return out;
   }
