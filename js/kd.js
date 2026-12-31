@@ -133,7 +133,7 @@ const Kd = (() => {
   async function word(n, v) {
     if (!v) throw new Error('Vorlage fehlt im Gerät (mit Netz „Vorlagen laden“).');
     const ein = await Zip.lesen(v.blob);
-    if (v.felder.some(x => x.name === Aush.FELD)) await Aush.einsetzen(ein, n.f, { parse, ser });
+    if (istAush(v)) await Aush.einsetzen(ein, n.f, { parse, ser });
     for (const x of ein.filter(x => TEILE.test(x.name))) {
       const doc = parse(x.data);
       let treffer = 0;
@@ -257,7 +257,9 @@ const Kd = (() => {
     return lauf;
   }
   const dateiname = n => `${san(n.name)}_${n.f.Stand || n.datum}_${n.zeit.replace(':', '')}.${n.art === 'pdf' ? 'pdf' : 'docx'}`;
-  const fehlend = (n, v) => v.felder.filter(x => !x.frei && !wertText(x.name, n.f[x.name])).map(x => x.name);
+  const istAush = v => !!v && v.felder.some(x => x.name === Aush.FELD);
+  const frei = (x, v) => x.frei || (istAush(v) && !spez(x.name).aus);   // Aushang Gesetze: alle weiteren Angaben optional (Marco 31.12.2026)
+  const fehlend = (n, v) => v.felder.filter(x => !frei(x, v) && !wertText(x.name, n.f[x.name])).map(x => x.name);
 
   // Dokumente, von denen beim selben Kunden nur eines aushängen soll (Marco 22.12.2026: warnen, nicht sperren)
   const NUR_EINES = [{ muster: /^(Brandschutzordnung Teil A|Brände verhüten)/i, text: 'eine Brandschutzordnung Teil A' }];
@@ -344,7 +346,8 @@ const Kd = (() => {
     if (!n) return '<p>Dokument nicht gefunden.</p>';
     const k = await DB.get('kunden', n.kundeId) || {}, v = await vorlage(n.vorlage);
     const zu = n.status !== 'entwurf', dis = zu ? 'disabled' : '';
-    const feld = async ({ name, frei }) => {
+    const feld = async x => {
+      const { name } = x, opt = frei(x, v), kurz = istAush(v);   // kurz: „optional“ steht schon in der Überschrift
       if (name === Aush.FELD) return '';   // eigener Abschnitt mit Auswahl
       const s = spez(name), w = n.f[name] || '';
       const vs = name === 'Berufsgenossenschaft' ? BGEN : name === 'Ansprechperson im Betrieb' ? kontakte(k) : UEBERNEHMEN.test(name) || AUSWAHL.test(name) ? [...(await vorschlaege(k, name)).keys()] : [];
@@ -352,8 +355,8 @@ const Kd = (() => {
       const adr = adresse(k);
       const hilfe = zu ? '' : name === 'Durchgangsarzt Name' ? `<a href="${D_ARZT}" target="_blank" rel="noopener">Durchgangsarzt suchen (DGUV) ↗</a>`
         : name === 'Krankenhaus Name' && adr ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Krankenhaus Notaufnahme bei ' + adr)}" target="_blank" rel="noopener">Krankenhaus in der Nähe suchen (Google Maps) ↗</a>` : '';
-      return `<label class="f"><span>${e(name)}${frei ? ' (freiwillig)' : ''}${s.allg ? ` · gilt für alle ${k.typ === 'ind' ? 'Individual' : 'ASD'}-Kunden` : ''}${!wertText(name, w) && !frei ? ' <b class="badge warn" data-kdfehlt>fehlt</b>' : ''}</span>
-        <input type="${typ(name)}" data-kdf="${e(name)}" value="${e(w)}" ${vs.length ? `list="${lid}"` : ''} ${dis}></label>
+      return `<label class="f"><span>${e(name)}${opt && !kurz ? ' (freiwillig)' : ''}${s.allg ? ` · gilt für alle ${k.typ === 'ind' ? 'Individual' : 'ASD'}-Kunden` : ''}${!wertText(name, w) && !opt ? ' <b class="badge warn" data-kdfehlt>fehlt</b>' : ''}</span>
+        <input type="${typ(name)}" data-kdf="${e(name)}" ${kurz && Aush.pflicht(n.f).includes(name) ? 'class="pflicht"' : ''} value="${e(w)}" ${vs.length ? `list="${lid}"` : ''} ${dis}></label>
         ${vs.length ? `<datalist id="${lid}">${vs.map(x => `<option value="${e(x)}">`).join('')}</datalist>` : ''}${hilfe ? `<p class="mut" style="margin-top:-4px">${hilfe}</p>` : ''}`;
     };
     const stamm = [], weitere = [], warnung = await doppelt(n, k.id ? k : null);
@@ -365,8 +368,8 @@ const Kd = (() => {
       ${!v ? '<div class="hint">Die Vorlage zu diesem Dokument ist nicht im Gerät oder wurde in Drive umbenannt oder entfernt.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>' : ''}
       ${warnung ? `<div class="hint" id="kdDoppelt"><span class="badge warn">Achtung</span> ${e(warnung)}</div>` : ''}
       ${stamm.length ? `<h3>Aus den Kundendaten</h3><div class="card">${stamm.join('')}<p class="mut">Änderungen gelten nur für dieses Dokument, Kundenstamm und myASI bleiben unverändert.</p></div>` : ''}
-      ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">${jePerson(n.gruppe) ? 'Diese Angaben stehen nur in diesem Dokument, die App übernimmt sie nicht in andere. Freiwillige Felder können leer bleiben und von Hand ausgefüllt werden, dann wird kein Name gespeichert. Je Person ein eigenes Dokument anlegen.' : 'Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.'}</p></div>` : ''}
-      ${v && v.felder.some(x => x.name === Aush.FELD) ? Aush.html(n.f, dis, e) : ''}
+      ${weitere.length ? `<h3>Weitere Angaben${istAush(v) ? ' (optional)' : ''}</h3><div class="card">${istAush(v) ? '<p class="mut">Gelb umrandet: gesetzlich verlangte Angaben und der Zugang für Beschäftigte ohne Handy.</p>' : ''}${weitere.join('')}${istAush(v) ? `<div id="aushLeer">${zu ? '' : Aush.leerHtml(n.f, e)}</div>` : ''}<p class="mut">${jePerson(n.gruppe) ? 'Diese Angaben stehen nur in diesem Dokument, die App übernimmt sie nicht in andere. Freiwillige Felder können leer bleiben und von Hand ausgefüllt werden, dann wird kein Name gespeichert. Je Person ein eigenes Dokument anlegen.' : 'Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.'}</p></div>` : ''}
+      ${istAush(v) ? Aush.html(n.f, dis, e) : ''}
       <h3>Abschluss</h3>
       <div class="card">
         ${!kopfPlatz(n) ? '<p class="mut">Auf diesem Aushang ist kein Platz für einen Dokumentenkopf.</p>' : Kopf.wahl(n.kopf, 'data-kdkopf', dis, { std: kopfStd(n), hinweis: kopfStd(n) !== 'ohne' ? 'SVG ist voreingestellt, MG nur nach Auswahl.' : 'Herausgeber ist das Unternehmen, deshalb üblich ohne Kopf. Mit Kopf bitte prüfen, ob das Dokument auf die vorgesehenen Seiten passt.' })}
@@ -497,12 +500,14 @@ const Kd = (() => {
   }
 
   // ---------- Eingaben und Knöpfe ----------
+  const aushLeer = n => { const d = document.getElementById('aushLeer'); if (d) { d.innerHTML = Aush.leerHtml(n.f, e); const l = Aush.pflicht(n.f); document.querySelectorAll('[data-kdf]').forEach(x => x.classList.toggle('pflicht', l.includes(x.dataset.kdf))); } };
   async function eingabe(el) {
     const id = api.aktuell().arg, name = el.dataset.kdf;
     let weg = false; const n = await aendern(id, x => { if ((x.f[name] || '') !== el.value && x.sigs) { weg = true; delete x.sigs; } x.f[name] = el.value; });
     if (weg) { api.toast('Inhalt geändert: Unterschriften wurden verworfen und sind neu einzuholen.', 6000); await api.render(); return; }
     const b = el.closest('label').querySelector('[data-kdfehlt]');
     if (b) b.hidden = !!wertText(name, el.value);
+    aushLeer(n);
     if (UEBERNEHMEN.test(name)) {   // Anschrift und Telefon derselben Einrichtung ergänzen, wenn leer
       const k = await DB.get('kunden', n.kundeId);
       const a = k && (await vorschlaege(k, name)).get(el.value), art = name.replace(/ Name$/, ''), dazu = {};
@@ -584,6 +589,7 @@ const Kd = (() => {
         aendern(id, x => { const w = Aush.umschalten(x.f, el.dataset.aush, el.checked); if (w === null) zuviel = true; else x.f[Aush.FELD] = w; }).then(n => {
           if (zuviel) { el.checked = false; api.toast(`Höchstens ${Aush.MAX} Vorschriften passen auf eine Seite.`, 5000); }
           const b = document.querySelector('#aushWahl summary b'); if (b) b.textContent = `Vorschriften mit QR-Code (${Aush.gewaehlt(n.f).length})`;
+          aushLeer(n);
         }).catch(err => api.toast(err.message || String(err), 6000)); return;
       }
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));

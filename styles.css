@@ -384,3 +384,5 @@ body:has(.dikb) #toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
 .ordb{position:fixed;left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:8;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--card);border:2px solid var(--ye);box-shadow:0 4px 18px #0008;font-size:14px}
 .desk .ordb{left:216px;right:16px;bottom:16px;font-size:16px}
 .ordnen main{padding-bottom:170px}
+/* gesetzlich verlangte Angabe (Aushang Gesetze) */
+input.pflicht{border:2px solid var(--ye)}
