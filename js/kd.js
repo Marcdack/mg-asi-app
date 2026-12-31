@@ -306,7 +306,7 @@ const Kd = (() => {
     const alle = await DB.all('kunden');
     const kunden = alle.filter(k => !weg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const kn = Object.fromEntries(alle.map(k => [k.id, k.name]));
-    const gemerkt = await DB.setting('kdKunde'), wahl = kunden.some(k => k.id === gemerkt) ? gemerkt : '';
+    const gemerkt = Wf.fest() || await DB.setting('kdKunde'), wahl = kunden.some(k => k.id === gemerkt) ? gemerkt : '';
     const opt = (t, nr) => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)}${nr ? ` (${e(k.nr)})` : ''}</option>`).join('');
     const c = await DB.setting('kdVorlagen');
     const lokal = await DB.all('dokumente'), ids = new Set(lokal.map(n => n.id));
@@ -314,7 +314,7 @@ const Kd = (() => {
       ...(await eintraegeSichtbar()).filter(x => !ids.has(x.id)).map(x => ({ d: x.datum, h: zeileDrive(x, `${e(x.kundeName)}<br><span class="mut">${e(x.name)} · ${api.datumDE(x.datum)}</span>`) }))]
       .sort((a, b) => b.d.localeCompare(a.d));
     const neu = () => `
-      <div class="card"><label class="f"><span>1. Kunde</span><select id="kdKunde" data-pf="P"><option value="">bitte wählen</option>
+      <div class="card"><label class="f"><span>1. Kunde</span><select id="kdKunde" data-pf="P" ${Wf.fest() && wahl === Wf.fest() ? 'disabled' : ''}><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         <p class="mut">2. Dokument antippen, vorausgefüllte Angaben prüfen, speichern.</p></div>
       ${auswahl(c, wahl)}`;

@@ -255,7 +255,7 @@ const Lei = (() => {
     const ans = await DB.setting('ansicht'), a = (ans && ans.ausgeblendet) || {};
     const weg = new Set([...(a.kunden || []), ...(a.geloescht || []).map(x => x.key)]);
     const alleK = (await DB.all('kunden')).filter(k => k.typ === 'asd'), kunden = alleK.filter(k => !weg.has(api.kSchl(k))).sort((x, y) => x.name.localeCompare(y.name, 'de'));
-    const gemerkt = await DB.setting('leiKunde'), wahl = kunden.some(k => k.id === gemerkt) ? gemerkt : '';
+    const gemerkt = Wf.fest() || await DB.setting('leiKunde'), wahl = kunden.some(k => k.id === gemerkt) ? gemerkt : '';
     const kat = await katalog(), offen = await quellenOffen(), l = await sichtbare();
     const monate = new Map();
     for (const L of l) { const m = (datumVon(L) || '').slice(0, 7); if (!monate.has(m)) monate.set(m, []); monate.get(m).push(L); }
@@ -266,8 +266,9 @@ const Lei = (() => {
       bloecke.push(`<h3>${mName(m)} <span class="mut">${summe(frei)} Std. freigegeben${frei.length < ls.length ? `, ${summe(ls.filter(L => L.status === 'entwurf'))} Std. im Entwurf` : ''}</span></h3><div class="list card">${(await Promise.all(ls.map(L => zeile(L, true)))).join('')}</div>`);
     }
     const kopf = `<div class="hint">Tatsächliche Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben. Nach myASI trägt Claude eine Leistung erst nach deinem Ja im Chat ein.</div>`;
-    const neuHtml = () => `${kopf}${katalogHinweis(kat)}
-      <div class="card"><label class="f"><span>ASD-Kunde</span><select id="leiKunde" data-pf="P"><option value="">bitte wählen</option>${kunden.map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})</option>`).join('')}</select></label>${Vorgang.kundenLeer(kunden, alleK, 'ASD-Kunden')}
+    const ind = Wf.fest() && !alleK.some(k => k.id === Wf.fest());
+    const neuHtml = () => ind ? '<div class="card"><p>Leistungen für myASI gibt es nur bei ASD-Kunden. Der Kunde des Workflows ist ein Individual-Kunde.</p></div>' : `${kopf}${katalogHinweis(kat)}
+      <div class="card"><label class="f"><span>ASD-Kunde</span><select id="leiKunde" data-pf="P" ${Wf.fest() && wahl === Wf.fest() ? 'disabled' : ''}><option value="">bitte wählen</option>${kunden.map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})</option>`).join('')}</select></label>${Vorgang.kundenLeer(kunden, alleK, 'ASD-Kunden')}
         <p>${wahl ? `<a class="btn ye" href="#lei/neu~${e(wahl)}">Neue Leistung</a>` : '<button type="button" class="btn" data-act="leiErstKunde">Neue Leistung</button>'}</p></div>`;
     const zeiten = () => `<div class="list card">${offen.map(q => quelleZeile(q, true)).join('') || '<span class="mut">keine</span>'}</div>
         <p class="mut">Begehungen aller Geräte und Prüfungen dieses Geräts aus den letzten ${TAGE_OFFEN} Tagen. „Entfernen“, wenn die Zeit nicht oder schon direkt in myASI abgerechnet wurde.</p>`;

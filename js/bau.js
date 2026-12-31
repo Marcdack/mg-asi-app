@@ -227,10 +227,13 @@ const Bau = (() => {
   async function kundeFormular(titel = 'Neue Baustelle für Kunde') {
     const ans = await DB.setting('ansicht'), kWeg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alleK = await DB.all('kunden'), kunden = alleK.filter(k => !kWeg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    // Im Workflow steht der Kunde fest. Unter „privat“ sind ASD- und SVG-Kunden weiter nicht wählbar.
+    const wk = kunden.find(k => k.id === Wf.fest()), fest = !!wk && (neuFuer === 'svg' || (wk.typ === 'ind' && !wk.svg));
+    if (fest) { neuKunde = wk.id; neuName = ''; }
     const opt = f => kunden.filter(f).map(k => `<option value="${e(k.id)}" ${k.id === neuKunde ? 'selected' : ''}>${e(k.name)}</option>`).join('');
     return `<label class="f"><span>Auftrag für</span>${wahlHtml([['svg', 'SVG'], ['privat', 'privat (optional)']], neuFuer, 'id="bauFuer"', '', null)}</label>
-        <label class="f"><span>${titel}</span><select id="bauKunde" data-pf="P"${neuName.trim() ? ' data-pfleer="0"' : ''}><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('Individual-Kunden', opt(k => k.typ === 'ind' && !k.svg))}${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
-        <label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als ${neuFuer === 'svg' ? 'SVG-Kunde' : 'Individual-Kunde'} angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p>
+        <label class="f"><span>${titel}</span><select id="bauKunde" data-pf="P" ${fest ? 'disabled' : ''}${neuName.trim() ? ' data-pfleer="0"' : ''}><option value="">bitte wählen</option>${neuFuer === 'svg' ? `${Vorgang.kundenGruppe('Individual-Kunden', opt(k => k.typ === 'ind' && !k.svg))}${Vorgang.kundenGruppe('SVG-Kunden ohne ASD', opt(k => k.typ === 'ind' && k.svg))}${Vorgang.kundenGruppe('ASD-Kunden', opt(k => k.typ === 'asd'))}` : opt(k => k.typ === 'ind' && !k.svg)}</select></label>${Vorgang.kundenLeer(kunden, alleK)}
+        ${fest ? '' : `<label class="f"><span>oder neuer Kunde: Firmenname</span><input type="text" id="bauKundeNeu" autocomplete="off" value="${e(neuName)}"></label><p class="mut">Der neue Kunde wird als ${neuFuer === 'svg' ? 'SVG-Kunde' : 'Individual-Kunde'} angelegt und steht auch in der Kundenliste. Alle weiteren Angaben können später nachgetragen werden.</p>`}
         <p class="mut">${neuFuer === 'svg' ? `Ablage unter myASI/${CONFIG.svgFolder}, getrennt von den ASD-Unterlagen, bei vorhandenen Individual-Kunden in deren Kundenordner.` : 'Ablage unter myASI/Individual_Kunden. ASD-Kunden sind hier nicht wählbar.'} Nichts geht nach myASI.</p>`;
   }
   async function liste(arg) {
@@ -712,5 +715,5 @@ const Bau = (() => {
       clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) eingabe(el, true).catch(() => {}); }, 600));
     });
   }
-  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kopfOpt, fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, luecken, nameSetzen, kundeGewaehlt: () => neuKunde, auftragFuer: () => neuFuer, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
+  return { views, init, aktion, kundenBlock, abgleich, laden, lokal, protokoll, teile: { kopfOpt, fotosVon, altOffen, hhmm, naechsteNr, kundeFormular, kundeAusFormular, luecken, nameSetzen, kundeGewaehlt: () => Wf.fest() || neuKunde, auftragFuer: () => neuFuer, neueBaustelle, nachAuftrag, fuerBadge, fuer, istSvg, REGEL, ruhigZeichnen, offeneMaengel, baustelle, kundeVon, pflichten, pflichtHtml, wahlHtml, firmaName, adresse, san, ANHANG2, ORDNER, PERSON }, _test: { pflichten, mischen, C } };
 })();

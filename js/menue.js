@@ -51,6 +51,9 @@ const Menue = (() => {
   // Seite „Kunde wählen“ in einem Modul: Suche und Kundenliste, ein Tipp öffnet href(k)
   // knopf: false, wenn die Seite „Kunde steht noch nicht fest“ selbst weiter oben zeigt
   async function kundeWaehlen(ansicht, href, art, knopf = true) {
+    // Im Workflow steht der Kunde fest
+    const fest = Wf.fest() && await DB.get('kunden', Wf.fest());
+    if (fest && (!art || fest.typ === art)) { api.ersetzen(href(fest).slice(1)); return '<p class="mut">Wird geöffnet …</p>'; }
     sucheFuer(ansicht);
     const alle = (await DB.all('kunden')).filter(k => !art || k.typ === art), sicht = (await sichtbareKunden()).filter(k => !art || k.typ === art);
     return `${Vorgang.kundenLeer(sicht, alle)}${art === 'asd' || !knopf ? '' : spaeter(href({ id: 'KUNDEOFFEN' }))}${artKnoepfe(sicht)}${suchfeld()}<div id="sNormal"></div>${trefferListe(sicht, k => zeile(href(k), api.e(k.name), unterzeile(k)))}`;
@@ -135,6 +138,7 @@ const Menue = (() => {
     // Kachel „Neue Begehung“: ein Tipp auf den Kunden startet sie. Läuft bei ihm schon eine, wird diese geöffnet.
     async begneu(id) {
       if (id) { const k = await DB.get('kunden', id); if (k) return `<h2>Neue Begehung</h2><div class="card"><p>${api.e(k.name)}: Die Begehung bleibt in diesem Gerät, bis der Kunde feststeht.</p><p><button type="button" class="btn ye" data-act="neuerBesuch" data-id="${api.e(k.id)}">Begehung starten</button></p></div>`; }
+      if (Wf.fest()) { api.ersetzen(await Wf.begehungZiel()); return '<p class="mut">Wird geöffnet …</p>'; }
       sucheFuer('begneu');
       const kunden = await sichtbareKunden(), offen = new Map();
       for (const b of (await DB.all('besuche')).filter(b => b.status === 'erfassung').sort((a, b) => a.datum.localeCompare(b.datum))) offen.set(b.kundeId, b);

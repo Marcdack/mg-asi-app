@@ -405,7 +405,7 @@ const BA = (() => {
   async function aktion(t) {
     const run = async (fn, ok) => { try { await fn(); if (ok) api.toast(ok); } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); } api.render(); return true; };
     switch (t.dataset.act) {
-      case 'baNeu': cur = leer(); location.hash = 'ba/' + cur.id; cur._neu = true; return true;
+      case 'baNeu': cur = leer(Wf.fest() && await DB.get('kunden', Wf.fest())); location.hash = 'ba/' + cur.id; cur._neu = true; return true;
       case 'baFarbe': if (cur.vw) cur.vw.man = false; cur.pkManuell = false; neuBerechnen(cur); api.render(); return true;
       case 'baPkWeg': { const i = +t.dataset.i; cur.pk[i] = (cur.pk[i] || []).filter(c => c !== t.dataset.c); cur.pkManuell = true; api.render(); return true; }
       case 'baVorhanden': return run(async () => { const k = await DB.get('kunden', cur.kundeId); cur._vorhanden = await vorhandeneBA(k); });

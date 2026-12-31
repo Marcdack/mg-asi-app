@@ -371,11 +371,11 @@ const Gef = (() => {
   async function uebersicht(arg) {
     const ans = await DB.setting('ansicht'), weg = new Set([...((ans && ans.ausgeblendet.kunden) || []), ...(((ans && ans.ausgeblendet.geloescht) || []).map(x => x.key))]);
     const alle = await DB.all('kunden'), kunden = alle.filter(k => !weg.has(api.kSchl(k))).sort((a, b) => a.name.localeCompare(b.name, 'de')), kn = Object.fromEntries(alle.map(k => [k.id, k.name]));
-    const gem = await DB.setting('kdKunde'), wahl = kunden.some(k => k.id === gem) ? gem : '';
+    const gem = Wf.fest() || await DB.setting('kdKunde'), wahl = kunden.some(k => k.id === gem) ? gem : '';
     const opt = (t, nr) => kunden.filter(k => k.typ === t).map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)}${nr ? ` (${e(k.nr)})` : ''}</option>`).join('');
     const eintr = await listeHtml(null, kn), karten = await start(wahl);
     const neu = () => `
-      <div class="card"><label class="f"><span>1. Kunde</span><select id="gefKunde" data-pf="P"><option value="">bitte wählen</option>
+      <div class="card"><label class="f"><span>1. Kunde</span><select id="gefKunde" data-pf="P" ${Wf.fest() && wahl === Wf.fest() ? 'disabled' : ''}><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         <p class="mut">2. Gefahrstoffverzeichnis neu anlegen oder vorhandenes einlesen. 3. Sicherheitsdatenblätter (PDF) dazugeben, prüfen, speichern.</p></div>
       ${karten}`;

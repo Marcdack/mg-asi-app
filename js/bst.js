@@ -226,6 +226,7 @@ const Bst = (() => {
   const hochKnopf = async () => (await offenAnzahl()) ? '<p><button type="button" class="btn" data-act="bstHoch">Speichern &amp; abgleichen</button> <span class="mut">Änderungen am Bestand sind im Gerät gespeichert. Ohne Knopf gehen sie beim nächsten Abgleich mit.</span></p>' : '';
 
   async function uebersicht(arg) {
+    if (arg === '-kunden' && Wf.fest()) return kundeSeite(Wf.fest());
     const l = await alle(), kunden = (await DB.all('kunden')).sort((a, b) => a.name.localeCompare(b.name, 'de'));
     const z = kunden.map(k => [k, von(l, k)]).filter(([, s]) => s.length);
     const zeileK = (k, s) => { const bis = s.map(x => x.bis).filter(Boolean).sort()[0], n = a => s.filter(x => x.art === a).length;
