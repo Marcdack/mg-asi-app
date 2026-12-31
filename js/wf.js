@@ -194,9 +194,9 @@ const Wf = (() => {
   // Antwort zum Thema: eigene, sonst aus dem Gespräch abgeleitet
   function themaStand(L, t) {
     const x = L.w.t[t.id] || {}, werte = (t.ck || []).map(([id]) => L.ck(id)).filter(v => v && v !== '0'), j = t.jn ? L.ck(t.jn) : '';
-    const ab = j === 'ja' ? 'ja' : j === 'nein' || j === 'NV' ? 'nein' : werte.length && t.id !== 'brand' ? 'ja' : '';
+    const ab = j === 'ja' ? 'ja' : j === 'nein' || j === 'NV' ? 'nein' : werte.length && t.id !== 'brand' && x.leer !== werte.join('|') ? 'ja' : '';   // leer: abgewählt, gilt bis sich die Angaben im Gespräch ändern
     const n = {}, laut = {}; for (const [key, , , frage] of t.anf) { const c = frage ? L.ck(frage) : ''; n[key] = (x.n || {})[key] || (c === 'ja' ? 'kunde' : c === 'nein' ? 'fehlt' : ''); laut[key] = !(x.n || {})[key] && !!n[key]; }   // laut: nur Angabe aus dem Gespräch
-    return { x, wert: x.w || ab, aus: !x.w && !!ab, n, laut };
+    return { x, wert: x.w || ab, aus: !x.w && !!ab, n, laut, werte: werte.join('|') };
   }
   const plusMonate = (d, n) => { const x = new Date(d + 'T12:00:00'), t = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + n); x.setDate(Math.min(t, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); return x.toLocaleDateString('sv-SE'); };
   const zuAlt = (L, [id, , monate]) => { const d = L.ck(id); return monate && istDatum(d) && plusMonate(d, monate) < heute() ? monate : 0; };
@@ -283,10 +283,10 @@ const Wf = (() => {
     const name = L => L.k ? L.k.name : 'Kunde nicht im Gerät', l = B.alle.map(w => lage(w, B)), lauf = l.filter(L => !L.w.kopf.fertig), fertig = l.filter(L => L.w.kopf.fertig);
     const z = (L, unter, marke) => `<a class="mz" href="#wf/${e(L.w.id)}"><span class="grow"><b>${e(name(L))}</b><br><span class="mut">${unter}</span></span><span class="badge ${marke[1] || ''}">${marke[0]}</span></a>`;
     const laeuft = new Set(lauf.filter(L => L.k).map(L => L.k.id));
-    return `<h2>Workflow</h2><p class="mut mk">Laufende Betreuung fortsetzen oder Kunden für eine neue wählen.</p>
+    return `<h2>Workflow</h2><p class="mut mk">Laufende Betreuung fortsetzen oder Kunden für eine neue wählen.</p>${Menue.spaeter('#wf-neu/KUNDEOFFEN')}
       ${lauf.length ? `<h3 class="mg">Läuft gerade</h3><div class="card mliste">${lauf.map(L => z(L, [L.k && e(kundeArt(L.k)), L.naechster ? 'weiter mit ' + L.naechster[2] : 'alle Schritte erledigt'].filter(Boolean).join(' · '), [`${L.fertig} von 10`])).join('')}</div>` : ''}
       <h3 class="mg">Neue Betreuung</h3>
-      ${await Menue.kundeWaehlen('wf', k => laeuft.has(k.id) ? '#wf/' + lauf.find(L => L.k && L.k.id === k.id).w.id : '#wf-neu/' + encodeURIComponent(k.id))}
+      ${await Menue.kundeWaehlen('wf', k => laeuft.has(k.id) ? '#wf/' + lauf.find(L => L.k && L.k.id === k.id).w.id : '#wf-neu/' + encodeURIComponent(k.id), '', false)}
       ${fertig.length ? `<details class="card"><summary class="btn"><b>Abgeschlossen (${fertig.length})</b></summary><div class="mliste wfz">${fertig.map(L => z(L, `abgeschlossen am ${de(L.w.kopf.fertig.slice(0, 10))}`, ['fertig', 'ok'])).join('')}</div></details>` : ''}`;
   }
   // Tipp auf einen Kunden: laufende Betreuung öffnen, sonst neue anlegen
@@ -368,7 +368,7 @@ const Wf = (() => {
     const seg = (name, werte, wert, attr) => `<div class="seg" role="group" aria-label="${e(name)}">${werte.map(([v, t]) => `<button type="button" data-act="${attr[0]}" ${attr[1]} data-v="${v}" aria-pressed="${wert === v}">${t}</button>`).join('')}</div>`;
     const karte = ({ t, x, wert, aus, n }) => {
       const m = k && t.modul && t.modul(encodeURIComponent(k.id), L.b && encodeURIComponent(L.b.id));
-      return `<div class="card wft" data-thema="${t.id}"><h3><svg viewBox="0 0 24 24" aria-hidden="true">${Menue.symbol(t.s)}</svg>${t.t}</h3>
+      return `<div class="card wft" data-thema="${t.id}"><h3><svg viewBox="0 0 24 24" aria-hidden="true">${Menue.symbol(t.s)}</svg><span class="grow">${t.t}</span>${t.mehr ? `<button type="button" class="btn wfx" data-act="wfThemaWeg" data-id="${id}" data-t="${t.id}" aria-label="${e(t.t)} ausblenden">Ausblenden</button>` : ''}</h3>
         ${seg(t.t + ' vorhanden', [['ja', 'ja'], ['nein', 'nein'], ['unklar', 'unklar']], wert, ['wfThema', `data-id="${id}" data-t="${t.id}"`])}${aus ? '<p class="mut">aus dem Gespräch übernommen</p>' : ''}
         ${wert !== 'ja' ? '' : `${(t.ck || []).map(c => { const v = L.ck(c[0]), alt = zuAlt(L, c), d = CHECKLISTE.abschnitte.flatMap(a => a.punkte).find(p => p.id === c[0]).t === 'datum'; return `<div class="row">${`<label class="f grow"><span>${c[1]} (laut Gespräch)</span><input type="${d ? 'date' : 'number'}" ${d ? '' : 'min="0" inputmode="numeric"'} data-wfck="${id}|${t.id}|${c[0]}" value="${e(v)}"></label>`}</div>${alt ? `<p><span class="badge fr-b">älter als ${alt} Monate</span></p>` : ''}`; }).join('')}
         ${t.anf.map(([key, titel, q]) => `<div class="wfn"><b>${titel}</b><span class="mut">${q}</span>${seg('Nachweis: ' + titel, NACHWEIS, n[key], ['wfNach', `data-id="${id}" data-t="${t.id}" data-a="${key}"`])}</div>`).join('')}
@@ -376,7 +376,7 @@ const Wf = (() => {
         <label class="f"><span>Notiz</span><input type="text" data-wf="${id}|t|${t.id}.notiz" value="${e(x.notiz || '')}"></label>
         <p>${m ? `<a class="btn" href="#${m[0]}">${m[1]}</a> ` : ''}${t.ba ? `<button type="button" class="btn" data-act="wfVor" data-id="${id}" data-t="${t.id}" aria-pressed="${!!x.vor}">${x.vor ? 'Betriebsanweisung vorgemerkt ✓' : 'Betriebsanweisung vormerken'}</button>` : ''}</p>`}</div>`;
     };
-    return `<p class="mut">Ein Tipp auf „ja“ zeigt, was gefordert ist. „gesehen“ nur antippen, wenn dir der Nachweis vorlag.</p>${sicht.map(karte).join('')}
+    return `<p class="mut">Ein Tipp auf „ja“ zeigt, was gefordert ist, ein zweiter Tipp wählt die Antwort wieder ab. „gesehen“ nur antippen, wenn dir der Nachweis vorlag.</p>${sicht.map(karte).join('')}
       ${rest.length ? `<h3 class="mg">Weiteres Thema</h3><div class="mzwei">${rest.map(x => `<button type="button" class="btn" data-act="wfMehr" data-id="${id}" data-t="${x.t.id}">+ ${x.t.t}</button>`).join('')}</div>` : ''}`;
   }
 
@@ -537,17 +537,24 @@ const Wf = (() => {
       case 'wfUWeg': { const w = t.dataset.wfid, u = (await ein(w)).w.u.find(x => x.id === id); if (!u) return true; if ((u.mime || u.driveId) && !Vorgang.entfernenOk({ was: u.name, imDrive: !!u.driveId, ueberall: true })) return true; await fertigDatei(id); await aendern(w, 'u|' + id, x => { x.weg = 'weg'; }); await zeichnen(); return true; }
       case 'wfZeigen': { const d = await DB.get('dateien', 'wf_' + id); if (!d) return true; const url = URL.createObjectURL(d.blob); if (/^(image\/(jpeg|png)|application\/pdf)$/.test(d.blob.type)) window.open(url, '_blank', 'noopener'); else api.toast('Diese Dateiart lässt sich erst nach dem Hochladen in Drive öffnen.', 5000); setTimeout(() => URL.revokeObjectURL(url), 60000); return true; }
       case 'wfThema': {
-        const { t: th, v } = t.dataset, T = thema(th); let neu = v;
-        await aendern(id, 't|' + th, x => { neu = x.w === v ? '' : v; x.w = neu; if (T.jn) x.d = { ...x.d, [T.jn]: neu === 'unklar' ? '' : neu }; });
+        // Zweiter Tipp wählt ab, auch wenn die Antwort aus dem Gespräch stammt
+        const { t: th, v } = t.dataset, T = thema(th), S = (await ein(id)).th.find(x => x.t.id === th); let neu = v;
+        await aendern(id, 't|' + th, x => { neu = (x.w || S.wert) === v ? '' : v; x.w = neu; if (neu) delete x.leer; else x.leer = S.werte; if (T.jn) x.d = { ...x.d, [T.jn]: neu === 'unklar' ? '' : neu }; });
         if (T.jn) await gespraech(id, { [T.jn]: neu === 'unklar' ? '' : neu }); await zeichnen(); return true;
       }
       case 'wfNach': {
-        const { t: th, a, v } = t.dataset, f = thema(th).anf.find(x => x[0] === a)[3]; let neu = v;
-        await aendern(id, 't|' + th, x => { neu = (x.n || {})[a] === v ? '' : v; x.n = { ...x.n, [a]: neu }; if (f) x.d = { ...x.d, [f]: neu ? (neu === 'fehlt' ? 'nein' : 'ja') : '' }; });
+        const { t: th, a, v } = t.dataset, f = thema(th).anf.find(x => x[0] === a)[3], S = (await ein(id)).th.find(x => x.t.id === th); let neu = v;
+        await aendern(id, 't|' + th, x => { neu = ((x.n || {})[a] || S.n[a]) === v ? '' : v; x.n = { ...x.n, [a]: neu }; if (f) x.d = { ...x.d, [f]: neu ? (neu === 'fehlt' ? 'nein' : 'ja') : '' }; });
         if (f) await gespraech(id, { [f]: neu ? (neu === 'fehlt' ? 'nein' : 'ja') : '' }); await zeichnen(); return true;
       }
       case 'wfVor': { const th = t.dataset.t; await aendern(id, 't|' + th, x => { x.vor = !x.vor; }); await aendern(id, 'aus', x => { if (x.an) delete x.an['ba|' + th]; }); await zeichnen(); return true; }
       case 'wfMehr': await aendern(id, 't|' + t.dataset.t, x => { x.an = 1; }); await zeichnen(); return true;
+      // Weiteres Thema wieder ausblenden. Erfasstes geht nur nach Rückfrage verloren.
+      case 'wfThemaWeg': {
+        const th = t.dataset.t, x = ((await ein(id)).w.t[th]) || {}, voll = x.w || x.notiz || x.vor || Object.values(x.n || {}).some(Boolean);
+        if (voll && !confirm(`${thema(th).t} ausblenden?\n\nZu diesem Thema sind schon Angaben erfasst. Sie werden dabei verworfen.`)) return true;
+        await aendern(id, 't|' + th, y => { for (const k of Object.keys(y)) delete y[k]; }); await aendern(id, 'aus', y => { if (y.an) delete y.an['ba|' + th]; }); await zeichnen(); return true;
+      }
       case 'wfSpeichern': if (!await kundeFest(id)) { await aendern(id, 'kopf', x => { x.vorOrt = x.vorOrt || jetzt(); }); await zeichnen(); return true; } await Vorgang.abschliessen({ was: 'Workflow', okSchonGefragt: true, setzen: () => aendern(id, 'kopf', x => { x.vorOrt = x.vorOrt || jetzt(); }), sync: () => api.sync({ art: 'workflow', id }), render: api.render, toast: api.toast,
         angekommen: async () => !Object.keys((await DB.setting('wfNeu')) || {}).some(k => k.startsWith(id + '|')) && !(await DB.byIndex('dateien', 'besuch', id)).length }); await api.render(); return true;
       case 'wfAuswerten': if (await kundeFest(id)) await auswerten(id); return true;
