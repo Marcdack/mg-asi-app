@@ -20,7 +20,8 @@ const Einst = (() => {
     { id: 'speicher', symbol: 'speicher', titel: 'Speicher im Gerät', klein: 'Schutz vor Löschen', html: speicher, stand: async () => await geschuetzt() ? ['geschützt', 'ok'] : ['ungeschützt', 'warn'] },
     { id: 'abgleich', symbol: 'abgleich', titel: 'Abgleich prüfen', klein: 'Stand und Fehler', html: abgleich, stand: async () => await DB.setting('letzterFehler') ? ['Fehler', 'fr-d'] : null },
     { id: 'geloescht', symbol: 'korb', titel: 'Gelöschte Kunden', klein: 'Wiederherstellen', html: geloescht, stand: async () => [(await geloeschte()).length], zeigen: async () => (await geloeschte()).length > 0 },
-    { id: 'vorlagen', symbol: 'haken', titel: 'Checklisten-Vorlagen', klein: 'Aus myASI, bei Änderungen', html: () => Ckl.einstellungenHtml(), zeigen: () => Desktop.istDesk() }
+    { id: 'vorlagen', symbol: 'haken', titel: 'Checklisten-Vorlagen', klein: 'Aus myASI, bei Änderungen', html: () => Ckl.einstellungenHtml(), zeigen: () => Desktop.istDesk() },
+    { id: 'ueber', symbol: 'info', titel: 'Über diese App', klein: 'Urheberrecht', html: ueber }
   ];
 
   async function anmeldung() {
@@ -47,6 +48,15 @@ const Einst = (() => {
         ${api.istInstalliert() ? '<p>Die App läuft bereits als installierte App.</p>' : `
         <button type="button" class="btn" data-act="install">Jetzt installieren</button>
         <p class="mut">Falls nichts passiert: in Chrome oben rechts das Menü (⋮) öffnen und „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen. Steht dort „App öffnen“, ist sie schon installiert.</p>`}</div>`;
+  }
+
+  // Urheberrechtsvermerk (Marco 31.12.2026). Derselbe Text steht in LICENSE.md, Änderungen immer an beiden Stellen.
+  function ueber() {
+    return `<div class="card"><p><b>MG-ASI</b>, Version ${CONFIG.appVersion}</p>
+      <p><b>© 2026 Marco Guddack. Alle Rechte vorbehalten.</b></p>
+      <p>Nutzung, Vervielfältigung und Weitergabe nur mit schriftlicher Zustimmung.</p>
+      <p>Vorlagen, Logos und Fachinhalte Dritter (u. a. ASD, SVG, DGUV, BG BAU) bleiben Eigentum der jeweiligen Rechteinhaber.</p>
+      <p class="mut">Mitgelieferte Open-Source-Bausteine (pdf-lib, PDF.js, jsQR, qrcode-generator, Tesseract) stehen unter ihren eigenen Lizenzen (MIT, Apache-2.0).</p></div>`;
   }
 
   async function fotos() {
