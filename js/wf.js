@@ -104,6 +104,10 @@ const Wf = (() => {
     await DB.setting('wfNeu', rest);
     return n;
   });
+  // Platzhalter „Kunde offen“ wird zugeordnet (js/pflicht.js)
+  const umhaengen = async (altId, neu) => {
+    for (const [key, x] of Object.entries(await eintraege())) if (key.endsWith('|kopf') && x.kundeId === altId) await aendern(key.split('|')[0], 'kopf', y => { y.kundeId = neu.id; y.kunde = api.kSchl(neu); });
+  };
   const teilName = key => { const [, a, b] = key.split('|'); return a === 't' ? 'Thema ' + ((thema(b) || {}).t || b) : ({ kopf: 'Betreuung', termin: 'Termin', skip: 'Schritte', u: 'Unterlage', aus: 'Auswahl' })[a] || a; };
   // Einträge zu Workflows zusammensetzen
   function bauen(ein) {
@@ -126,6 +130,7 @@ const Wf = (() => {
         const d = await DB.get('dateien', 'wf_' + u.id), k = kunden.find(x => gehoert(w, x));
         if (!d) { await fertigDatei(u.id); continue; }
         if (!k) { fehler.push(`${u.name}: Kunde nicht im Gerät`); continue; }
+        if (k.offen) continue;   // Kunde steht noch nicht fest (js/pflicht.js)
         Busy.text(`Abgleich: Unterlage ${i + 1} von ${l.length} …`);
         try {
           let driveId = u.driveId;
@@ -559,5 +564,5 @@ const Wf = (() => {
       try { await eingabe(t); } catch (err) { console.error(err); api.toast(err.message || String(err), 6000); } finally { aus(); }
     });
   }
-  return { init, views, aktion, abgleich, laden, offenAnzahl, stand, besuchBlock, laufend, _test: { alle, eintraege, lage, basis, vorschlaege, THEMEN, kalender, mailText } };
+  return { umhaengen, init, views, aktion, abgleich, laden, offenAnzahl, stand, besuchBlock, laufend, _test: { alle, eintraege, lage, basis, vorschlaege, THEMEN, kalender, mailText } };
 })();

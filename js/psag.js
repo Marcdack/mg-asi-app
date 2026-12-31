@@ -44,6 +44,7 @@ const Psag = (() => {
   const MASS = { auflage: '', gesperrt: 'Sofort der Benutzung entziehen und kennzeichnen, Freigabe nur nach Instandsetzung durch den Hersteller oder eine von ihm autorisierte Person', aus: 'Der Benutzung entzogen, aussondern und unbrauchbar machen, Ersatz beschaffen', np: 'Bis zur Prüfung nicht benutzen, vom Hersteller oder einer von ihm autorisierten Person prüfen lassen, Nachweis ablegen' };
   const nr = p => p.replace('.', '_');   // Punkt im Pfad ist Trennzeichen
   const punkte = g => [...ALLG, ...ARTEN[g.art].p];
+  const PUNKT_NOETIG = g => !['gesperrt', 'aus', 'np'].includes(g.erg);   // Nur wer freigibt, braucht alle Prüfpunkte
   const nurPunkte = g => punkte(g).filter(Array.isArray);
   const wert = (g, n) => (g.p[nr(n)] || {}).w || '';
   // Eigene Prüfung zulässig?
@@ -62,7 +63,7 @@ const Psag = (() => {
     const von = g.erg === 'np' ? g.nwDatum : datum; if (!von) return '';
     const m = [plus12(von), g.ablege, g.kuerzer].filter(Boolean).sort()[0]; return m;
   }
-  const naechsteText = (g, datum) => monatDE(naechste(g, datum)) || (g.erg === 'np' ? 'sofort beim Hersteller' : 'entfällt');
+  const naechsteText = (g, datum) => monatDE(naechste(g, datum)) || (!g.erg || g.erg === 'np' ? (gesperrtFremd(g) ? 'sofort beim Hersteller' : 'sofort') : 'entfällt');
   // Braucht das Gerät eine Maßnahme? Nicht geprüfte mit gültigem fremden Nachweis nicht.
   const brauchtMass = (g, datum) => ['auflage', 'gesperrt', 'aus'].includes(g.erg) || (g.erg === 'np' && !(naechste(g, datum) >= datum.slice(0, 7)));
   const befund = g => { const l = nurPunkte(g).filter(x => wert(g, x[0]) === 'mangel').map(x => str(g.p[nr(x[0])].n) || `nicht in Ordnung: ${x[1]}`); return [...l, ...(g.erg === 'np' ? [g.nwDatum ? `Fremder Nachweis vom ${api.datumDE(g.nwDatum)} abgelaufen` : gesperrtFremd(g) ? 'Prüfung nur durch den Hersteller oder eine von ihm autorisierte Person' : 'nicht geprüft'] : [])].join('; ') || str(g.n); };
@@ -120,15 +121,15 @@ const Psag = (() => {
   const seg = (pfad, liste, w, dis) => `<div class="seg prw" role="group">${liste.map(([a, t]) => `<button type="button" data-act="psagWert" data-id="${e(pfad)}" data-v="${a}" aria-pressed="${w === a}" ${dis}>${e(t)}</button>`).join('')}</div>`;
   const kamera = (ref, dis) => dis ? '' : `<label class="btn prcam">Foto<input type="file" accept="image/*" capture="environment" hidden data-psagfoto="${e(ref)}" data-kamera="1"></label><label class="btn prcam">Galerie<input type="file" accept="image/*" multiple hidden data-psagfoto="${e(ref)}"></label>`;
   const daumen = (fotos, ref, dis) => { const l = fotos.filter(x => x.ref === ref); return l.length ? `<div class="prthumbs">${l.map(x => `<img data-fthumb="${e(x.id)}" data-foto="${e(x.id)}" data-fototitel="Foto ${x.nr}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${x.nr}">`).join('')}</div>` : ''; };
-  const punktHtml = (pfad, n, q, v, werte, fotos, dis) => `<div class="ck pp" id="${domId(pfad)}"><div class="q"><b>${n}</b> ${e(q)}</div>${seg(pfad, werte, v.w, dis)}
-    <div class="row prnote"><input type="text" class="grow" placeholder="${v.w === 'mangel' ? 'Befund beschreiben' : 'Bemerkung'}" data-psaf="${pfad}.n" value="${e(v.n || '')}" ${dis}>${fotos ? kamera(pfad, dis) : ''}</div>${fotos ? daumen(fotos, pfad, dis) : ''}</div>`;
-  const kopfzeile = (g, i, datum) => `<b>${i + 1}. ${e(bez(g))}</b> ${g.erg ? `<span class="badge ${g.erg === 'ok' ? 'ok' : 'warn'}">${ergText(g.erg)}</span>` : `<span class="badge">offen ${gesperrtFremd(g) ? '' : nurPunkte(g).filter(x => !wert(g, x[0])).length}</span>`}`;
+  const punktHtml = (pfad, n, q, v, werte, fotos, dis, pflicht) => `<div class="ck pp" id="${domId(pfad)}"><div class="q"><b>${n}</b> ${e(q)}</div>${seg(pfad, werte, v.w, dis).replace('role="group"', `role="group"${fotos ? ` data-pfo data-pgp${pflicht ? ' data-pf="P"' : ''}` : ''}`)}
+    <div class="row prnote"><input type="text" class="grow" placeholder="${v.w === 'mangel' ? 'Befund beschreiben' : 'Bemerkung'}" data-psaf="${pfad}.n" ${v.w === 'mangel' && fotos ? 'data-pf="F"' : ''} value="${e(v.n || '')}" ${dis}>${fotos ? kamera(pfad, dis) : ''}</div>${fotos ? daumen(fotos, pfad, dis) : ''}</div>`;
+  const kopfzeile = (g, i, datum) => `<b>${i + 1}. ${e(bez(g))}</b> ${g.erg ? `<span class="badge ${g.erg === 'ok' ? 'ok' : 'warn'}">${ergText(g.erg)}</span>` : `<span class="badge">offen ${gesperrtFremd(g) ? '' : nurPunkte(g).filter(x => !wert(g, x[0])).length}</span>`} ${Pflicht.sum('PF')}`;
   function ergebnisHtml(v, g, dis) {
     const p = 'g.' + g.id, s = vorschlag(g, v.datum), f = Psa.feld, fremd = gesperrtFremd(g);
     return `<h3 class="prg">Ergebnis</h3>${abgelaufen(g, v.datum) ? '<div class="hint">Ablegereife erreicht. Die Ausrüstung darf nicht weiter benutzt werden.</div>' : ''}
       ${s && s !== g.erg && !dis ? `<p><button type="button" class="btn ye" data-act="psagErg" data-id="${p}" data-v="${s}">Vorschlag übernehmen: ${ergText(s)}</button></p>` : ''}
-      ${f('Ergebnis', p + '.erg', g.erg, dis, { opt: fremd ? ERG.filter(x => x[0] !== 'ok' && x[0] !== 'auflage') : ERG, leer: 'bitte wählen' })}
-      ${g.erg && brauchtMass(g, v.datum) ? `${f('Maßnahme', p + '.mass', g.mass, dis, { rows: 3 })}<div class="row">${f('Verantwortlich (Funktion)', p + '.wer', g.wer, dis, { kl: 'grow', ph: 'z. B. Lagerleitung' })}${f('Frist, leer = sofort', p + '.frist', g.frist, dis, { typ: 'date', kl: 'grow' })}</div>` : ''}
+      ${f('Ergebnis', p + '.erg', g.erg, dis, { opt: fremd ? ERG.filter(x => x[0] !== 'ok' && x[0] !== 'auflage') : ERG, leer: 'bitte wählen', pf: 'P' })}
+      ${g.erg && brauchtMass(g, v.datum) ? `${f('Maßnahme', p + '.mass', g.mass, dis, { rows: 3, pf: 'F' })}<div class="row">${f('Verantwortlich (Funktion)', p + '.wer', g.wer, dis, { kl: 'grow', pf: 'F', ph: 'z. B. Lagerleitung' })}${f('Frist, leer = sofort', p + '.frist', g.frist, dis, { typ: 'date', kl: 'grow' })}</div>` : ''}
       ${g.erg ? `<p>Nächste Prüfung: <b>${naechsteText(g, v.datum)}</b></p>` : ''}${['ok', 'auflage'].includes(g.erg) ? f('Früher prüfen (freiwillig, Monat)', p + '.kuerzer', g.kuerzer, dis, { typ: 'month' }) : ''}
       ${f('Prüfkennzeichnung am Gerät', p + '.kennz', g.kennz, dis, { opt: [['angebracht', 'angebracht'], ['nicht angebracht', 'nicht angebracht'], ['als gesperrt gekennzeichnet', 'als gesperrt gekennzeichnet']], leer: 'keine Angabe' })}`;
   }
@@ -136,29 +137,29 @@ const Psag = (() => {
   function stammHtml(x, p, dis) {
     const f = Psa.feld, a = (t, k, o) => f(t, p + k, x[k], dis, o);
     return `${a('Art', 'art', { opt: Object.entries(ARTEN).map(([k, y]) => [k, y.t]) })}${a('Bezeichnung', 'name')}
-      <div class="row">${a('Hersteller', 'hersteller', { kl: 'grow' })}${a('Typ', 'typ', { kl: 'grow' })}</div><div class="row">${a('Seriennummer', 'serie', { kl: 'grow' })}${a('Norm laut Kennzeichnung', 'norm', { kl: 'grow' })}</div>
+      <div class="row">${a('Hersteller', 'hersteller', { kl: 'grow' })}${a('Typ', 'typ', { kl: 'grow' })}</div><div class="row">${a('Seriennummer', 'serie', { kl: 'grow', pf: 'F' })}${a('Norm laut Kennzeichnung', 'norm', { kl: 'grow' })}</div>
       <div class="row">${a('Hergestellt', 'hergestellt', { typ: 'month', kl: 'grow' })}${a('Erste Benutzung', 'erste', { typ: 'month', kl: 'grow' })}</div>
-      ${a('Ablegereife', 'ablege', { typ: 'month' })}${a('Quelle der Ablegereife', 'quelle', { ph: 'z. B. Gebrauchsanleitung oder Kennzeichnung' })}<p class="mut">Ablegereife nur nach Herstellerangabe eintragen (DGUV Regel 112-198 Abschnitt 8.9).</p>
+      ${a('Ablegereife', 'ablege', { typ: 'month', pf: 'F' })}${a('Quelle der Ablegereife', 'quelle', { ph: 'z. B. Gebrauchsanleitung oder Kennzeichnung' })}<p class="mut">Ablegereife nur nach Herstellerangabe eintragen (DGUV Regel 112-198 Abschnitt 8.9).</p>
       ${ARTEN[x.art].fremd ? `<div class="hint">Prüfung nur durch den Hersteller oder eine von ihm autorisierte Person. Deine Sachkunde gilt hier nur, wenn der Hersteller es ausdrücklich zulässt.</div>${a('Fundstelle der Herstellerangabe, die deine Prüfung zulässt', 'herst', { ph: 'z. B. Gebrauchsanleitung, Ausgabe, Seite' })}` : ''}`;
   }
   function geraetHtml(v, g, i, fotos, dis) {
     const p = 'g.' + g.id, fremd = gesperrtFremd(g);
     return `<details class="card" id="${domId(p)}"><summary id="${domId(p)}-kopf">${kopfzeile(g, i)}</summary>
-      <details class="sec"><summary>${e([g.hersteller, g.typ, g.ablege ? 'Ablegereife ' + monatDE(g.ablege) : ''].filter(Boolean).join(', ') || 'Stammdaten eintragen')}</summary><div class="body">${stammHtml(g, p + '.', dis)}
+      <details class="sec"><summary>${e([g.hersteller, g.typ, g.ablege ? 'Ablegereife ' + monatDE(g.ablege) : ''].filter(Boolean).join(', ') || 'Stammdaten eintragen')} ${Pflicht.sum('F')}</summary><div class="body">${stammHtml(g, p + '.', dis)}
         <div class="row bstet">${g.etikett ? `<span class="badge">${e(g.etikett)}</span>${dis ? '' : `<button type="button" class="btn" data-act="psagEtikettWeg" data-id="${p}">Etikett lösen</button>`}` : dis ? '' : `<button type="button" class="btn" data-act="psagEtikett" data-id="${p}">Etikett zuordnen</button><span class="mut">freiwillig</span>`}</div></div></details>
       <div class="row prnote">${kamera(p, dis)}<span class="mut">Foto Gesamtansicht oder Kennzeichnung</span></div>${daumen(fotos, p, dis)}
       ${fremd ? `<h3 class="prg">Fremder Nachweis</h3><div class="row">${Psa.feld('Letzte Prüfung am', p + '.nwDatum', g.nwDatum, dis, { typ: 'date', kl: 'grow' })}${Psa.feld('Geprüft durch (Firma)', p + '.nwWer', g.nwWer, dis, { kl: 'grow' })}</div>`
-        : `${punkte(g).map(x => Array.isArray(x) ? punktHtml(`${p}.p.${nr(x[0])}`, x[0], x[1], g.p[nr(x[0])] || {}, P_WERTE, fotos, dis) : `<h3 class="prg">${x}</h3>`).join('')}${dis ? '' : `<p><button type="button" class="btn" data-act="psagRest" data-id="${p}">Übrige Punkte sind i. O.</button></p>`}`}
+        : `${punkte(g).map(x => Array.isArray(x) ? punktHtml(`${p}.p.${nr(x[0])}`, x[0], x[1], g.p[nr(x[0])] || {}, P_WERTE, fotos, dis, PUNKT_NOETIG(g)) : `<h3 class="prg">${x}</h3>`).join('')}${dis ? '' : `<p><button type="button" class="btn" data-act="psagRest" data-id="${p}">Übrige Punkte sind i. O.</button></p>`}`}
       <div id="${domId(p)}-erg">${ergebnisHtml(v, g, dis)}</div>
       ${dis ? '' : Vorgang.wegKnopf('psagWeg', p, 'Aus dieser Prüfung nehmen')}</details>`;
   }
   async function html(v) {
     const k = await DB.get('kunden', v.kundeId) || {}, zu = v.status !== 'entwurf', dis = zu ? 'disabled' : '', fotos = await fotosVon(v.id), f = Psa.feld;
     return `${Psa.kopfTitel('Prüfung PSA gegen Absturz', k)}${Psa.kopfKarte(v)}
-        <div class="row" style="margin-top:8px">${f('Prüfdatum', 'datum', v.datum, dis, { typ: 'date', kl: 'grow' })}${f('Ort', 'ort', v.ort, dis, { kl: 'grow', ph: 'z. B. Werkstatt' })}</div>
+        <div class="row" style="margin-top:8px">${f('Prüfdatum', 'datum', v.datum, dis, { typ: 'date', kl: 'grow', pf: 'P' })}${f('Ort', 'ort', v.ort, dis, { kl: 'grow', ph: 'z. B. Werkstatt' })}</div>
         ${f('Prüfart', 'pruefart', v.pruefart, dis, { opt: ['Wiederkehrende Prüfung', 'Prüfung vor der ersten Benutzung', 'Prüfung nach besonderem Anlass'].map(x => [x, x]) })}${f('Prüferin / Prüfer', 'pruefer', v.pruefer, dis)}</div>
       <h3>Ausrüstung (${v.geraete.length})</h3>${v.geraete.map((g, i) => geraetHtml(v, g, i, fotos, dis)).join('') || '<p class="mut">Noch keine Ausrüstung. Nach dem Abschluss merkt sich die App den Bestand für die nächste Prüfung.</p>'}
-      ${zu ? '' : `<div class="card"><label class="f"><span>Ausrüstung hinzufügen</span><select id="psagNeu"><option value="">bitte wählen</option>${Object.entries(ARTEN).map(([a, x]) => `<option value="${a}">${e(x.t)}</option>`).join('')}</select></label>${v.geraete.some(g => g.etikett) ? '<p><button type="button" class="btn" data-act="psagScan">Etikett scannen</button></p>' : ''}</div>`}
+      ${zu ? '' : `<div class="card"><label class="f"><span>Ausrüstung hinzufügen</span><select id="psagNeu" ${v.geraete.length ? '' : 'data-pf="P" data-pfleer="1"'}><option value="">bitte wählen</option>${Object.entries(ARTEN).map(([a, x]) => `<option value="${a}">${e(x.t)}</option>`).join('')}</select></label>${v.geraete.some(g => g.etikett) ? '<p><button type="button" class="btn" data-act="psagScan">Etikett scannen</button></p>' : ''}</div>`}
       <h3>Organisation im Betrieb</h3><div class="card">${ORG.map(([n, q]) => { const o = v.org[nr(n)] || {}, p = 'org.' + nr(n); return punktHtml(p, n, q, o, O_WERTE, null, dis) + (o.w === 'mangel' ? `<div>${f('Maßnahme', p + '.mass', o.mass, dis, { rows: 2 })}<div class="row">${f('Verantwortlich (Funktion)', p + '.wer', o.wer, dis, { kl: 'grow' })}${f('Frist, leer = sofort', p + '.frist', o.frist, dis, { typ: 'date', kl: 'grow' })}</div></div>` : ''); }).join('')}</div>
       ${await Psa.abschlussHtml(v, k, 'Ablage nach 200_Regal und Leiterprüfungen als Word mit den Fotos. Der Bestand des Kunden wird übernommen.')}`;
   }
@@ -209,8 +210,9 @@ const Psag = (() => {
     const v = await DB.get('psa', id), t = pfad.split('.'), fotos = await fotosVon(id), tausche = (d, h) => { if (d) d.outerHTML = h; };
     if (t[0] === 'org') return api.render();
     const i = v.geraete.findIndex(g => g.id === t[1]), g = v.geraete[i], p = 'g.' + g.id, x = nurPunkte(g).find(y => nr(y[0]) === t[3]);
-    if (x) tausche(document.getElementById(domId(pfad)), punktHtml(pfad, x[0], x[1], g.p[t[3]] || {}, P_WERTE, fotos, ''));
+    if (x) tausche(document.getElementById(domId(pfad)), punktHtml(pfad, x[0], x[1], g.p[t[3]] || {}, P_WERTE, fotos, '', true));
     document.getElementById(domId(p) + '-kopf').innerHTML = kopfzeile(g, i); document.getElementById(domId(p) + '-erg').innerHTML = ergebnisHtml(v, g, '');
+    for (const s of document.getElementById(domId(p)).querySelectorAll('[data-pgp]')) s.dataset.pf = PUNKT_NOETIG(g) ? 'P' : '';
   }
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id || ''; if (!act || !act.startsWith('psag')) return false;
@@ -263,26 +265,41 @@ const Psag = (() => {
     }
     api.toast(files.length > 1 ? `${files.length} Fotos gespeichert.` : 'Foto gespeichert.'); await api.render();
   }
+  const FOLGE = 'Ausrüstung ohne Ergebnis, mit offenen Prüfpunkten oder mit widersprüchlichem Ergebnis steht im Protokoll und im Bestand als „nicht geprüft“, nie als „i. O.“. Die Prüfung bleibt als unvollständig markiert und lässt sich ergänzen.';
+  // Warum ein Ergebnis nicht als Freigabe gelten kann: [Text, Selektor] oder null
+  function einwand(v, g) {
+    const p = nurPunkte(g), q = 'g.' + g.id, off = p.filter(x => !wert(g, x[0])), m = p.filter(x => wert(g, x[0]) === 'mangel'), feld = `[data-psaf="${q}.erg"]`;
+    if (!g.erg) return ['Ergebnis', feld];
+    if (g.erg !== 'ok' && g.erg !== 'auflage') return null;
+    if (gesperrtFremd(g)) return ['eigene Prüfung ist ohne Herstellerangabe nicht zulässig', `[data-psaf="${q}.herst"]`];
+    if (abgelaufen(g, v.datum)) return [`Ablegereife erreicht, „${ergText(g.erg)}“ passt nicht dazu`, feld];
+    if (off.length) return [`${off.length} ${off.length === 1 ? 'Prüfpunkt' : 'Prüfpunkte'} nicht bewertet`, '#' + domId(`${q}.p.${nr(off[0][0])}`)];
+    if (g.erg === 'ok' && m.length) return [`Prüfpunkt ${m.map(x => x[0]).join(', ')} ist nicht in Ordnung, „i. O.“ passt nicht dazu`, feld];
+    if (m.some(x => x[2])) return [`Mangel an Prüfpunkt ${m.filter(x => x[2]).map(x => x[0]).join(', ')} verlangt „gesperrt“ oder „aussondern“`, feld];
+    return null;
+  }
+  // Nach „Trotzdem weiter“: Was nicht freigegeben werden kann, gilt als nicht geprüft
+  function ungeprueft(v) {
+    for (const g of v.geraete) if (einwand(v, g)) { g.erg = 'np'; if (!str(g.mass) || Object.values(MASS).includes(g.mass)) g.mass = gesperrtFremd(g) ? MASS.np : 'Bis zum Abschluss der Prüfung nicht benutzen, Prüfung nachholen'; }
+  }
   async function pruefen(v, k) {
-    const sperre = [], hin = [], n = g => `Nr. ${v.geraete.indexOf(g) + 1} ${bez(g)}`;
-    if (!v.geraete.length) sperre.push('Es ist keine Ausrüstung eingetragen.');
+    const L = [], hin = [], n = g => `Nr. ${v.geraete.indexOf(g) + 1} ${bez(g)}`, viele = (l, was) => l.length > 8 ? [...l.slice(0, 8), { ...l[8], t: `und ${l.length - 8} weitere ${was}` }] : l;
+    if (v.datum > heute()) L.push({ s: 'P', t: 'Prüfdatum (liegt in der Zukunft)', z: '[data-psaf="datum"]' });
+    if (!v.geraete.length) L.push({ s: 'P', t: 'Mindestens eine Ausrüstung', z: '#psagNeu' });
+    L.push(...viele(v.geraete.map(g => { const w = einwand(v, g); return w && { s: 'P', t: `${n(g)}: ${w[0]}`, z: w[1] }; }).filter(Boolean), 'Ausrüstungen'));
+    const F = [];
     for (const g of v.geraete) {
-      const p = nurPunkte(g), fremd = gesperrtFremd(g), offen = p.filter(x => !wert(g, x[0])), m = p.filter(x => wert(g, x[0]) === 'mangel'), gut = g.erg === 'ok' || g.erg === 'auflage';
-      if (!g.erg) { sperre.push(`${n(g)}: Ergebnis fehlt.`); continue; }
-      if (fremd && gut) sperre.push(`${n(g)}: eigene Prüfung ist ohne Herstellerangabe nicht zulässig, Ergebnis „nicht geprüft“.`);
-      if (gut && offen.length) sperre.push(`${n(g)}: ${offen.length} Prüfpunkte nicht bewertet.`);
-      if (gut && abgelaufen(g, v.datum)) sperre.push(`${n(g)}: Ablegereife erreicht, „${ergText(g.erg)}“ ist nicht möglich.`);
-      else if (g.erg === 'ok' && m.length) sperre.push(`${n(g)}: Prüfpunkt ${m.map(x => x[0]).join(', ')} ist nicht in Ordnung, „i. O.“ ist nicht möglich.`);
-      else if (g.erg === 'auflage' && m.some(x => x[2])) sperre.push(`${n(g)}: Mangel an Prüfpunkt ${m.filter(x => x[2]).map(x => x[0]).join(', ')} führt zu „gesperrt“ oder „aussondern“.`);
-      if (m.some(x => !str(g.p[nr(x[0])].n))) hin.push(`${n(g)}: Befund nicht beschrieben`);
-      if (brauchtMass(g, v.datum) && !(str(g.mass) && str(g.wer))) hin.push(`${n(g)}: Maßnahme oder Verantwortliche fehlt`);
-      if (!g.ablege) hin.push(`${n(g)}: Ablegereife nicht eingetragen`);
-      if (!str(g.serie)) hin.push(`${n(g)}: Seriennummer fehlt`);
+      const q = 'g.' + g.id, f = x => `[data-psaf="${q}.${x}"]`, m = nurPunkte(g).filter(x => wert(g, x[0]) === 'mangel' && !str(g.p[nr(x[0])].n)), fehlt = [];
+      if (!str(g.serie)) fehlt.push(['Seriennummer', f('serie')]);
+      if (!g.ablege) fehlt.push(['Ablegereife', f('ablege')]);
+      if (m.length) fehlt.push(['Befund', f(`p.${nr(m[0][0])}.n`)]);
+      if (g.erg && brauchtMass(g, v.datum)) { if (!str(g.mass)) fehlt.push(['Maßnahme', f('mass')]); if (!str(g.wer)) fehlt.push(['Verantwortliche', f('wer')]); }
+      if (fehlt.length) F.push({ s: 'F', t: `${n(g)}: ${fehlt.map(x => x[0]).join(', ')}`, z: fehlt[0][1] });
     }
+    L.push(...viele(F, 'Ausrüstungen'));
     const o = ORG.filter(x => !(v.org[nr(x[0])] || {}).w); if (o.length) hin.push(`Organisation nicht bewertet: ${o.map(x => x[0]).join(', ')}`);
     const da = new Set(v.geraete.map(g => g.bid)), fehlt = (await stuecke(k)).filter(x => !da.has(x.id)); if (fehlt.length) hin.push(`Im Bestand, aber nicht in dieser Prüfung: ${fehlt.map(bez).join('; ')}`);
-    if (v.datum > heute()) sperre.push('Das Prüfdatum liegt in der Zukunft.');
-    return { sperre: sperre.length > 12 ? [...sperre.slice(0, 12), `und ${sperre.length - 12} weitere`] : sperre, hin: hin.length > 12 ? [...hin.slice(0, 12), `und ${hin.length - 12} weitere`] : hin };
+    return { luecken: L, hin };
   }
 
   // ---------- Word ----------
@@ -293,10 +310,10 @@ const Psag = (() => {
     await Psa.anfang(d, O, v, k, 'Prüfprotokoll PSA gegen Absturz', 'DGUV Regel 112-198 Abschnitt 10.3, DGUV Grundsatz 312-906, Gebrauchsanleitungen der Hersteller', vorschau);
     O.push(W.daten([['Unternehmen', k.name], ['Anschrift', Psa.adresse(k)], ['Prüfdatum und Ort', [DE(v.datum), v.ort].filter(Boolean).join(', ')], ['Prüfart', v.pruefart], ['Prüferin / Prüfer', v.pruefer]]));
     O.push(W.titel('Ergebnis der Prüfung'), W.raster([0.8, 3.4, 2.1, 2.2, 1.9, 2.1, 2.2, 2.3], ['Nr.', 'Ausrüstung', 'Hersteller, Typ', 'Serien-Nr.', 'Hergestellt', 'Ablegereife', 'Ergebnis', 'Nächste Prüfung'],
-      v.geraete.map((g, i) => [String(i + 1), g.name, [g.hersteller, g.typ].filter(Boolean).join(' '), g.serie, monatDE(g.hergestellt), monatDE(g.ablege) || 'nicht bekannt', farb(ergText(g.erg), ERGFARBE[g.erg]), naechsteText(g, v.datum)]), 380));
+      v.geraete.map((g, i) => [String(i + 1), g.name, [g.hersteller, g.typ].filter(Boolean).join(' '), g.serie, monatDE(g.hergestellt), monatDE(g.ablege) || 'nicht bekannt', farb(g.erg ? ergText(g.erg) : 'nicht geprüft', ERGFARBE[g.erg] || 'gelb'), naechsteText(g, v.datum)]), 380));
     O.push(W.klein('Ergebnis: i. O. / i. O. mit Auflage / gesperrt / aussondern / nicht geprüft. Die nächste Prüfung ist spätestens nach 12 Monaten fällig, bei Bedarf oder Herstellervorgabe früher, und nie später als die Ablegereife.'));
     const m = maengelVon(v);
-    O.push(W.titel('Mängel und Maßnahmen'), m.length ? W.raster([0.8, 2.6, 4.4, 4.7, 2.5, 2.0], ['Nr.', 'Ausrüstung', 'Befund', 'Maßnahme', 'Verantwortlich', 'Frist'], m.map((x, i) => [String(i + 1), x.bez, x.text, x.mass, x.wer, x.frist ? DE(x.frist) : 'sofort']), 440) : Word.txt('Keine.'));
+    O.push(W.titel('Mängel und Maßnahmen'), m.length ? W.raster([0.8, 2.6, 4.4, 4.7, 2.5, 2.0], ['Nr.', 'Ausrüstung', 'Befund', 'Maßnahme', 'Verantwortlich', 'Frist'], m.map((x, i) => [String(i + 1), x.bez, x.text, str(x.mass) || 'offen', str(x.wer) || 'offen', x.frist ? DE(x.frist) : 'sofort']), 440) : Word.txt('Keine.'));
     O.push(W.titel('Organisation im Betrieb'), W.raster([1.1, 8, 2.2, 5.7], ['Nr.', 'Prüfpunkt', 'Ergebnis', 'Bemerkung'], ORG.map(([n, q]) => { const o = v.org[nr(n)] || {}; return [n, q, o.w === 'mangel' ? farb('offen', 'gelb') : pw[o.w] || nichts, o.n || '']; })));
     O.push(Word.txt('Die Prüfung gibt den Zustand am Prüftag wieder. Sie ersetzt nicht die Sicht- und Funktionsprüfung vor jeder Benutzung. Nach einem Sturz oder bei Schäden ist die Ausrüstung sofort der Benutzung zu entziehen.', { before: 120, after: 40, keep: 1 }));
     O.push(await Psa.unterschriften(d, v, 'Unternehmen (Protokoll erhalten)', 'Prüferin / Prüfer (sachkundige Person)', vorschau, false));
@@ -343,5 +360,5 @@ const Psag = (() => {
     });
     document.addEventListener('input', ev => { const el = ev.target; if (!el.matches || !el.matches('input[type=text][data-psags]')) return; clearTimeout(warte.get(el)); warte.set(el, setTimeout(() => { if (el.isConnected) stammEingabe(el, true).catch(() => {}); }, 600)); });
   }
-  return { init, views, aktion, html, pruefen, word, ordner, daten, eintrag, inBestand, fotosHochladen, ziel, nachEingabe, stuecke, bestandKunden, belegt, frei, bez, _test: { ARTEN, vorschlag, naechste, punkte, nr } };
+  return { init, views, aktion, html, pruefen, ungeprueft, FOLGE, word, ordner, daten, eintrag, inBestand, fotosHochladen, ziel, nachEingabe, stuecke, bestandKunden, belegt, frei, bez, _test: { ARTEN, vorschlag, naechste, punkte, nr } };
 })();

@@ -94,16 +94,16 @@ const Lei = (() => {
   // ---------- Prüfung gegen den Katalog ----------
   // Ergebnis: [Stufe, Text]; r = verhindert die Freigabe, a = bitte prüfen, n = Hinweis
   async function pruefen(L) {
-    const out = [], r = t => out.push(['r', t]), a = t => out.push(['a', t]), n = t => out.push(['n', t]);
+    const out = [], r = (t, z = '[data-leif=nr]') => out.push(['r', t, z]), a = t => out.push(['a', t]), n = t => out.push(['n', t]);
     const kat = await katalog(), hist = await historie(), k = await DB.get('kunden', L.kundeId);
     const x = eintrag(kat, L.nr), R = (x && x.regeln) || {}, std = stunden(L), datum = datumVon(L), H = heute();
     if (!kat) r('Leistungskatalog ist nicht im Gerät. Mit Netz einmal „Katalog laden“.');
     else if (!L.nr) r('Leistungsnummer fehlt.');
     else if (!x) r(`Leistungsnummer ${L.nr} steht nicht im Katalog.`);
     if (!k || k.typ !== 'asd') r('Leistungen gibt es nur für ASD-Kunden.');
-    if (!std) r('Arbeitszeit fehlt. Abgerechnet wird nur tatsächlicher Aufwand.');
-    if (!(L.bem || '').trim()) r('ASD-Bemerkung fehlt.');
-    if (datum && datum > H) r('Leistungsdatum liegt in der Zukunft.');
+    if (!std) r('Arbeitszeit fehlt. Abgerechnet wird nur tatsächlicher Aufwand.', L.bloecke && L.bloecke.length ? '[data-leib=von]' : '[data-act=leiZeit]');
+    if (!(L.bem || '').trim()) r('ASD-Bemerkung fehlt.', '[data-leif=bem]');
+    if (datum && datum > H) r('Leistungsdatum liegt in der Zukunft.', '[data-leif=datum]');
 
     // Arbeitsblöcke für sich und gegen alle anderen Leistungen (auch andere Kunden)
     const andere = (await alle()).filter(y => y.id !== L.id);
@@ -111,16 +111,16 @@ const Lei = (() => {
     const fremd = andere.flatMap(y => (y.bloecke || []).map(b => ({ b, y })));
     const eigene = L.bloecke || [], tageSumme = {};
     eigene.forEach((b, i) => {
-      const wo = `Zeit ${i + 1}`, von = min(b.von), bis = min(b.bis);
-      if (!b.datum) { r(`${wo}: Datum fehlt.`); return; }
-      if (b.datum > H) r(`${wo}: Datum liegt in der Zukunft.`);
-      if ((von == null) !== (bis == null)) r(`${wo}: Beginn und Ende gehören zusammen, sonst nur die Dauer eintragen.`);
-      else if (von != null && bis <= von) r(`${wo}: Ende liegt nicht nach dem Beginn.`);
-      else if (!blockMin(b)) r(`${wo}: Dauer fehlt.`);
+      const wo = `Zeit ${i + 1}`, von = min(b.von), bis = min(b.bis), zb = f => `[data-block="${b.id}"] [data-leib=${f}]`;
+      if (!b.datum) { r(`${wo}: Datum fehlt.`, zb('datum')); return; }
+      if (b.datum > H) r(`${wo}: Datum liegt in der Zukunft.`, zb('datum'));
+      if ((von == null) !== (bis == null)) r(`${wo}: Beginn und Ende gehören zusammen, sonst nur die Dauer eintragen.`, zb('bis'));
+      else if (von != null && bis <= von) r(`${wo}: Ende liegt nicht nach dem Beginn.`, zb('bis'));
+      else if (!blockMin(b)) r(`${wo}: Dauer fehlt.`, zb('std'));
       const ueber = (c, d) => c.datum === d.datum && min(c.von) != null && min(c.bis) != null && min(d.von) != null && min(d.bis) != null && min(c.von) < min(d.bis) && min(d.von) < min(c.bis);
-      eigene.slice(i + 1).forEach((c, j) => { if ((b.quelle && b.quelle === c.quelle) || ueber(b, c)) r(`${wo} und Zeit ${i + j + 2} überschneiden sich.`); });
+      eigene.slice(i + 1).forEach((c, j) => { if ((b.quelle && b.quelle === c.quelle) || ueber(b, c)) r(`${wo} und Zeit ${i + j + 2} überschneiden sich.`, zb('von')); });
       const f = fremd.find(({ b: c }) => (b.quelle && b.quelle === c.quelle) || ueber(b, c));
-      if (f) r(`${wo} (${api.datumDE(b.datum)}) steckt schon in Leistung ${name(f.y)}. Dieselbe Zeit darf nur einmal abgerechnet werden.`);
+      if (f) r(`${wo} (${api.datumDE(b.datum)}) steckt schon in Leistung ${name(f.y)}. Dieselbe Zeit darf nur einmal abgerechnet werden.`, zb('von'));
       tageSumme[b.datum] = (tageSumme[b.datum] || 0) + blockMin(b);
     });
     for (const [t, m] of Object.entries(tageSumme)) {
@@ -131,8 +131,8 @@ const Lei = (() => {
 
     // Regeln der Leistungsnummer
     if (x) {
-      if (R.vorOrtPflicht && !L.vo) r(`${x.nr} setzt einen Besuch vor Ort voraus.`);
-      if (R.kontaktPflicht && !L.kk) r(`${x.nr} setzt einen Kundenkontakt voraus.`);
+      if (R.vorOrtPflicht && !L.vo) r(`${x.nr} setzt einen Besuch vor Ort voraus.`, '[data-leif=vo]');
+      if (R.kontaktPflicht && !L.kk) r(`${x.nr} setzt einen Kundenkontakt voraus.`, '[data-leif=kk]');
       if ((R.vorOrtPflicht || R.kontaktPflicht) && !(L.kp || '').trim()) a('Kontaktperson fehlt.');
       const gr = k && k.gruppe, rahmen = R.std || (R.stdGruppe && R.stdGruppe[gr]);
       if (R.stdGruppe && !rahmen) a(`Zeitrahmen nicht prüfbar, Betriebsgruppe (K oder B) des Kunden ist nicht bekannt.`);
@@ -267,7 +267,7 @@ const Lei = (() => {
     }
     const kopf = `<div class="hint">Tatsächliche Zeiten zusammenstellen, gegen den Leistungskatalog prüfen, freigeben. Nach myASI trägt Claude eine Leistung erst nach deinem Ja im Chat ein.</div>`;
     const neuHtml = () => `${kopf}${katalogHinweis(kat)}
-      <div class="card"><label class="f"><span>ASD-Kunde</span><select id="leiKunde"><option value="">bitte wählen</option>${kunden.map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})</option>`).join('')}</select></label>${Vorgang.kundenLeer(kunden, alleK, 'ASD-Kunden')}
+      <div class="card"><label class="f"><span>ASD-Kunde</span><select id="leiKunde" data-pf="P"><option value="">bitte wählen</option>${kunden.map(k => `<option value="${e(k.id)}" ${k.id === wahl ? 'selected' : ''}>${e(k.name)} (${e(k.nr)})</option>`).join('')}</select></label>${Vorgang.kundenLeer(kunden, alleK, 'ASD-Kunden')}
         <p>${wahl ? `<a class="btn ye" href="#lei/neu~${e(wahl)}">Neue Leistung</a>` : '<button type="button" class="btn" data-act="leiErstKunde">Neue Leistung</button>'}</p></div>`;
     const zeiten = () => `<div class="list card">${offen.map(q => quelleZeile(q, true)).join('') || '<span class="mut">keine</span>'}</div>
         <p class="mut">Begehungen aller Geräte und Prüfungen dieses Geräts aus den letzten ${TAGE_OFFEN} Tagen. „Entfernen“, wenn die Zeit nicht oder schon direkt in myASI abgerechnet wurde.</p>`;
@@ -290,10 +290,10 @@ const Lei = (() => {
     const kp = (k.ansprechListe || []).map(p => p.name).filter(Boolean);
     const block = (b, i) => { const fest = min(b.von) != null && min(b.bis) != null; return `<div class="leiz" data-block="${e(b.id)}">
       <div class="row"><b class="grow">Zeit ${i + 1}: <span data-leidauer>${zahl(rund(blockMin(b)))} Std.</span></b>${b.quelle ? '<span class="badge">aus der Erfassung</span>' : ''}${zu ? '' : `<button type="button" class="btn del" data-act="leiZeitRaus" data-id="${e(b.id)}">Entfernen</button>`}</div>
-      <div class="leiz-f"><label class="f"><span>Datum</span><input type="date" data-leib="datum" value="${e(b.datum)}" max="${heute()}" ${dis}></label>
+      <div class="leiz-f"><label class="f"><span>Datum</span><input type="date" data-pf="P" data-leib="datum" value="${e(b.datum)}" max="${heute()}" ${dis}></label>
         <label class="f"><span>Beginn</span><input type="time" data-leib="von" value="${e(b.von)}" ${dis}></label>
         <label class="f"><span>Ende</span><input type="time" data-leib="bis" value="${e(b.bis)}" ${dis}></label>
-        <label class="f"><span>oder Dauer in Std.</span><input type="text" inputmode="decimal" data-leib="std" value="${e(fest ? '' : b.std)}" placeholder="${fest ? 'aus Beginn/Ende' : 'z. B. 1,5'}" ${zu || fest ? 'disabled' : ''}></label></div>
+        <label class="f"><span>oder Dauer in Std.</span><input type="text" inputmode="decimal" ${blockMin(b) ? '' : 'data-pf="P"'} data-leib="std" value="${e(fest ? '' : b.std)}" placeholder="${fest ? 'aus Beginn/Ende' : 'z. B. 1,5'}" ${zu || fest ? 'disabled' : ''}></label></div>
       <label class="f"><span>Was wurde gemacht (nur für dich)</span><input type="text" data-leib="was" value="${e(b.was)}" ${dis}></label></div>`; };
     return `<h2>Leistung</h2>
       <p class="mut"><a href="#kunde/${e(L.kundeId)}">${e(L.kundeName)}</a> · ASD-Kunde ${e(L.kundeNr)}${k.gruppe ? ` · ${e(k.gruppe)}-Kunde` : ''}${k.kontingent && k.kontingent.stdAS != null ? ` · Std. AS ${e(zahl(k.kontingent.stdAS))}` : ''}</p>
@@ -302,19 +302,19 @@ const Lei = (() => {
       <h3>1. Arbeitszeiten</h3>
       <div class="card">${(L.bloecke || []).map(block).join('') || '<p class="mut">Noch keine Zeit eingetragen.</p>'}
         ${zu ? '' : `${offen.map(q => `<button type="button" class="btn leiq" data-act="leiQuelle" data-key="${e(q.key)}">+ ${e(q.text)} ${api.datumDE(q.datum)}, ${q.von} bis ${q.bis}</button>`).join('')}
-        <p><button type="button" class="btn" data-act="leiZeit">+ Zeit eintragen</button></p>`}
+        <p><button type="button" class="btn" data-act="leiZeit" ${(L.bloecke || []).length ? '' : 'data-pf="P" data-pfleer="1"'}>+ Zeit eintragen</button></p>`}
         <p><b>Summe: <span id="leiSumme">${zahl(stunden(L))}</span> Std.</b> <span class="mut">Mehrere Zeiten zum selben Fall ergeben einen Eintrag.</span></p></div>
       <h3>2. Leistung</h3>
       <div class="card">
-        <label class="f"><span>ASD-Bemerkung (Tätigkeit in Stichworten, geht nach myASI)</span><textarea data-leif="bem" rows="3" ${dis}>${e(L.bem)}</textarea></label>
+        <label class="f"><span>ASD-Bemerkung (Tätigkeit in Stichworten, geht nach myASI)</span><textarea data-pf="P" data-leif="bem" rows="3" ${dis}>${e(L.bem)}</textarea></label>
         <div id="leiVor">${zu ? '' : vorschlagHtml(kat, L)}</div>
-        <label class="f"><span>Leistungsnummer</span><select data-leif="nr" ${dis}><option value="">bitte wählen</option>${((kat && kat.leistungen) || []).map(y => `<option value="${y.nr}" ${y.nr === +L.nr ? 'selected' : ''}>${y.nr} ${e(y.name)}</option>`).join('')}${L.nr && !x ? `<option value="${e(L.nr)}" selected>${e(L.nr)}</option>` : ''}</select></label>
+        <label class="f"><span>Leistungsnummer</span><select data-pf="P" data-leif="nr" ${dis}><option value="">bitte wählen</option>${((kat && kat.leistungen) || []).map(y => `<option value="${y.nr}" ${y.nr === +L.nr ? 'selected' : ''}>${y.nr} ${e(y.name)}</option>`).join('')}${L.nr && !x ? `<option value="${e(L.nr)}" selected>${e(L.nr)}</option>` : ''}</select></label>
         <p class="mut" id="leiRegel">${e((x && x.regelText) || '')}</p>
-        <label class="f"><span>Leistungsdatum</span><input type="date" data-leif="datum" value="${e(datumVon(L))}" max="${heute()}" ${dis}></label>
+        <label class="f"><span>Leistungsdatum</span><input type="date" data-pf="P" data-leif="datum" value="${e(datumVon(L))}" max="${heute()}" ${dis}></label>
         <p class="mut">Vorbelegt mit dem letzten Arbeitstag, änderbar.</p>
         <label class="f"><span>Kontaktperson beim Kunden</span><input type="text" data-leif="kp" value="${e(L.kp)}" list="leiKp" ${dis}></label><datalist id="leiKp">${kp.map(p => `<option value="${e(p)}">`).join('')}</datalist>
-        <label class="chk"><input type="checkbox" data-leif="vo" ${L.vo ? 'checked' : ''} ${dis}> Besuch vor Ort hat stattgefunden</label>
-        <label class="chk"><input type="checkbox" data-leif="kk" ${L.kk ? 'checked' : ''} ${dis}> Kundenkontakt hat stattgefunden</label></div>
+        <label class="chk"><input type="checkbox" ${x && x.regeln && x.regeln.vorOrtPflicht ? 'data-pf="P"' : ''} data-leif="vo" ${L.vo ? 'checked' : ''} ${dis}> Besuch vor Ort hat stattgefunden</label>
+        <label class="chk"><input type="checkbox" ${x && x.regeln && x.regeln.kontaktPflicht ? 'data-pf="P"' : ''} data-leif="kk" ${L.kk ? 'checked' : ''} ${dis}> Kundenkontakt hat stattgefunden</label></div>
       <h3>3. Prüfung</h3>
       <div class="card" id="leiPr" aria-live="polite">${s.k === 'erledigt' ? '<p class="mut">Bereits in myASI erfasst.</p>' : prHtml(await pruefen(L))}</div>
       <h3>Abschluss</h3>
@@ -423,12 +423,13 @@ const Lei = (() => {
     const kat = await katalog(), x = eintrag(kat, L.nr);
     const pr = prHtml(await pruefen(L));
     setze('leiPr', pr); setze('leiSumme', zahl(stunden(L))); setze('leiVor', vorschlagHtml(kat, L)); setze('leiRegel', e((x && x.regelText) || ''));
+    const rg = (x && x.regeln) || {}; for (const [f, an] of [['vo', rg.vorOrtPflicht], ['kk', rg.kontaktPflicht]]) { const el = document.querySelector(`[data-leif=${f}]`); if (el) el.dataset.pf = an ? 'P' : ''; }
     const d = document.querySelector('[data-leif=datum]'); if (d && document.activeElement !== d) d.value = datumVon(L);
     for (const b of L.bloecke) {
       const el = document.querySelector(`[data-block="${b.id}"]`); if (!el) continue;
       const fest = min(b.von) != null && min(b.bis) != null, s = el.querySelector('[data-leib=std]');
       el.querySelector('[data-leidauer]').textContent = `${zahl(rund(blockMin(b)))} Std.`;
-      s.disabled = fest; s.placeholder = fest ? 'aus Beginn/Ende' : 'z. B. 1,5'; if (fest) s.value = '';
+      s.disabled = fest; s.dataset.pf = blockMin(b) ? '' : 'P'; s.placeholder = fest ? 'aus Beginn/Ende' : 'z. B. 1,5'; if (fest) s.value = '';
     }
   }
   async function eingabe(el) {
@@ -475,7 +476,11 @@ const Lei = (() => {
         if (!L || L.status !== 'entwurf') return true;
         const pr = await pruefen(L), f = pr.filter(x => x[0] === 'r'), w = pr.filter(x => x[0] === 'a');
         Busy.aus();
-        if (f.length) { await auffrischen(L); document.getElementById('leiPr').scrollIntoView({ block: 'center' }); api.toast(`Noch nicht freigegeben: ${f[0][1]}${f.length > 1 ? ` (und ${f.length - 1} weitere)` : ''}`, 7000); return true; }
+        if (f.length) {   // Nach myASI geht nur Vollständiges: Der Eintrag bleibt Entwurf, weiterarbeiten geht
+          await auffrischen(L);
+          await Pflicht.fragen('Leistung', f.map(y => ({ s: 'P', t: y[1], z: y[2], halt: true })), { folge: 'Die Leistung ist im Gerät gespeichert und bleibt Entwurf. Nach myASI geht sie erst vollständig. Du kannst inzwischen weiterarbeiten.' });
+          return true;
+        }
         const x = eintrag(await katalog(), L.nr);
         if (!confirm(`${L.nr} ${x.name}\n${L.kundeName}, ${api.datumDE(datumVon(L))}, ${zahl(stunden(L))} Std.\n${w.length ? '\nBitte prüfen:\n' + w.map(y => '- ' + y[1]).join('\n') + '\n' : ''}\nSind die Zeiten tatsächlich angefallen und alles in Ordnung?`)) return true;
         await Vorgang.abschliessen({ was: 'Leistung', okSchonGefragt: true, sync: () => api.sync({ art: 'leistung', id: L.id }), render: api.render, toast: api.toast,

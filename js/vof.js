@@ -20,13 +20,13 @@ const Vof = (() => {
     const { e } = api, dis = zu ? 'disabled' : '', fs = fotosVon(fotos, x.id), kurz = x.notiz.replace(/\s+/g, ' ').trim();
     const knopf = (v, t, an) => `<button type="button" data-act="vofFrist" data-id="${e(x.id)}" data-v="${v}" aria-pressed="${an}">${t}</button>`;
     return `<details class="card vof" data-vofkarte="${e(x.id)}" ${auf === x.id ? 'open' : ''}>
-      <summary><b>${i + 1}. ${e(x.bereich)}</b> <span class="vof-t">${kurz ? e(kurz.length > 70 ? kurz.slice(0, 69) + '…' : kurz) : '<span class="badge warn">Notiz fehlt</span>'}</span>
+      <summary><b>${i + 1}. ${e(x.bereich)}</b> <span class="vof-t">${kurz ? e(kurz.length > 70 ? kurz.slice(0, 69) + '…' : kurz) : '<span class="badge warn">Notiz offen</span>'}</span>
         <span class="mut">${fs.length} Foto${fs.length === 1 ? '' : 's'}${fristText(x) ? ' · ' + e(fristText(x)) : ''}${x.wer ? ' · ' + e(x.wer) : ''}</span></summary>
       ${fs.length ? `<div class="prthumbs">${fs.map(f => `<img data-fthumb="${e(f.id)}" data-foto="${e(f.id)}" ${dis ? 'data-fotoweg="0"' : ''} alt="Foto ${f.nr}" title="antippen: öffnen">`).join('')}</div>` : ''}
       ${zu ? '' : `<div class="row vof-foto"><label class="btn ye grow">${fs.length ? 'Weiteres Foto' : 'Foto aufnehmen'}<input type="file" accept="image/*" capture="environment" hidden data-act="foto" data-kamera="1" data-vofref="${e(x.id)}"></label>
         <label class="btn">aus Galerie<input type="file" accept="image/*" multiple hidden data-act="foto" data-vofref="${e(x.id)}"></label></div>`}
-      <label class="f"><span>Was ist festgestellt? (Zustand, Stelle)</span><textarea rows="3" data-vof="notiz" data-id="${e(x.id)}" placeholder="z. B. Paletten im Fluchtweg Halle 2, Durchgang nur noch etwa 60 cm" ${dis}>${e(x.notiz)}</textarea></label>${Dik.knopf(`[data-vof="notiz"][data-id="${x.id}"]`, zu)}
-      <label class="f"><span>Was ist zu tun? (Maßnahme, steht im Kurzbericht)</span><textarea rows="2" data-vof="massnahme" data-id="${e(x.id)}" placeholder="z. B. Fluchtweg sofort freiräumen und dauerhaft frei halten" ${dis}>${e(x.massnahme || '')}</textarea></label>${Dik.knopf(`[data-vof="massnahme"][data-id="${x.id}"]`, zu)}
+      <label class="f"><span>Was ist festgestellt? (Zustand, Stelle)</span><textarea rows="3" data-vof="notiz" data-id="${e(x.id)}" data-pf="F" placeholder="z. B. Paletten im Fluchtweg Halle 2, Durchgang nur noch etwa 60 cm" ${dis}>${e(x.notiz)}</textarea></label>${Dik.knopf(`[data-vof="notiz"][data-id="${x.id}"]`, zu)}
+      <label class="f"><span>Was ist zu tun? (Maßnahme, steht im Kurzbericht)</span><textarea rows="2" data-vof="massnahme" data-id="${e(x.id)}" data-pf="G" placeholder="z. B. Fluchtweg sofort freiräumen und dauerhaft frei halten" ${dis}>${e(x.massnahme || '')}</textarea></label>${Dik.knopf(`[data-vof="massnahme"][data-id="${x.id}"]`, zu)}
       <label class="f"><span>Bereich</span><select data-vof="bereich" data-id="${e(x.id)}" ${dis}>${[...new Set([...(b.bereiche || []), x.bereich])].map(y => `<option ${y === x.bereich ? 'selected' : ''}>${e(y)}</option>`).join('')}<option value="__neu">+ neuer Bereich</option></select></label>
       <label class="f"><span>Zuständig im Betrieb</span><input type="text" list="vofPersonen" data-vof="wer" data-id="${e(x.id)}" value="${e(x.wer)}" autocomplete="off" placeholder="Name oder Funktion" ${dis}></label>
       ${zu ? (fristText(x) ? `<p class="mut">Frist: ${e(fristText(x))}</p>` : '') : `<div class="f"><span class="mut">Frist</span><div class="seg" role="group" aria-label="Frist">${knopf('sofort', 'sofort', !!x.sofort)}${FRISTEN.map(([n, t]) => knopf(n, t, !x.sofort && x.frist === plusTage(b.datum, n))).join('')}</div></div>
@@ -127,14 +127,17 @@ const Vof = (() => {
     ];
   }
 
-  // Vor dem Abschließen: Hinweis auf Unvollständiges, '' = nichts zu melden
-  async function hinweis(besuchId) {
+  // Vor dem Abschließen: fehlende Angaben für Pflicht.fragen
+  async function luecken(besuchId) {
     await allesSichern();
     const b = await DB.get('besuche', besuchId), fotos = (await DB.byIndex('dateien', 'besuch', besuchId)).filter(f => f.art === 'foto');
     const ohne = liste(b).map((x, i) => [x, i + 1]).filter(([x]) => !x.notiz.trim());
-    const leer = ohne.filter(([x]) => !fotosVon(fotos, x.id).length).map(x => x[1]), nurFoto = ohne.map(x => x[1]).filter(n => !leer.includes(n));
-    return [nurFoto.length ? `Ohne Notiz: Feststellung ${nurFoto.join(', ')}. Sie wird als „nicht verifiziert“ übernommen.` : '',
-      leer.length ? `Ohne Notiz und Foto: Feststellung ${leer.join(', ')}. Sie wird nicht übertragen.` : ''].filter(Boolean).join('\n');
+    const leer = ohne.filter(([x]) => !fotosVon(fotos, x.id).length), nurFoto = ohne.filter(x => !leer.includes(x));
+    const mass = liste(b).map((x, i) => [x, i + 1]).filter(x => !leer.includes(x) && !leer.some(y => y[1] === x[1]) && !(x[0].massnahme || '').trim());
+    const l = (s, xs, text, feld) => xs.length && { s, t: text(xs.map(x => x[1]).join(', ')), z: `[data-vof="${feld}"][data-id="${xs[0][0].id}"]` };
+    return [l('G', mass, n => `Maßnahme zu Feststellung ${n}. Sie lässt sich am PC nachtragen.`, 'massnahme'),
+      l('F', nurFoto, n => `Notiz zu Feststellung ${n}. Sie wird als „nicht verifiziert“ übernommen.`, 'notiz'),
+      l('F', leer, n => `Notiz oder Foto zu Feststellung ${n}. Sie wird sonst nicht übertragen.`, 'notiz')].filter(Boolean);
   }
 
   // Für die Begehungsdatei; fotos = übertragene Fotos mit Dateinamen
@@ -155,5 +158,5 @@ const Vof = (() => {
       else if (auf === d.dataset.vofkarte) auf = null;
     }, true);
   }
-  return { init, block, aktion, geaendert, fotoZiel, hinweis, daten, sichern: allesSichern };
+  return { init, block, aktion, geaendert, fotoZiel, luecken, daten, sichern: allesSichern };
 })();

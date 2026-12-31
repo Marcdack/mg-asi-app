@@ -48,28 +48,28 @@ const Ang = (() => {
     const fest = r.l.filter(x => !x.p.wahl), fk = r.fahrt;
     return { nr, datum, gueltig: plusTage(datum, tage(b, c)), firma: s.kalkFirma || U().vorgabeFirma(b, c),
       an: { name: f.name || '', anschrift: f.anschrift || '', person: f.person || '', kontakt: f.kontakt || '', fuss: [f.name, f.anschrift, ...firmaFelder(f).filter(q => ['kontakt', 'register', 'leitung', 'aufsicht', 'ustId', 'haftung'].includes(q[0]) && str(f[q[0]])).map(q => q[0] === 'kontakt' ? f.kontakt : `${q[1].replace(/: Gericht und Nummer|, falls vorhanden|: Versicherer.*$/g, '').replace(/^Alle /, '')}: ${f[q[0]]}`)].filter(x => str(x)).join(' · ') },
-      empf: empfaenger(b, k), anrede: str(s.ang_anrede) || 'Sehr geehrte Damen und Herren,', bau: [['Bauvorhaben', s.name || ''], ['Ort', B().adresse(b)], ['Bauherr', s.bauherr || ''], ['Ausführungszeit', s.beginn && s.ende ? `${api.datumDE(s.beginn)} bis ${api.datumDE(s.ende)}` : '']].filter(x => str(x[1])),
+      empf: empfaenger(b, k) + (anschriftFehlt(b, k) ? '\nAnschrift offen' : ''), anrede: str(s.ang_anrede) || 'Sehr geehrte Damen und Herren,', bau: [['Bauvorhaben', s.name || ''], ['Ort', B().adresse(b)], ['Bauherr', s.bauherr || ''], ['Ausführungszeit', s.beginn && s.ende ? `${api.datumDE(s.beginn)} bis ${api.datumDE(s.ende)}` : '']].filter(x => str(x[1])),
       einzeln, zeilen: fest.map(zeile), wahl: r.l.filter(x => x.p.wahl).map(zeile), gesamt: einzeln ? null : { menge: r.g === 'std' ? `${de(r.summe)} h` : r.g === 'mon' && r.zeit ? `${r.zeit.monate} Monate` : r.g === 'proz' ? `${str(s.kalkWert)} % der Bausumme` : 'pauschal', gp: r.hon === null ? 'offen' : eur(r.hon) },
-      fahrt: fk.btr ? { text: fk.kurz, gp: eur(fk.btr) } : { text: fk.btr === 0 ? 'Fahrtkosten sind enthalten.' : '', gp: '' }, summe: r.netto === null ? 'offen' : eur(r.netto), klein: r.klein, ust: r.ust ? `zuzüglich ${de(r.ust)} % Umsatzsteuer` : '', ustB: r.brutto === null ? '' : eur(Math.round((r.brutto - r.netto) * 100) / 100), brutto: r.brutto === null ? '' : eur(r.brutto), steuer: r.klein ? KLEIN : '', betrag: r.brutto ?? r.netto,
+      fahrt: fk.btr ? { text: fk.kurz, gp: eur(fk.btr) } : { text: fk.btr === 0 ? 'Fahrtkosten sind enthalten.' : 'noch nicht berechnet', gp: fk.btr === 0 ? '' : 'offen' }, summe: r.netto === null ? 'offen' : eur(r.netto), klein: r.klein, ust: r.ust ? `zuzüglich ${de(r.ust)} % Umsatzsteuer` : '', ustB: r.brutto === null ? '' : eur(Math.round((r.brutto - r.netto) * 100) / 100), brutto: r.brutto === null ? '' : eur(r.brutto), steuer: r.klein ? KLEIN : '', betrag: r.brutto ?? r.netto,
       abs: [['', [textPau(b, c, r), fk.btr ? '' : fk.btr === 0 ? 'Fahrtkosten sind in den Preisen enthalten.' : ''].filter(Boolean).join(' ')], ...['mehr', 'mit', 'grenze', 'beding'].map(q => [TEXTE.find(x => x[0] === q)[1], text(b, c, r, q)])].filter(x => x[1]),
       kopf: s.ang_kopf || '', unterlagen: da(b.unterlagen).map(x => x.name + (str(x.stand) ? `, Stand ${str(x.stand)}` : '')), ein: text(b, c, r, 'ein'), schluss: text(b, c, r, 'schluss') };
   }
+  const anschriftFehlt = (b, k) => { const z = empfaenger(b, k).split('\n').filter(x => x.trim()); return z.length < 2 || !/\b\d{4,5}\b/.test(z.slice(1).join(' ')); };
   const tage = (b, c) => { const n = U().zahl(str(b.stamm.ang_tage) || str(c.ang_tage)); return n === null ? 30 : Math.round(n); };
-  // Was ein Angebot verhindert und worauf nur hinzuweisen ist
+  // Fehlende Pflichtangaben und Hinweise. Mit Lücken wird das Angebot als unvollständiger Entwurf abgelegt
   async function pruefen(b, k, c) {
-    const { rechne, firmaVon, firmaFehlt } = U(), r = rechne(b, c), f = firmaVon(b, c), sperre = [], hin = [], nr = str(b.stamm.ang_nr);
-    if (!str(b.stamm.name)) sperre.push('Bezeichnung der Baustelle fehlt');
-    if (!r.l.some(x => !x.p.wahl)) sperre.push('Keine Leistung in der Kalkulation');
-    const offen = r.l.filter(x => x.btr === null && (r.g === 'pos' || x.p.wahl)); for (const x of offen) sperre.push(`${x.p.titel || 'Leistung ohne Bezeichnung'}: ${x.weg}`);
-    if (r.g !== 'pos' && r.hon === null) sperre.push(`Gesamtpreis: ${r.hweg}`); if (r.g === 'std' && r.stdOffen) sperre.push('Bei einer Leistung fehlen die Stunden');
-    if (r.fahrt.btr === null) sperre.push(`Fahrtkosten: ${r.fahrt.weg}`);
-    const fe = firmaFehlt(f).filter(x => x !== 'Umsatzsteuer' || !['19', 'k'].includes(b.stamm.kalkUst)); if (!f.name) sperre.push('Auftragnehmer fehlt'); else if (fe.length) sperre.push(`Auftragnehmer ${f.name}: ${fe.join(', ')} fehlt`);
-    { const z = empfaenger(b, k).split('\n').filter(x => x.trim()); if (z.length < 2 || !/\b\d{4,5}\b/.test(z.slice(1).join(' '))) sperre.push('Anschrift des Auftraggebers fehlt'); }
-    if (nr && await vergeben(nr)) sperre.push(`Angebotsnummer ${nr} ist schon vergeben`);
+    const { rechne, firmaVon, firmaFehlt } = U(), r = rechne(b, c), f = firmaVon(b, c), ka = '#unt/' + b.id, luecken = Bau.teile.luecken(b, true), hin = [], fehlt = (t, h, z) => luecken.push({ s: 'P', t, h, z }), nr = str(b.stamm.ang_nr);
+    if (!r.l.some(x => !x.p.wahl)) fehlt('Mindestens eine Leistung', ka, '#untPos');
+    const offen = r.l.filter(x => x.btr === null && (r.g === 'pos' || x.p.wahl)); for (const x of offen) fehlt(`${x.p.titel || 'Leistung ohne Bezeichnung'}: ${x.weg}`, ka, `[data-unta^="${x.p.id}."].pflicht, [data-unta^="${x.p.id}."]`);
+    if (r.g !== 'pos' && r.hon === null) fehlt(`Gesamtpreis: ${r.hweg}`, ka, '#untSumme'); if (r.g === 'std' && r.stdOffen) fehlt('Stunden bei einer Leistung', ka, '[data-unta].pflicht');
+    if (r.fahrt.btr === null) fehlt(`Fahrtkosten: ${r.fahrt.weg}`, ka, '[data-unts="entfernung"]');
+    const fe = firmaFehlt(f).filter(x => x !== 'Umsatzsteuer' || !['19', 'k'].includes(b.stamm.kalkUst)); if (!f.name) fehlt('Auftragnehmer', ka, '[data-unts="kalkFirma"]'); else if (fe.length) fehlt(`Auftragnehmer ${f.name}: ${fe.join(', ')}`, '#unt/kalk', '[data-untc^="firmen."].pflicht');
+    { if (anschriftFehlt(b, k)) fehlt('Anschrift des Auftraggebers', '#ang/' + b.id, '[data-unts="ang_empf"]'); }
+    if (nr && await vergeben(nr)) hin.push({ t: `Angebotsnummer ${nr} ist schon vergeben, die App nimmt die nächste freie`, z: '[data-unts="ang_nr"]' });
     if (r.l.some(x => !str(x.p.titel))) hin.push('Eine Leistung hat keine Bezeichnung');
     if (Unt.annahmenOffen) { const n = await Unt.annahmenOffen(b); if (n) hin.push(`${n === 1 ? '1 Vorschlag' : n + ' Vorschläge'} aus den Kundenunterlagen noch nicht entschieden`); }
     if (!b.stamm.beginn || !b.stamm.ende) hin.push('Bauzeit nicht angegeben');
-    return { sperre, hin };
+    return { luecken, hin };
   }
 
   // ---------- Word ----------
@@ -96,6 +96,7 @@ const Ang = (() => {
     const bogen = (await Unt.boegen())[m.firma];
     const { par, run, txt, titel, tabelle } = Word, DD = Word.dokument(), { fertig } = DD, O = [], re = (t, o = {}) => ({ t, jc: 'right', ...o }), h = t => titel(t, { sz: 24, before: 180 });
     if (vorschau) O.push(txt('VORSCHAU, noch kein gültiges Angebot', { b: 1, c: 'C62F22', sz: 18, after: 120 }));
+    else if (m.unvollst) O.push(txt('ENTWURF, unvollständig, noch kein gültiges Angebot. Mit „offen“ gekennzeichnete Angaben fehlen und sind in der Summe nicht enthalten.', { b: 1, c: 'C62F22', sz: 18, after: 120 }));
     if (!bogen) O.push(tabelle([5638, 4000], null, [[{ xml: txt([m.an.name, m.an.anschrift].filter(Boolean).join(' · '), { sz: 15, c: '595959', after: 100 }) + m.empf.split('\n').map(z => txt(z, { after: 0 })).join('') },
       { xml: [['Angebot Nr.', m.nr], ['Datum', api.datumDE(m.datum)], ['Gültig bis', api.datumDE(m.gueltig)], ['Ansprechpartner', m.an.person]].filter(x => x[1]).map(([a, t]) => par(run(a + ': ', { b: 1 }) + run(t), { after: 20 })).join('') }]], OHNE));
     O.push(par(run('Angebot Sicherheits- und Gesundheitsschutzkoordination', { b: 1, sz: 32 }), { before: bogen ? 240 : 480, after: 20 }), txt('Grundlage: § 3 Baustellenverordnung (BaustellV), RAB 30', { sz: 18, c: '595959', after: 120 }));
@@ -106,7 +107,7 @@ const Ang = (() => {
     // Netto, Umsatzsteuer und Gesamtpreis stehen in einer Tabellenzeile: Google Docs trennt sie sonst beim PDF auf zwei Seiten (keepNext wird dort nicht beachtet)
     const ende = [[m.klein ? 'Endpreis' : 'Summe netto', m.summe, 1], ...(m.brutto ? [[m.ust, m.ustB], ['Gesamtpreis brutto', m.brutto, 1]] : [])], spalte = (i, jc) => ({ fill: G.feld, xml: ende.map((x, n) => txt(x[i], { b: x[2], jc, after: n < ende.length - 1 ? 50 : 0 })).join('') });
     const summen = [...[m.gesamt && [`Alle Leistungen, ${m.gesamt.menge}`, m.gesamt.gp], m.fahrt.gp && [`Fahrtkosten: ${m.fahrt.text}`, m.fahrt.gp]].filter(Boolean).map(([t, w]) => [{ t, keep: 1 }, re(w)]), [spalte(0), spalte(1, 'right')]];
-    O.push(h('Leistungen'), tabelle(br, kopf, [...m.zeilen.map(zeile), ...(m.einzeln ? summen.map(([a, w]) => [{ ...a, span: 4 }, w]) : [])], G));
+    O.push(h('Leistungen'), tabelle(br, kopf, [...m.zeilen.map(zeile), ...(m.zeilen.length ? [] : [['', { t: 'Leistungen offen', b: 1 }, ...(m.einzeln ? ['', '', ''] : [''])]]), ...(m.einzeln ? summen.map(([a, w]) => [{ ...a, span: 4 }, w]) : [])], G));
     if (!m.einzeln) O.push(txt('', { after: 60 }), tabelle([7638, 2000], null, summen, G));
     if (m.steuer) O.push(txt(m.steuer, { before: 80 }));
     if (m.wahl.length) O.push(h('Wahlfreie Leistungen'), txt(`Nicht im Gesamtpreis enthalten. Bitte ankreuzen, was zusätzlich beauftragt wird.${m.brutto ? ' Preise netto zuzüglich Umsatzsteuer.' : ''}`), tabelle([600, 6038, 3000], ['', 'Leistung', re('Preis')], m.wahl.map(z => ['☐', leistung(z), re([z.ep && z.menge !== 'pauschal' ? `${z.menge.replace(/ ×$/, '')} × ${z.ep}` : '', z.gp].filter(Boolean).join(' = '))]), G));
@@ -114,7 +115,7 @@ const Ang = (() => {
     if (m.unterlagen.length) O.push(h('Grundlage der Kalkulation'), ...m.unterlagen.map(z => txt('• ' + z, { after: 0 })));
     // Eigene Unterschrift nur, wenn für dieses Angebot gewählt; Auftraggeber, wenn am Handy unterschrieben (siehe unterschrieben)
     const s1 = m.sifa && !vorschau ? await Uf.sifa(true) : null, s2 = m.sigK || null, zelle = async s => ({ xml: s ? par(await Uf.bild(DD, s, 'Unterschrift'), { before: 100, after: 40, keep: 1 }) : txt('', { after: 1000, keep: 1 }) }), unten = t => ({ xml: txt(t || 'Ort, Datum, Unterschrift', { sz: 18, after: 0 }) });
-    O.push(txt(m.schluss, { before: 200, after: 160, keep: 1 }), tabelle([4819, 4819], [m.an.name || 'Auftragnehmer', 'Auftrag erteilt (Auftraggeber)'], [[await zelle(s1), await zelle(s2)], [unten(s1 && `${api.datumDE(m.datum)}, ${B().PERSON}`), unten(s2 && Uf.unter(s2, m.sigName, api.datumDE))]], G));
+    O.push(txt(m.schluss, { before: 200, after: 160, keep: 1 }), tabelle([4819, 4819], [m.an.name || 'Auftragnehmer offen', 'Auftrag erteilt (Auftraggeber)'], [[await zelle(s1), await zelle(s2)], [unten(s1 && `${api.datumDE(m.datum)}, ${B().PERSON}`), unten(s2 && Uf.unter(s2, m.sigName, api.datumDE))]], G));
     if (bogen) return aufBogen(bogen.blob, O.join(''), { 'Empfänger': m.empf, Datum: api.datumDE(m.datum), Angebotsnummer: m.nr, 'Gültig bis': api.datumDE(m.gueltig), Ansprechpartner: m.an.person }, DD.bilder);
     return fertig(O, `${m.an.fuss} · Angebot ${m.nr}`, { sz: 21, kopf: [Kopf.art(m.kopf, 'ohne'), ''] });
   }
@@ -125,13 +126,13 @@ const Ang = (() => {
   // ---------- Ansicht ----------
   const views = { async ang(arg) { const b = arg && await DB.get('baustellen', arg); return b ? blatt(b) : '<p>Baustelle nicht im Gerät. „Alles abgleichen“ holt sie aus Drive.</p>'; } };
   async function blatt(b) {
-    const bogen = await Unt.boegen(), c = await Unt.kalkB(b), k = await B().kundeVon(b) || b.kunde, { sperre, hin } = await pruefen(b, k, c), nr = str(b.stamm.ang_nr) || await nummer(), m = inhalt(b, k, c, nr), s = b.stamm, r = U().rechne(b, c), l = angebote(b);
-    const z = (t, key, ph, rows) => `<label class="f"><span>${t}</span>${rows ? `<textarea rows="${rows}" data-unts="${key}" placeholder="${e(ph)}">${e(s[key] || '')}</textarea>` : `<input type="text" data-unts="${key}" value="${e(s[key] || '')}" placeholder="${e(ph)}">`}</label>`;
+    const bogen = await Unt.boegen(), c = await Unt.kalkB(b), k = await B().kundeVon(b) || b.kunde, { luecken, hin } = await pruefen(b, k, c), nr = str(b.stamm.ang_nr) || await nummer(), m = inhalt(b, k, c, nr), s = b.stamm, r = U().rechne(b, c), l = angebote(b);
+    const z = (t, key, ph, rows) => `<label class="f"><span>${t}</span>${rows ? `<textarea rows="${rows}"${key === 'ang_empf' ? ` data-pf="P" data-pfleer="${luecken.some(x => /^Anschrift/.test(x.t)) ? 1 : 0}"` : ''} data-unts="${key}" placeholder="${e(ph)}">${e(s[key] || '')}</textarea>` : `<input type="text" data-unts="${key}" value="${e(s[key] || '')}" placeholder="${e(ph)}">`}</label>`;
     const drv = i => `https://drive.google.com/file/d/${encodeURIComponent(i)}/view`;
     return `<h2>Angebot</h2><p><a href="#unt/${e(b.id)}">Kalkulation: ${e(s.name || 'Baustelle ohne Bezeichnung')}</a></p><p class="mut">${e(b.kunde.name)} · ${e(kundeArt(b.kunde))} ${B().fuerBadge(b)}</p>
       <div class="card" id="angPruef"><b>${m.brutto ? `${m.summe} netto, ${m.brutto} brutto` : m.klein ? `${m.summe} Endpreis` : `${m.summe} netto`}</b><br><span class="mut">Auftragnehmer: ${e(m.an.name || 'noch keiner')} · ${bogen[m.firma] ? 'mit Briefbogen' : 'ohne Briefbogen, neutrale Gestaltung'}</span>
-        ${sperre.length ? `<p><span class="badge warn">Vor dem Ablegen ergänzen</span></p><ul>${sperre.map(x => `<li>${e(x)}</li>`).join('')}</ul><p><a class="btn" href="#unt/${e(b.id)}">Kalkulation</a> <a class="btn" href="#unt/kalk">Auftragnehmer</a> <a class="btn" href="#bau/${e(b.id)}">Baustelle</a></p>` : '<p><span class="badge ok">vollständig</span></p>'}
-        ${hin.length ? `<p class="mut">Hinweise: ${e(hin.join(', '))}.</p>` : ''}</div>
+        ${luecken.length ? `<p><span class="badge warn">noch nicht vollständig</span></p><ul>${luecken.map(x => `<li>${e(x.t)}</li>`).join('')}</ul><p><a class="btn" href="#unt/${e(b.id)}">Kalkulation</a> <a class="btn" href="#unt/kalk">Auftragnehmer</a> <a class="btn" href="#bau/${e(b.id)}">Baustelle</a></p>` : '<p><span class="badge ok">vollständig</span></p>'}
+        ${hin.length ? `<p class="mut">Hinweise: ${e(hin.map(x => x.t || x).join(', '))}.</p>` : ''}</div>
       <h3>Kopf</h3><div class="card">${z('Auftraggeber mit Anschrift', 'ang_empf', empfaenger({ stamm: {} }, k), 4)}${z('Anrede', 'ang_anrede', 'Sehr geehrte Damen und Herren,')}
         <div class="row"><div class="grow">${z('Angebotsnummer', 'ang_nr', nr)}</div><div class="grow">${z('Gültig, Tage ab Ausstellung', 'ang_tage', String(tage({ stamm: {} }, c)))}</div></div></div>
       <h3>Leistungen</h3>${r.l.map(x => `<div class="card"><b>${e(x.p.titel || 'ohne Bezeichnung')}</b> <span class="mut">${x.btr === null ? '' : e(x.weg)}</span>${x.btr === null ? ` <span class="badge warn">${e(x.weg)}</span>` : ''}
@@ -141,12 +142,12 @@ const Ang = (() => {
       <div class="card">${bogen[m.firma] ? '<p class="mut">Dokumentenkopf: Briefbogen des Auftragnehmers aus Drive.</p>' : Kopf.wahl(s.ang_kopf, 'data-unts="ang_kopf"', '', { std: 'ohne', arten: ['ohne', 'mg'], hinweis: 'Für diesen Auftragnehmer ist kein Briefbogen hinterlegt.' })}<label class="f"><span>Deine Unterschrift im Angebot</span>${B().wahlHtml([['ja', 'einsetzen'], ['nein', 'Feld frei lassen']], s.ang_sifa || '', 'data-unts="ang_sifa"', '', `wie üblich (${B().fuer(b) === 'privat' ? 'einsetzen' : 'Feld frei lassen, Auftrag der SVG'})`)}</label>${mitSifa(b) ? await Uf.sifaZeile() : ''}
         <p><button type="button" class="btn" data-act="angVorschau">Vorschau (Word) herunterladen</button> <button type="button" class="btn ye" data-act="angAblegen">Angebot ablegen &amp; abgleichen</button></p>
         <p class="mut">Ablage im Kundenordner unter ${B().ORDNER}/Baustelle/${ORDNER} als Word. Die App versendet nichts. Ist der Auftraggeber eine Privatperson, bitte Widerrufsbelehrung prüfen (§ 312g BGB), sie ist nicht enthalten.</p></div>
-      <h3>Abgelegte Angebote (${l.length})</h3><div class="list card">${l.map(x => `<div class="lrow"><span class="grow">Nr. ${e(x.nr)} vom ${api.datumDE(x.datum)}<br><span class="mut">${x.betrag === null || x.betrag === undefined ? '' : U().eur(x.betrag)} · gültig bis ${api.datumDE(x.gueltig)}</span><br>${x.docxId ? `<a href="${drv(x.docxId)}" target="_blank" rel="noopener">Word ↗</a>${x.pdfId ? ` <a href="${drv(x.pdfId)}" target="_blank" rel="noopener">PDF ↗</a>` : ''} ${Pdf.knopf(x.docxId, x.pdfId)}` : '<span class="badge">wartet auf Abgleich</span>'}
+      <h3>Abgelegte Angebote (${l.length})</h3><div class="list card">${l.map(x => `<div class="lrow"><span class="grow">Nr. ${e(x.nr)} vom ${api.datumDE(x.datum)} ${Pflicht.badge(x)}<br><span class="mut">${x.betrag === null || x.betrag === undefined ? '' : U().eur(x.betrag)} · gültig bis ${api.datumDE(x.gueltig)}</span><br>${x.docxId ? `<a href="${drv(x.docxId)}" target="_blank" rel="noopener">Word ↗</a>${x.pdfId ? ` <a href="${drv(x.pdfId)}" target="_blank" rel="noopener">PDF ↗</a>` : ''} ${Pdf.knopf(x.docxId, x.pdfId)}` : '<span class="badge">wartet auf Abgleich</span>'}
         ${B().wahlHtml(STAND, x.stand || 'offen', `data-untang="${e(x.id)}.stand"`, '', null)}${auftragHtml(b, x)}</span>${Vorgang.wegKnopf('angWeg', x.id)}</div>`).join('') || '<span class="mut">noch keins</span>'}</div>`;
   }
   // Auftragserteilung am Handy: zusätzliche, unterschriebene Fassung neben dem Angebot, das Angebot selbst bleibt unverändert
   const auftragHtml = (b, x) => x.sigDocxId ? `<br><span class="badge ok">Auftrag am Handy unterschrieben ${x.sigAm ? api.datumDE(x.sigAm.slice(0, 10)) : ''}</span> <a href="https://drive.google.com/file/d/${e(x.sigPdfId || x.sigDocxId)}/view" target="_blank" rel="noopener">ansehen ↗</a> ${Pdf.knopf(x.sigDocxId, x.sigPdfId)}`
-    : x.sig ? '<br><span class="badge">Auftrag unterschrieben, wartet auf Abgleich</span>' : x.docxId && x.m && x.stand !== 'abgelehnt' ? (x.gueltig < heute() ? '<br><span class="mut">Gültigkeit abgelaufen, für eine Unterschrift bitte neu anbieten.</span>' : `<label class="f"><span>Name des Unterzeichners (Druckschrift)</span><input type="text" data-angname="${e(x.id)}"></label>${Uf.feld('ang', b.id + '~' + x.id, null, { wer: 'Auftraggeber' })}`) : '';
+    : x.sig ? '<br><span class="badge">Auftrag unterschrieben, wartet auf Abgleich</span>' : x.docxId && x.m && x.stand !== 'abgelehnt' ? (x.m.unvollst ? '<br><span class="mut">Unvollständiger Entwurf, für eine Unterschrift bitte ergänzen und neu ablegen.</span>' : x.gueltig < heute() ? '<br><span class="mut">Gültigkeit abgelaufen, für eine Unterschrift bitte neu anbieten.</span>' : `<label class="f"><span>Name des Unterzeichners (Druckschrift)</span><input type="text" data-angname="${e(x.id)}"></label>${Uf.feld('ang', b.id + '~' + x.id, null, { wer: 'Auftraggeber' })}`) : '';
   async function aktion(t) {
     const act = t.dataset.act, x = t.dataset.id; if (!act || !act.startsWith('ang')) return false;
     const id = api.aktuell().arg, b = await DB.get('baustellen', id); if (!b) return true;
@@ -155,13 +156,12 @@ const Ang = (() => {
     if (act === 'angWeg') { const q = b.angebote.find(y => y.id === x); if (!Vorgang.entfernenOk({ was: `Angebot ${q.nr}`, imDrive: !!q.docxId, ueberall: true })) return true; await B().baustelle(id, y => { const z = y.angebote.find(w => w.id === x); z.weg = true; delete z.m; z.g = jetzt(); }); await api.render(); return true; }
     if (act !== 'angAblegen') return false;
     if (!k) { api.toast('Kunde ist nicht im Gerät. Bitte „Alles abgleichen“.', 6000); return true; }
-    const { sperre, hin } = await pruefen(b, k, c); if (sperre.length) { api.toast(`Vor dem Ablegen ergänzen: ${sperre.join('; ')}`, 8000); document.getElementById('angPruef').scrollIntoView({ block: 'center' }); return true; }
-    if (hin.length && !confirm('Hinweise:\n- ' + hin.join('\n- ') + '\n\nTrotzdem ablegen?')) return true;
-    await Vorgang.abschliessen({ was: 'Angebot', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen,
+    const { luecken, hin } = await pruefen(b, k, c), ok = await Pflicht.fragen('Angebot', luecken, { hin, kunde: k, folge: 'Das Angebot wird als unvollständiger Entwurf abgelegt, Fehlendes steht darin als „offen“. Für die Abgabe an den Kunden ergänzen und neu ablegen.' }); if (!ok) return true;
+    await Vorgang.abschliessen({ was: 'Angebot', okSchonGefragt: ok === 'weiter', sync: () => api.sync({ art: 'baustelle', id }), render: api.render, toast: api.toast, angekommen: async () => !((await DB.get('baustellen', id)) || { offen: 1 }).offen,
       setzen: async () => {
         // Ein Angebot, das noch nicht in Drive ist (Abgleich fehlgeschlagen), wird ersetzt statt verdoppelt
-        const pend = da(b.angebote).find(y => !y.docxId && !y.weg), fest = str(b.stamm.ang_nr), m = inhalt(b, k, c, fest || (pend && !pend.fest ? pend.nr : await nummer(pend && pend.id))), g = (m.sifa = mitSifa(b), jetzt()), neu = { nr: m.nr, fest: !!fest, datum: m.datum, gueltig: m.gueltig, betrag: m.betrag, m, g };
-        await B().baustelle(id, q => { const y = pend && q.angebote.find(z => z.id === pend.id); if (y) Object.assign(y, neu); else (q.angebote = q.angebote || []).push({ id: DB.id('an'), stand: 'offen', erstellt: g, ...neu }); if (fest) { q.stamm = { ...q.stamm, ang_nr: '' }; q.stammG = g; } });
+        const pend = da(b.angebote).find(y => !y.docxId && !y.weg), fest0 = str(b.stamm.ang_nr), fest = fest0 && await vergeben(fest0) ? '' : fest0; await B().nameSetzen(id); const pfOffen = Pflicht.vermerk(luecken), m = inhalt(await DB.get('baustellen', id), k, c, fest || (pend && !pend.fest ? pend.nr : await nummer(pend && pend.id))), g = (m.sifa = mitSifa(b) && !pfOffen, m.unvollst = !!pfOffen, jetzt()), neu = { pfOffen, nr: m.nr, fest: !!fest, datum: m.datum, gueltig: m.gueltig, betrag: m.betrag, m, g };
+        await B().baustelle(id, q => { const y = pend && q.angebote.find(z => z.id === pend.id); if (y) Object.assign(y, neu); else (q.angebote = q.angebote || []).push({ id: DB.id('an'), stand: 'offen', erstellt: g, ...neu }); if (fest0) { q.stamm = { ...q.stamm, ang_nr: '' }; q.stammG = g; } });
       } });
     await api.render(); return true;
   }

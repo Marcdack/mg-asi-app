@@ -157,7 +157,7 @@ const Kb = (() => {
     await absatz(m.titel, 16, { b: true, nach: 2 });
     await absatz('Grundlage: ' + m.grund, 9, { c: '595959', nach: 6 });
     await tabelle([4.4, 12.6], null, m.kopf.map(([a, b]) => [a, /^Datum/.test(a) ? DE(m.datum) + m.zeit : str(b)]).filter(z => z[1]).map(([a, b]) => [{ t: a, b: true, f: 'F2F2F2' }, b]), { g: 10, min: 18 });
-    const titel = async (t, h) => { platz(h); await absatz(t, 12, { b: true, vor: 9, nach: 3 }); }, offen = 'noch festzulegen', wo = x => x.ort && x.ort !== 'Allgemein' ? `${x.ort}: ${x.text}` : x.text;
+    const titel = async (t, h) => { platz(h); await absatz(t, 12, { b: true, vor: 9, nach: 3 }); }, offen = 'noch festzulegen', wo = x => x.ort && x.ort !== 'Allgemein' ? `${x.ort}: ${x.text || 'offen'}` : x.text || 'offen';
     await titel('Sofort zu erledigen', 90);
     if (m.sofort.length) {
       const z = []; let n = 0;
@@ -192,7 +192,7 @@ const Kb = (() => {
   // Gleicher Inhalt wie das PDF, zum Weiterbearbeiten (Marco 31.12.2026: jedes Dokument in Word). Entsteht ebenfalls ohne Netz.
   async function word(m, { sig = null, sifa = null, name = '', logo = null, am = jetzt() } = {}) {
     const { par, run, txt, Formular } = Word, { F } = Formular, d = Word.dokument(), tag = new Date(am).toLocaleDateString('sv-SE'), offen = 'noch festzulegen';
-    const wo = x => x.ort && x.ort !== 'Allgemein' ? `${x.ort}: ${x.text}` : x.text, foto = async x => {
+    const wo = x => x.ort && x.ort !== 'Allgemein' ? `${x.ort}: ${x.text || 'offen'}` : x.text || 'offen', foto = async x => {
       if (!x.foto) return 'ohne Foto';
       const b = await api.verkleinern(x.foto.blob, 800, .8), g = await d.masse(b); return { xml: par(d.bild(b, g.w, g.h, 3.3 * 360000, 3.3 * 360000, 'Foto'), { after: 0, jc: 'center' }) };
     };
@@ -223,7 +223,7 @@ const Kb = (() => {
     return `<h3>${WAS} für den Kunden</h3><div class="card"><p><a class="btn" href="#kb/${art}~${e(id)}">${f ? `${WAS} öffnen` : `${WAS} erstellen`}</a>${f ? ` <span class="badge ${f.driveId ? 'ok' : ''}">${f.sigAm ? 'unterschrieben' : 'fertig'}</span>` : ''}</p>
       <p class="mut">Sofortmaßnahmen und wichtigste Mängel auf möglichst einer Seite, mit Unterschrift des Kunden. Geht ohne Netz.</p></div>`;
   }
-  const punktHtml = (x, m) => `<div class="ck"><label class="chk"><input type="checkbox" data-kbwahl="${e(x.id)}" ${m.an(x) ? 'checked' : ''} ${x.sofort ? 'disabled' : ''}> <span><b>${e(x.ort || 'ohne Ort')}</b> ${e(x.text || 'ohne Beschreibung')}<br><span class="mut">${x.mass ? 'Maßnahme: ' + e(x.mass) : ''}</span>${x.mass ? '' : '<span class="badge warn">Maßnahme fehlt</span>'}
+  const punktHtml = (x, m) => `<div class="ck"><label class="chk"><input type="checkbox" data-kbwahl="${e(x.id)}" ${m.an(x) ? 'checked' : ''} ${x.sofort ? 'disabled' : ''}> <span><b>${e(x.ort || 'ohne Ort')}</b> ${e(x.text || 'Beschreibung offen')}<br><span class="mut">${x.mass ? 'Maßnahme: ' + e(x.mass) : ''}</span>${x.mass ? '' : `<span class="badge warn">Maßnahme offen</span><em class="pfw">${x.sofort ? 'Pflicht' : 'gesetzlich verlangt'}</em>`}
       <br><span class="mut">${e([x.wer || 'Verantwortlicher fehlt', x.sofort ? (x.foto ? 'mit Foto' : 'ohne Foto') : /^\d{4}-/.test(x.frist || '') ? 'bis ' + DE(x.frist) : x.frist || 'Frist fehlt'].join(' · '))}</span></span></label></div>`;
   async function seite(id) {
     const m = await modell(id); if (!m) return '<p>Die Begehung ist nicht in diesem Gerät. Fertige Kurzberichte liegen in Drive im Ordner der Begehung.</p>';
@@ -244,7 +244,7 @@ const Kb = (() => {
         <p class="mut">Bestätigt nur Übergabe und Besprechung, nicht die Zustimmung zu einzelnen Punkten.</p>
         <p><button type="button" class="btn ${akt ? '' : 'ye'}" data-act="kbFertig" ${akt ? 'disabled' : ''}>${m.ordner ? 'Speichern &amp; abgleichen' : 'Kurzbericht fertigstellen'}</button></p>
         <p class="mut">${m.ordner ? 'Übertragen wird nur der Kurzbericht, in den Ordner der Begehung.' : 'Die Datei liegt danach im Gerät und kann sofort verschickt werden. Nach Drive geht sie zusammen mit der Begehung.'}</p></div>
-      ${f ? `<div class="card" id="kbFertigK"><h3>Fertiger Kurzbericht</h3><p>${standText(f, m)}</p>
+      ${f ? `<div class="card" id="kbFertigK"><h3>Fertiger Kurzbericht</h3><p>${standText(f, m)} ${Pflicht.badge(r)}</p>
         ${akt ? '' : `<p><span class="badge warn">Inhalt oder Unterschrift geändert</span> Die fertige Datei zeigt noch den vorigen Stand. Mit „${m.ordner ? 'Speichern &amp; abgleichen' : 'Kurzbericht fertigstellen'}“ entsteht eine neue Fassung, die alte bleibt erhalten.</p>`}
         ${Dateien.bereitHtml()}
         <p class="row wrap"><button type="button" class="btn ${akt ? 'ye' : ''}" data-act="kbTeilen">Per E-Mail senden (Teilen)</button> <button type="button" class="btn" data-act="kbLaden">PDF herunterladen</button>${f.word ? ' <button type="button" class="btn" data-act="kbWord">Word herunterladen</button>' : ''}</p>
@@ -257,23 +257,23 @@ const Kb = (() => {
 
   // ---------- Knöpfe und Eingaben ----------
   const hier = () => api.aktuell().arg;
-  // Vor Unterschrift und Fertigstellen: Sofortmaßnahmen müssen verständlich sein
-  async function bereit(m) {
-    const l = m.sofort.filter(x => !x.text || !x.mass);
-    if (!l.length) return true;
-    Busy.aus(); await Vorgang.meldung('Sofortmaßnahme unvollständig', `Bitte in der Begehung ergänzen, sonst weiß der Kunde nicht, was sofort zu tun ist:\n${l.map(x => `${x.ort || 'ohne Ort'}: ${!x.text ? 'Beschreibung fehlt' : 'Maßnahme fehlt'}`).join('\n')}`);
-    return false;
+  // Vor Unterschrift und Fertigstellen: Sofortmaßnahmen sollen verständlich sein. Die Texte stehen in der Begehung, dorthin führt „Zum Feld“.
+  const FOLGE = 'Im Kurzbericht steht dafür „offen“, „noch festzulegen“ oder der Verweis auf den ausführlichen Bericht.';
+  function luecken(m) {
+    const h = '#' + m.r.id.replace('~', '/'), feld = (x, f) => ({ h, z: m.art === 'besuch' ? `[data-vof="${f === 'text' ? 'notiz' : 'massnahme'}"][data-id="${x.id}"]` : m.art === 'baub' ? `[data-baum="${x.id.slice(2)}.${f === 'text' ? 'text' : 'massnahme'}"]` : `[data-braf$="${x.id}.${f === 'text' ? 'n' : 'mass'}"]` });
+    const ohne = (f, t, s) => { const l = m.weitere.filter(x => !x[f]); return l.length && { s, t: `Weitere Mängel ohne ${t}: ${l.length}`, ...feld(l[0], f === 'mass' ? 'mass' : 'text') }; };
+    return [...m.sofort.flatMap(x => [['text', 'Beschreibung'], ['mass', 'Maßnahme']].filter(([f]) => !x[f]).map(([f, t]) => ({ s: 'P', t: `Sofortmaßnahme ${x.ort || 'ohne Ort'}: ${t}`, ...feld(x, f) }))),
+      ohne('mass', 'Maßnahme', 'G'), ohne('wer', 'Verantwortlichen', 'F'), ohne('frist', 'Frist', 'F')].filter(Boolean);
   }
+  const bereit = m => Pflicht.fragen('Kurzbericht', luecken(m).filter(x => x.s === 'P'), { folge: FOLGE });
   const logoFuer = async m => m.r.logo ? Logo.bild(m.k) : null;
   async function fertigstellen(id) {
-    await kette; const m = await modell(id); if (!m || !(await bereit(m)) || (m.r.logo && await Logo.fehlt(true, m.k))) return;
+    await kette; const m = await modell(id); if (!m || (m.r.logo && await Logo.fehlt(true, m.k))) return;
     const sig = Uf.gilt(m.r.sig, m.ab), sifa = await Uf.sifa(true), hin = [...m.hinweise]; Busy.aus();
-    const ohne = m.weitere.filter(x => !x.mass || !x.wer || !x.frist).length;
-    if (ohne) hin.push(`${ohne} ${ohne === 1 ? 'Mangel' : 'Mängel'} ohne Maßnahme, Verantwortlichen oder Frist`);
     if (m.sofort.some(x => !x.foto)) hin.push('Sofortmaßnahme ohne Foto');
     if (!sifa) hin.push(`${Uf.FEHLT}, das Feld bleibt leer`);
     if (!sig) hin.push('Keine Unterschrift des Kunden, das Feld bleibt für die Unterschrift auf Papier frei'); else if (!str(m.r.name)) hin.push('Name des Unterzeichners fehlt');
-    if (hin.length && !confirm('Hinweise:\n- ' + hin.join('\n- ') + '\n\nTrotzdem fertigstellen?')) return;
+    const luecke = luecken(m), ok = await Pflicht.fragen('Kurzbericht', luecke, { hin, folge: FOLGE, kunde: m.k }); if (!ok) return;
     let seiten = 0;
     const setzen = async () => {
       const am = jetzt(), aus = Busy.an('Kurzbericht wird erstellt …');
@@ -281,13 +281,14 @@ const Kb = (() => {
         const o = { sig, sifa, name: str(m.r.name), logo: await logoFuer(m), am }, p = await pdf(m, o), w = await word(m, o); seiten = p.seiten;
         await aendern(id, r => {
           const uhr = api.uhr(am).replace(':', ''); let datei = `Kurzbericht_${m.datum}_${uhr}.pdf`; for (let i = 2; r.fassungen.some(x => x.datei === datei); i++) datei = `Kurzbericht_${m.datum}_${uhr}-${i}.pdf`;
+          r.pfOffen = Pflicht.vermerk(luecke);
           r.fassungen.push({ am, datei, ab: m.ab, kopf: m.kopfArt, sigAm: sig ? sig.am : '', name: str(m.r.name), blob: p.blob, word: w, driveId: null }); r.ordnerId = m.ordner || r.ordnerId || null;
         });
       } finally { aus(); }
     };
-    if (m.ordner) await Vorgang.abschliessen({ was: WAS, sync: () => api.sync({ art: 'kurz', id }), render: api.render, toast: api.toast, setzen, angekommen: async () => !!letzte(await DB.get('kurzberichte', id)).driveId });
+    if (m.ordner) await Vorgang.abschliessen({ was: WAS, okSchonGefragt: ok === 'weiter', sync: () => api.sync({ art: 'kurz', id }), render: api.render, toast: api.toast, setzen, angekommen: async () => !!letzte(await DB.get('kurzberichte', id)).driveId });
     else {
-      if (!Vorgang.okFrage(WAS)) return; await setzen();
+      if (ok !== 'weiter' && !Vorgang.okFrage(WAS)) return; await setzen();
       await Vorgang.meldung('Kurzbericht fertig', `Die Datei liegt im Gerät (${seiten} ${seiten === 1 ? 'Seite' : 'Seiten'}) und kann jetzt verschickt werden. Nach Drive geht sie zusammen mit der Begehung.`);
     }
     await api.render(); const d = document.getElementById('kbFertigK'); if (d) d.scrollIntoView({ block: 'start' });

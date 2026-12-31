@@ -176,7 +176,7 @@ const GfB = (() => {
     const vorl = p.vorlagen.map(v => e(kurz(v.name))).join(', ') || 'keine Vorlage', datum = api.datumDE(p.kopf.datum);
     return `<div class="lrow"><a href="#gfb/${e(p.id)}"><span class="grow">${mitKunde ? e(p.kunde.name) : datum + (p.bereich ? ' · ' + e(p.bereich) : '')}<br>
         <span class="mut">${mitKunde ? datum + ' · ' : ''}${vorl}</span></span>
-        <span class="badge ${kl}">${e(st)}</span></a>${Vorgang.wegKnopf('gfbLoeschen', p.id)}</div>`;
+        ${Pflicht.badge(p)}<span class="badge ${kl}">${e(st)}</span></a>${Vorgang.wegKnopf('gfbLoeschen', p.id)}</div>`;
   }
   async function uebersicht(arg) {
     const ps = Object.values(await alle()).sort((a, b) => b.geaendert.localeCompare(a.geaendert));
@@ -186,7 +186,7 @@ const GfB = (() => {
     const neu = () => `${s ? '' : `<div class="card"><p>Die Vorlagen sind noch nicht im Gerät. Einmal mit Netz laden, dafür ist die Google-Anmeldung nötig. Danach geht das Ausfüllen auch offline.</p>
         <button class="btn" data-act="gfbSchemaNeu">Vorlagen laden</button></div>`}<div class="card">
         <p class="mut">Kunde wählen. Danach Vorlage(n) aus myASI wählen und die Basis-Checkliste ausfüllen.</p>
-        <div class="row"><select id="gfbKunde" style="flex:1"><option value="">Kunde wählen …</option>
+        <div class="row"><select id="gfbKunde" data-pf="P" style="flex:1"><option value="">Kunde wählen …</option>
           ${kunden.map(k => `<option value="${e(k.id)}">${e(k.name)}${k.typ === 'asd' ? ' (' + e(k.nr || '') + ')' : ' (Individual)'}</option>`).join('')}</select>
           <button class="btn pri" data-act="gfbNeu">Anlegen</button></div>${Vorgang.kundenLeer(kunden, kunden)}</div>`;
     const liste = () => `
@@ -201,6 +201,13 @@ const GfB = (() => {
       { id: 'vorlagen', symbol: 'blatt', titel: 'Vorlagen', klein: s ? 'neu laden' : 'noch nicht geladen', html: vorlagen }]);
   }
 
+  // Frage ohne Antwort, Bemerkung oder Angabe
+  const offenF = (v, q, qi) => !String((v.n || {})[qi] || '').trim() && !(q.feld && String((v.f || {})[qi] || '').trim()) &&
+    ![...q.optionen.map(o => o.cb), ...(q.antwort ? [q.antwort.ja, q.antwort.nein] : []), ...(q.bewertung || []).map(b => b.cb)].some(cb => v.w[cb]);
+  const anzahlOffen = (v, ck) => ck ? ck.fragen.filter((q, qi) => offenF(v, q, qi)).length : 0;
+  const luecken = (p, s) => !p.vorlagen.length ? [{ s: 'P', t: 'Mindestens eine Checkliste', z: '#gfbVorlageWahl', halt: true }] : p.vorlagen.map((v, vi) => {
+    const ck = ckVon(s, v.id), n = anzahlOffen(v, ck); return n && { s: 'G', t: `${kurz(v.name)}: ${n} von ${ck.fragen.length} Fragen offen`, z: `[data-gfbopen="${vi}"] .ck.pflicht` };
+  }).filter(Boolean);
   const kurz = n => String(n || '').replace(/^Ergänzung - /, 'Erg. ').replace(/ ASD$/, '');
 
   async function editor() {
@@ -225,7 +232,7 @@ const GfB = (() => {
         <label class="f"><span>Betriebsteil</span><input type="text" data-gfb="kopf.betriebsteil" value="${e(p.kopf.betriebsteil)}"></label>
         <label class="f"><span>Beratung mit</span><input type="text" data-gfb="kopf.beratungMit" value="${e(p.kopf.beratungMit)}" list="gfbAP"></label>
         <datalist id="gfbAP">${ap.map(x => `<option value="${e(x)}">`).join('')}</datalist>
-        <label class="f"><span>Datum</span><input type="date" data-gfb="kopf.datum" value="${e(p.kopf.datum)}"></label>
+        <label class="f"><span>Datum</span><input type="date" data-pf="P" data-gfb="kopf.datum" value="${e(p.kopf.datum)}"></label>
         <label class="f"><span>Fachkraft für Arbeitssicherheit / Firma</span><input type="text" data-gfb="kopf.sifa" value="${e(p.kopf.sifa)}" placeholder="Name / Firma (wird gemerkt)"></label>
       </div></details>
       <details class="sec" open><summary>2. Vorlagen aus myASI (${p.vorlagen.length})</summary><div class="body">
@@ -234,7 +241,7 @@ const GfB = (() => {
         ${vs.length ? `<h3>Vorschlag</h3>${vs.map(x => `<div class="row"><span class="grow">${e(x.name || x.id)} <span class="mut">(${e(x.grund)})</span></span>
           ${x.ck ? `<button class="btn" data-act="gfbVorlage" data-id="${e(x.id)}">übernehmen</button>` : `<button class="btn" data-act="gfbAnfordern" data-id="${e(x.id)}">fehlt, anfordern</button>`}</div>`).join('')}` : ''}
         <h3>Weitere Vorlage (${s.liste.filter(c => !vorhanden.has(String(c.vorlageId))).length} verfügbar)</h3>
-        <div class="row"><select id="gfbVorlageWahl" style="flex:1"><option value="">Checkliste wählen …</option>
+        <div class="row"><select id="gfbVorlageWahl" ${p.vorlagen.length ? '' : 'data-pf="P" data-pfleer="1"'} style="flex:1"><option value="">Checkliste wählen …</option>
           <optgroup label="GfB-Basis-Checklisten">${wahl(['GfB-Basis'])}</optgroup><optgroup label="GfB-Ergänzungen">${wahl(['GfB-Ergänzung'])}</optgroup></select>
           <button class="btn" data-act="gfbVorlageAdd">hinzufügen</button></div>
         ${s.fehlend.filter(x => !p.anfordern.some(a => gleich(a, x.id))).length ? `<details style="margin-top:10px"><summary class="mut">Vorlage fehlt in der Liste? (${s.fehlend.length} myASI-Vorlagen noch nicht in Drive)</summary>
@@ -247,7 +254,7 @@ const GfB = (() => {
       ${p.vorlagen.map((v, vi) => checkliste(v, vi, ckVon(s, v.id))).join('')}
       <details class="sec" open><summary>${p.vorlagen.length + 3}. Abschluss</summary><div class="body">
         <label class="f"><span>Hinweis an Claude (optional)</span><textarea data-gfb="hinweis" rows="3" placeholder="z. B. Fotos der Begehung vom … berücksichtigen">${e(p.hinweis)}</textarea></label>
-        <p><button class="btn pri" data-act="gfbDrive" ${p.vorlagen.length ? '' : 'disabled'}>Speichern und nach Drive (Word erzeugen)</button></p>
+        <p><button class="btn pri" data-act="gfbDrive">Speichern und nach Drive (Word erzeugen)</button></p>
         ${p.drive.json ? `<p class="mut">Gespeichert in ${e(p.drive.pfad || '050_Gefährdungsbeurteilungen')}: ${Object.entries(p.drive.docx || {}).map(([vid, id]) => `<a href="https://drive.google.com/file/d/${e(id)}/view" target="_blank" rel="noopener">${e(kurz((p.vorlagen.find(v => String(v.id) === vid) || {}).name || vid))}.docx</a> ${Pdf.knopf(id)}`).join(' ')}${p.drive.am ? ' · ' + new Date(p.drive.am).toLocaleString('de-DE') : ''}</p>` : ''}
         <p><button class="btn ye" data-act="gfbPaket" ${p.drive.json ? '' : 'disabled'}>Freigabepaket an Claude</button></p>
         <p class="mut">${asd
@@ -259,7 +266,7 @@ const GfB = (() => {
   function checkliste(v, vi, ck) {
     if (!ck) return `<details class="sec"><summary>${vi + 3}. ${e(v.name)}</summary><div class="body"><p class="mut">Checkliste nicht im Gerät.</p></div></details>`;
     const zahl = Object.values(v.w).filter(Boolean).length;
-    return `<details class="sec" ${v._zu ? '' : 'open'} data-gfbopen="${vi}"><summary>${vi + 3}. ${e(ck.vorlage)} <span class="mut">(${zahl} angekreuzt)</span></summary><div class="body">
+    return `<details class="sec" ${v._zu ? '' : 'open'} data-gfbopen="${vi}"><summary>${vi + 3}. ${e(ck.vorlage)} <span class="mut">(${zahl} angekreuzt, ${anzahlOffen(v, ck)} von ${ck.fragen.length} Fragen offen)</span><span data-pfsum="G"></span></summary><div class="body">
       <p><button class="btn" data-act="gfbLetzte" data-vi="${vi}">Aus letzter Checkliste dieses Kunden übernehmen</button></p>
       ${(() => { let abs = null; return ck.fragen.map((q, qi) => { let h = ''; if (q.abschnitt && q.abschnitt !== abs) { abs = q.abschnitt; h = `<div class="ckl-abs">${e(abs)}</div>`; } return h + frage(v, vi, q, qi); }).join(''); })()}
     </div></details>`;
@@ -272,7 +279,7 @@ const GfB = (() => {
     const bw = q.bewertung ? `<div class="seg" role="group">${q.bewertung.map(b => `<button type="button" data-act="gfbSeg" data-gfbbw="${vi}.${b.cb}.${q.bewertung.map(x => x.cb).join('-')}" aria-pressed="${!!v.w[b.cb]}">${e(b.text)}</button>`).join('')}</div>` : '';
     const frei = !q.optionen.some(o => o.freitext) && /sonst/i.test(q.frage);
     const feld = q.feld ? `<input type="text" style="margin-top:6px" data-gfbf="${vi}.${qi}" value="${e((v.f || {})[qi] || '')}" placeholder="Angabe">` : '';
-    return `<div class="ck"><div class="q">${q.nr ? e(q.nr) + (/[.)]$/.test(q.nr) ? ' ' : '. ') : ''}${e(q.frage)}</div>${opt}${jn}${bw}${feld}
+    return `<div class="ck" data-pf="G" data-pfo data-pfleer="${offenF(v, q, qi) ? 1 : 0}"><div class="q">${q.nr ? e(q.nr) + (/[.)]$/.test(q.nr) ? ' ' : '. ') : ''}${e(q.frage)}</div>${opt}${jn}${bw}${feld}
       ${q.feld ? '' : `<input type="text" class="mut" style="margin-top:6px" data-gfbn="${vi}.${qi}" value="${e(v.n[qi] || '')}" placeholder="${frei ? 'Angabe' : 'Bemerkung (erscheint im Word unter „Ergänzende Angaben“)'}">`}</div>`;
   }
 
@@ -487,7 +494,11 @@ const GfB = (() => {
       const [vi, qi] = el.dataset.gfbn.split('.').map(Number); cur.vorlagen[vi].n[qi] = el.value;
     } else return;
     await sichern(cur);
+    // Offene Fragen nachführen, ohne die Seite neu zu zeichnen
+    const d = el.closest('.ck[data-pfleer]'), b = el.closest('[data-gfbopen]'); if (d && b) { const v = cur.vorlagen[+b.dataset.gfbopen], ck = ckVon(await quellen(), v.id), qi = [...b.querySelectorAll('.ck[data-pfleer]')].indexOf(d); d.dataset.pfleer = offenF(v, ck.fragen[qi], qi) ? '1' : '0'; }
   }
+  // Kunde nachträglich festgelegt (js/pflicht.js)
+  async function umhaengen(altId, fn) { const a = await alle(); for (const id of Object.keys(a)) if (a[id].kundeId === altId) { a[id] = fn(a[id]); a[id].modus = a[id].kunde.typ === 'asd' ? 'neu' : 'nur-drive'; } await DB.setting('gfbPakete', a); cur = null; }
 
   async function aktion(t) {
     const los = async (fn, ok) => { try { await fn(); if (ok) api.toast(ok); } catch (err) { console.error(err); api.toast(err.message || String(err), 7000); } api.render(); return true; };
@@ -503,7 +514,7 @@ const GfB = (() => {
       await sichern(cur); api.render(); return true;
     }
     switch (t.dataset.act) {
-      case 'gfbNeu': { const id = (document.getElementById('gfbKunde') || {}).value; if (!id) { api.toast('Bitte Kunde wählen.'); return true; } location.hash = 'gfb/neu~' + id; return true; }
+      case 'gfbNeu': { let id = (document.getElementById('gfbKunde') || {}).value; if (!id) id = await Pflicht.ohneKunde('#gfbKunde', 'GfB-Checkliste'); if (id) location.hash = 'gfb/neu~' + id; return true; }
       case 'gfbLoeschen': {
         const a = await alle(), p = a[t.dataset.id]; if (!p) { await api.render(); return true; }
         if (!Vorgang.entfernenOk({ was: `GfB-Checkliste ${p.kunde.name} vom ${api.datumDE(p.kopf.datum)}`, imDrive: !!p.drive.json,
@@ -531,7 +542,11 @@ const GfB = (() => {
         return los(() => vorlageAnfordern(id), 'Vorlage angefordert. Im Chat „Aufträge abarbeiten“ schreiben, danach ist sie hier wählbar.');
       }
       case 'gfbLetzte': return los(() => letzteUebernehmen(+t.dataset.vi), 'Angaben übernommen. Bitte prüfen.');
-      case 'gfbDrive': if (!Vorgang.bestaetigen('GfB-Checkliste')) return true; t.disabled = true; return los(() => inDrive(), 'In Drive gespeichert, Word-Dateien erzeugt.');
+      case 'gfbDrive': {
+        const luecke = luecken(cur, await quellen()), ok = await Pflicht.fragen('GfB-Checkliste', luecke, { kunde: await DB.get('kunden', cur.kundeId), ...(cur.vorlagen.length ? { folge: 'Offene Fragen bleiben im Word ohne Kreuz. Die Checkliste bleibt als unvollständig markiert und lässt sich ergänzen.' } : {}) });
+        if (!ok || (ok !== 'weiter' && !Vorgang.bestaetigen('GfB-Checkliste'))) return true;
+        cur.pfOffen = Pflicht.vermerk(luecke);
+      } t.disabled = true; return los(() => inDrive(), 'In Drive gespeichert, Word-Dateien erzeugt.');
       case 'gfbPaket': t.disabled = true; return los(paketAnfordern, 'Freigabepaket angelegt. Im Chat „Aufträge abarbeiten“ schreiben.');
     }
     return false;
@@ -549,5 +564,5 @@ const GfB = (() => {
     const html = []; for (const p of ps) html.push(await zeile(p, false));
     return { anzahl: ps.length, html: html.join('') };
   }
-  return { views, aktion, init, schema, quellen, alle, offen, abgleich, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; }, norm, ausKatalog } };
+  return { views, aktion, init, umhaengen, schema, quellen, alle, offen, abgleich, wordFuellen, kundenListe, _test: { setCur: p => { cur = p; }, norm, ausKatalog } };
 })();

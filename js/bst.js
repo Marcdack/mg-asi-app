@@ -265,7 +265,7 @@ const Bst = (() => {
   }
   async function druckSeite() {
     const w = await druckwahl(), m = masse(w), rolle = w.format === 'rolle', ein = await eintraege(), n = (ein.e && ein.e.naechste) || 1;
-    const zahl = (k, t, v, gr = '') => `<label class="f"><span>${t}</span><input type="text" inputmode="decimal" data-bstd="${k}" ${gr ? `data-gr="${gr}"` : ''} value="${e(String(v).replace('.', ','))}"></label>`;
+    const zahl = (k, t, v, gr = '') => `<label class="f"><span>${t}</span><input type="text" inputmode="decimal" ${['start', 'anzahl'].includes(k) ? 'data-pf="P"' : ''} data-bstd="${k}" ${gr ? `data-gr="${gr}"` : ''} value="${e(String(v).replace('.', ','))}"></label>`;
     return `<h2>Etiketten drucken</h2>
       <div class="hint">Fortlaufende Nummern auf Vorrat. Vor Ort scannst du ein Etikett und ordnest es einem Regal oder einer Leiter zu. Im QR-Code steht nur die Nummer. Das Etikett ist keine Prüfplakette.</div>
       <div class="hint" id="bstKauf"><b>Welche Etiketten kaufen?</b><br>Nimm den Laserdrucker mit <a href="https://www.avery-zweckform.com/produkt/wetterfeste-etiketten-l4778-20" target="_blank" rel="noopener">Avery Zweckform L4778</a>. Das ist wasserfeste Folie mit 48 Etiketten je Bogen und in der App schon voreingestellt. Kaufe nicht die Ausführung „REV“, die ist wieder ablösbar. Mach zuerst den Probedruck auf Normalpapier.</div>
@@ -345,7 +345,11 @@ const Bst = (() => {
       case 'bstProbe': case 'bstDruck': case 'bstNach': {
         const w = await druckwahl(), m = masse(w), rolle = w.format === 'rolle', je = m.sp * m.ze, fehler = pruefeMasse(m, rolle);
         if (fehler) { api.toast(fehler, 6000); return true; }
-        if (!rolle && !(w.start >= 1 && w.start <= je)) { api.toast(`Erstes freies Etikett: bitte 1 bis ${je} eintragen.`, 5000); return true; }
+        {   // fehlende oder unmögliche Angaben: „Zum Feld“ oder mit 1 weiter
+          const start = !rolle && !(w.start >= 1 && w.start <= je), anz = t.dataset.act === 'bstDruck' && !(Number.isInteger(w.anzahl) && w.anzahl >= 1 && w.anzahl <= 500);
+          if (!(await Pflicht.fragen('Etiketten', [start && { s: 'P', t: `Erstes freies Etikett (1 bis ${je})`, z: '[data-bstd="start"]' }, anz && { s: 'P', t: 'Anzahl (1 bis 500)', z: '[data-bstd="anzahl"]' }], { folge: [start && 'Der Druck beginnt beim ersten Etikett des Bogens.', anz && 'Es wird ein Etikett erzeugt.'].filter(Boolean).join(' ') }))) return true;
+          if (start) w.start = 1; if (anz) w.anzahl = 1;
+        }
         if (t.dataset.act === 'bstProbe') { api.speichern(await pdf(folge(0, rolle ? 1 : je), { ...w, start: 1 }, true), 'Etiketten_Probedruck.pdf'); return true; }
         const ein = await eintraege(), naechste = (ein.e && ein.e.naechste) || 1;
         let von, n;
@@ -355,7 +359,6 @@ const Bst = (() => {
           von = a; n = b - a + 1;
         } else {
           n = w.anzahl;
-          if (!(Number.isInteger(n) && n >= 1 && n <= 500)) { api.toast('Anzahl: bitte 1 bis 500 eintragen.', 5000); return true; }
           if (!navigator.onLine) { api.toast('Neue Nummern brauchen Netz.', 5000); return true; }
           await pdf([nummer(0)], w);   // Zusatzzeile und Programmteile prüfen, bevor Nummern verbraucht werden
           await laden(await appDir(), l => { von = (l.e && l.e.naechste) || 1; if (von + n > 99999) throw new Error('Nummernkreis erschöpft.'); l.e = { ...(l.e || {}), naechste: von + n, g: jetzt() }; return true; });

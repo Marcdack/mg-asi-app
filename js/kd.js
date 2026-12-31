@@ -258,8 +258,10 @@ const Kd = (() => {
   }
   const dateiname = n => `${san(n.name)}_${n.f.Stand || n.datum}_${n.zeit.replace(':', '')}.${n.art === 'pdf' ? 'pdf' : 'docx'}`;
   const istAush = v => !!v && v.felder.some(x => x.name === Aush.FELD);
-  const frei = (x, v) => x.frei || (istAush(v) && !spez(x.name).aus);   // Aushang Gesetze: alle weiteren Angaben optional (Marco 31.12.2026)
-  const fehlend = (n, v) => v.felder.filter(x => !frei(x, v) && !wertText(x.name, n.f[x.name])).map(x => x.name);
+  // Verpflichtende Angaben (Liste von Marco am 31.12.2026 freigegeben), alles andere ist optional
+  const NOETIG = [[/Alarmplan|Notfallplan/i, /^(Ersthelfer|Sammelplatz|Durchgangsarzt|Krankenhaus)/], [/^(Erste[- ]Hilfe)/i, /^(Ersthelfer|Rettungsleitstelle|Erste-Hilfe-Material|Verbandkasten|Verbandkästen|Material)/], [/^Brandschutzordnung Teil A/i, /^Sammelplatz/]];
+  const stufe = (n, v, name) => istAush(v) ? (Aush.pflicht(n.f).includes(name) ? 'G' : '') : NOETIG.some(([d, f]) => d.test(n.name.normalize('NFC')) && f.test(name)) ? 'F' : '';
+  const luecken = (n, v) => v.felder.filter(x => stufe(n, v, x.name) && !wertText(x.name, n.f[x.name])).map(x => ({ s: stufe(n, v, x.name), t: x.name, z: `[data-kdf="${x.name}"]` }));
 
   // Dokumente, von denen beim selben Kunden nur eines aushängen soll (Marco 22.12.2026: warnen, nicht sperren)
   const NUR_EINES = [{ muster: /^(Brandschutzordnung Teil A|Brände verhüten)/i, text: 'eine Brandschutzordnung Teil A' }];
@@ -287,7 +289,7 @@ const Kd = (() => {
     }
   };
   const wegKnopf = id => Vorgang.wegKnopf('kdLoeschen', id);
-  const zeile = (n, titel) => `<div class="lrow"><a href="#kd/${e(n.id)}"><span class="grow">${titel}</span><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${wegKnopf(n.id)}</div>`;
+  const zeile = (n, titel) => `<div class="lrow"><a href="#kd/${e(n.id)}"><span class="grow">${titel}</span>${Pflicht.badge(n)}<span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></a>${wegKnopf(n.id)}</div>`;
   const zeileDrive = (x, titel) => `<div class="lrow"><a href="https://drive.google.com/file/d/${e(x.pdfId || x.driveId)}/view" target="_blank" rel="noopener"><span class="grow">${titel}</span><span class="badge ok">in Drive ↗</span></a>${wegKnopf(x.id)}</div>`;
   // Auswahl der hinterlegten Dokumente, nach Gruppen; ohne Kunde nur zur Ansicht
   function auswahl(c, kundeId) {
@@ -312,7 +314,7 @@ const Kd = (() => {
       ...(await eintraegeSichtbar()).filter(x => !ids.has(x.id)).map(x => ({ d: x.datum, h: zeileDrive(x, `${e(x.kundeName)}<br><span class="mut">${e(x.name)} · ${api.datumDE(x.datum)}</span>`) }))]
       .sort((a, b) => b.d.localeCompare(a.d));
     const neu = () => `
-      <div class="card"><label class="f"><span>1. Kunde</span><select id="kdKunde"><option value="">bitte wählen</option>
+      <div class="card"><label class="f"><span>1. Kunde</span><select id="kdKunde" data-pf="P"><option value="">bitte wählen</option>
         ${Vorgang.kundenGruppe('ASD-Kunden (myASI)', opt('asd', true))}${Vorgang.kundenGruppe('Individual-Kunden', opt('ind'))}</select></label>${Vorgang.kundenLeer(kunden, alle)}
         <p class="mut">2. Dokument antippen, vorausgefüllte Angaben prüfen, speichern.</p></div>
       ${auswahl(c, wahl)}`;
@@ -347,7 +349,7 @@ const Kd = (() => {
     const k = await DB.get('kunden', n.kundeId) || {}, v = await vorlage(n.vorlage);
     const zu = n.status !== 'entwurf', dis = zu ? 'disabled' : '';
     const feld = async x => {
-      const { name } = x, opt = frei(x, v), kurz = istAush(v);   // kurz: „optional“ steht schon in der Überschrift
+      const { name } = x, st = stufe(n, v, name);
       if (name === Aush.FELD) return '';   // eigener Abschnitt mit Auswahl
       const s = spez(name), w = n.f[name] || '';
       const vs = name === 'Berufsgenossenschaft' ? BGEN : name === 'Ansprechperson im Betrieb' ? kontakte(k) : UEBERNEHMEN.test(name) || AUSWAHL.test(name) ? [...(await vorschlaege(k, name)).keys()] : [];
@@ -355,8 +357,8 @@ const Kd = (() => {
       const adr = adresse(k);
       const hilfe = zu ? '' : name === 'Durchgangsarzt Name' ? `<a href="${D_ARZT}" target="_blank" rel="noopener">Durchgangsarzt suchen (DGUV) ↗</a>`
         : name === 'Krankenhaus Name' && adr ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Krankenhaus Notaufnahme bei ' + adr)}" target="_blank" rel="noopener">Krankenhaus in der Nähe suchen (Google Maps) ↗</a>` : '';
-      return `<label class="f"><span>${e(name)}${opt && !kurz ? ' (freiwillig)' : ''}${s.allg ? ` · gilt für alle ${k.typ === 'ind' ? 'Individual' : 'ASD'}-Kunden` : ''}${!wertText(name, w) && !opt ? ' <b class="badge warn" data-kdfehlt>fehlt</b>' : ''}</span>
-        <input type="${typ(name)}" data-kdf="${e(name)}" ${kurz && Aush.pflicht(n.f).includes(name) ? 'class="pflicht"' : ''} value="${e(w)}" ${vs.length ? `list="${lid}"` : ''} ${dis}></label>
+      return `<label class="f"><span>${e(name)}${s.allg ? ` · gilt für alle ${k.typ === 'ind' ? 'Individual' : 'ASD'}-Kunden` : ''}</span>
+        <input type="${typ(name)}" data-kdf="${e(name)}" ${st ? `data-pf="${st}"` : ''} value="${e(w)}" ${vs.length ? `list="${lid}"` : ''} ${dis}></label>
         ${vs.length ? `<datalist id="${lid}">${vs.map(x => `<option value="${e(x)}">`).join('')}</datalist>` : ''}${hilfe ? `<p class="mut" style="margin-top:-4px">${hilfe}</p>` : ''}`;
     };
     const stamm = [], weitere = [], warnung = await doppelt(n, k.id ? k : null);
@@ -364,11 +366,11 @@ const Kd = (() => {
     const ordner = ziel(n.gruppe);
     return `<h2>${e(n.name)}</h2>
       <p class="mut">${e(k.name || '')} · ${e(kundeArt(k))}</p>
-      <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span></div>
+      <div class="card"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span> ${Pflicht.badge(n)}${zu ? Pflicht.kasten(n) : ''}</div>
       ${!v ? '<div class="hint">Die Vorlage zu diesem Dokument ist nicht im Gerät oder wurde in Drive umbenannt oder entfernt.<br><button type="button" class="btn" data-act="kdVorlagen" data-busy="Vorlagen werden aus Drive geladen" style="margin-top:6px">Vorlagen laden</button></div>' : ''}
       ${warnung ? `<div class="hint" id="kdDoppelt"><span class="badge warn">Achtung</span> ${e(warnung)}</div>` : ''}
       ${stamm.length ? `<h3>Aus den Kundendaten</h3><div class="card">${stamm.join('')}<p class="mut">Änderungen gelten nur für dieses Dokument, Kundenstamm und myASI bleiben unverändert.</p></div>` : ''}
-      ${weitere.length ? `<h3>Weitere Angaben${istAush(v) ? ' (optional)' : ''}</h3><div class="card">${istAush(v) ? '<p class="mut">Gelb umrandet: gesetzlich verlangte Angaben und der Zugang für Beschäftigte ohne Handy.</p>' : ''}${weitere.join('')}${istAush(v) ? `<div id="aushLeer">${zu ? '' : Aush.leerHtml(n.f, e)}</div>` : ''}<p class="mut">${jePerson(n.gruppe) ? 'Diese Angaben stehen nur in diesem Dokument, die App übernimmt sie nicht in andere. Freiwillige Felder können leer bleiben und von Hand ausgefüllt werden, dann wird kein Name gespeichert. Je Person ein eigenes Dokument anlegen.' : 'Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.'}</p></div>` : ''}
+      ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}${istAush(v) ? `<div id="aushLeer">${zu ? '' : Aush.leerHtml(n.f, e)}</div>` : ''}<p class="mut">${jePerson(n.gruppe) ? 'Diese Angaben stehen nur in diesem Dokument, die App übernimmt sie nicht in andere. Alle Felder können leer bleiben und von Hand ausgefüllt werden, dann wird kein Name gespeichert. Je Person ein eigenes Dokument anlegen.' : 'Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.'}</p></div>` : ''}
       ${istAush(v) ? Aush.html(n.f, dis, e) : ''}
       <h3>Abschluss</h3>
       <div class="card">
@@ -500,13 +502,11 @@ const Kd = (() => {
   }
 
   // ---------- Eingaben und Knöpfe ----------
-  const aushLeer = n => { const d = document.getElementById('aushLeer'); if (d) { d.innerHTML = Aush.leerHtml(n.f, e); const l = Aush.pflicht(n.f); document.querySelectorAll('[data-kdf]').forEach(x => x.classList.toggle('pflicht', l.includes(x.dataset.kdf))); } };
+  const aushLeer = n => { const d = document.getElementById('aushLeer'); if (d) { d.innerHTML = Aush.leerHtml(n.f, e); const l = Aush.pflicht(n.f); document.querySelectorAll('[data-kdf]').forEach(x => { x.dataset.pf = l.includes(x.dataset.kdf) ? 'G' : ''; }); } };
   async function eingabe(el) {
     const id = api.aktuell().arg, name = el.dataset.kdf;
     let weg = false; const n = await aendern(id, x => { if ((x.f[name] || '') !== el.value && x.sigs) { weg = true; delete x.sigs; } x.f[name] = el.value; });
     if (weg) { api.toast('Inhalt geändert: Unterschriften wurden verworfen und sind neu einzuholen.', 6000); await api.render(); return; }
-    const b = el.closest('label').querySelector('[data-kdfehlt]');
-    if (b) b.hidden = !!wertText(name, el.value);
     aushLeer(n);
     if (UEBERNEHMEN.test(name)) {   // Anschrift und Telefon derselben Einrichtung ergänzen, wenn leer
       const k = await DB.get('kunden', n.kundeId);
@@ -517,7 +517,7 @@ const Kd = (() => {
   }
   async function aktion(t) {
     switch (t.dataset.act) {
-      case 'kdErstKunde': { api.toast('Bitte zuerst oben den Kunden wählen.'); const s = document.getElementById('kdKunde'); if (s) s.focus(); return true; }
+      case 'kdErstKunde': { const kid = await Pflicht.ohneKunde('#kdKunde', 'Neues Dokument'); if (kid) { await DB.setting('kdKunde', kid); await api.render(); } return true; }
       case 'kdVorlagen': {
         if (!navigator.onLine) { api.toast('Braucht Netz.'); return true; }
         await Drive.signIn(true); Drive.cacheLeeren();
@@ -530,13 +530,12 @@ const Kd = (() => {
         const n = await DB.get('dokumente', t.dataset.id), v = n && await vorlage(n.vorlage);
         if (!n || n.status !== 'entwurf' || !v) return true;
         if (await Logo.fehlt(n.logo && logoPlatz(n), await DB.get('kunden', n.kundeId))) return true;
-        const f = fehlend(n, v), warnung = await doppelt(n, await DB.get('kunden', n.kundeId));
+        const kunde = await DB.get('kunden', n.kundeId), l = luecken(n, v), warnung = await doppelt(n, kunde);
         Busy.aus();
-        if (warnung && !confirm(`${warnung}\n\nTrotzdem speichern?`)) return true;
-        if (f.length && !confirm(`Noch nicht ausgefüllt:\n${f.join(', ')}\n\nDiese Stellen bleiben im Dokument leer. Trotzdem speichern?`)) return true;
+        if (!(await Pflicht.fragen(n.name, l, { hin: [warnung], kunde, folge: 'Diese Stellen bleiben im Dokument leer und lassen sich von Hand oder später in der App ergänzen. Das Dokument bleibt als unvollständig markiert.' }))) return true;
         await Vorgang.abschliessen({ was: n.name, sync: () => api.sync({ art: 'dokument', id: n.id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('dokumente', n.id)) || {}).status === 'synchronisiert',
-          setzen: async () => { await merken(n, await DB.get('kunden', n.kundeId), v); await aendern(n.id, x => { x.status = 'bereit'; }); } });
+          setzen: async () => { await merken(n, await DB.get('kunden', n.kundeId), v); await aendern(n.id, x => { x.pfOffen = Pflicht.vermerk(l); x.status = 'bereit'; }); } });
         return true;
       }
       case 'kdOeffnen': {

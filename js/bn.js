@@ -80,7 +80,7 @@ const Bn = (() => {
   async function fehlt(k) {
     if (!k || k.typ !== 'asd') return false;
     const v = await vorhanden(k);
-    return !v.alt && !v.drive.length && !v.lokal.some(n => n.status !== 'entwurf');
+    return !v.alt && !v.drive.length && !v.lokal.some(n => n.status !== 'entwurf' && n.sig);
   }
 
   // ---------- Vorbefüllung ----------
@@ -108,6 +108,10 @@ const Bn = (() => {
     await DB.put('nachweise', n);
     return n;
   }
+  const luecken = n => [!(n.f.firma || '').trim() && { s: 'P', t: 'Firma', z: '[data-bnf="firma"]' },
+    !TAETIG.some(x => n.cb[x.k]) && !(n.notiz || '').trim() && { s: 'P', t: 'Mindestens eine Tätigkeit oder eine Notiz', z: '#bnTaetig' },
+    !n.sig && { s: 'P', t: 'Unterschrift des Kunden', z: '#bnSigFeld' }].filter(Boolean);
+  const stand = n => n.status === 'unterschrieben' && !n.sig ? 'ohne Unterschrift, wartet auf Abgleich' : STATUS[n.status];
   // Was der Kunde unterschreibt. Ändert es sich danach, gilt die Unterschrift nicht mehr (wie js/unterschrift.js). Der Name zählt nicht dazu.
   const inhalt = n => JSON.stringify([n.datum, n.beginn, !!n.erstbesuch, n.f, Object.keys(n.cb).filter(k => n.cb[k]).sort(), n.frei, n.notiz]);
   // Änderungen nacheinander speichern (schnelle Eingaben würden sich sonst gegenseitig überschreiben)
@@ -146,16 +150,16 @@ const Bn = (() => {
       const kontakte = (k.ansprechListe || []).filter(p => p.name);
       const cb = (x) => `<label class="chk" ${x.e ? 'style="margin-left:22px"' : ''}><input type="checkbox" data-bncb="${x.k}" ${n.cb[x.k] ? 'checked' : ''} ${dis}> ${e(x.t)}</label>
         ${x.frei ? `<input type="text" data-bnfrei="${x.frei}" value="${e(n.frei[x.frei] || '')}" placeholder="Bezeichnung" ${n.cb[x.k] ? '' : 'hidden'} ${dis} ${x.e ? 'style="margin-left:22px;width:calc(100% - 22px)"' : ''}>` : ''}`;
-      const feld = x => `<label class="f"><span>${e(x.t)}</span><input type="${x.typ || 'text'}" data-bnf="${x.k}" value="${e(n.f[x.k] || '')}" ${x.k === 'teilnehmer' && kontakte.length ? 'list="bnKontakte"' : ''} ${dis}></label>`;
+      const feld = x => `<label class="f"><span>${e(x.t)}</span><input ${x.k === 'firma' ? 'data-pf="P"' : ''} type="${x.typ || 'text'}" data-bnf="${x.k}" value="${e(n.f[x.k] || '')}" ${x.k === 'teilnehmer' && kontakte.length ? 'list="bnKontakte"' : ''} ${dis}></label>`;
       return `<h2>Betreuungsnachweis</h2>
         <p class="mut">${e(k.name || '')} · ASD-Kunde ${e(k.nr || '')}</p>
         <div class="card">
-          <div class="row"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${STATUS[n.status]}</span>${n.erstbesuch ? '<span class="badge">Erstbesuch</span>' : ''}</div>
+          <div class="row"><span class="badge ${n.status === 'synchronisiert' ? 'ok' : ''}">${stand(n)}</span>${Pflicht.badge(n)}${n.erstbesuch ? '<span class="badge">Erstbesuch</span>' : ''}</div>
           ${!v ? `<div class="hint">Die Vorlage ist noch nicht im Gerät. Mit Netz einmal „Vorlage laden“ drücken, danach geht alles auch offline.
             <br><button type="button" class="btn" data-act="bnVorlage" style="margin-top:6px">Vorlage laden</button></div>` : ''}
           ${(n.hinweise || []).map(h => `<div class="hint">${e(h)}</div>`).join('')}
           <div class="row" style="margin-top:10px">
-            <label class="f grow"><span>Datum</span><input type="date" data-bnd="datum" value="${e(n.datum)}" ${dis}></label>
+            <label class="f grow"><span>Datum</span><input type="date" data-pf="P" data-bnd="datum" value="${e(n.datum)}" ${dis}></label>
             <label class="f grow"><span>Beginn</span><input type="time" data-bnd="beginn" value="${e(n.beginn || '')}" ${dis}></label>
           </div>
           <label class="chk"><input type="checkbox" data-bnd="erstbesuch" ${n.erstbesuch ? 'checked' : ''} ${dis}> Erstbesuch</label>
@@ -167,7 +171,7 @@ const Bn = (() => {
           <p class="mut">Änderungen gelten nur für diesen Nachweis, der Kundenstamm und myASI bleiben unverändert.</p>
         </div>
         <h3>Tätigkeit</h3>
-        <div class="card">${KOPF.map(cb).join('')}<hr>${SPALTEN.map(cb).join('')}<hr>${TAETIG.map(cb).join('')}</div>
+        <div class="card">${KOPF.map(cb).join('')}<hr>${SPALTEN.map(cb).join('')}<hr><div id="bnTaetig" ${zu || (n.notiz || '').trim() ? '' : 'data-pf="P"'}>${TAETIG.map(cb).join('')}</div></div>
         <h3>Gesprächsnotiz</h3>
         <div class="card"><textarea data-bnd="notiz" rows="7" ${dis} placeholder="Kurz halten: Die Vorlage hat Platz für etwa 15 Zeilen.">${e(n.notiz || '')}</textarea>
           <p class="mut" id="bnNotizInfo">${notizInfo(n.notiz)}</p></div>
@@ -177,10 +181,10 @@ const Bn = (() => {
           <label class="f"><span>Name des Unterzeichners (Kunde), in Druckschrift</span><input type="text" data-bnd="kundeName" value="${e(n.kundeName || '')}" ${dis}></label>
           ${n.sig ? `<p>Kunde: unterschrieben ${n.sigAm ? 'am ' + new Date(n.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-bnsig="${e(n.id)}" alt="Unterschrift des Kunden">` : ''}
           ${n.status === 'entwurf' ? `${n.sig ? `<p><button type="button" class="btn" data-act="bnSig" data-id="${e(n.id)}">Unterschrift neu einholen</button> <button type="button" class="btn" data-act="bnSigWeg" data-id="${e(n.id)}">Unterschrift verwerfen</button></p>`
-              : `<p><button type="button" class="btn ye" data-act="bnSig" data-id="${e(n.id)}">1. Kunde unterschreiben lassen</button></p>`}
+              : `<p id="bnSigFeld" data-pf="P" data-pfleer="1"><button type="button" class="btn ye" data-act="bnSig" data-id="${e(n.id)}">1. Kunde unterschreiben lassen</button></p>`}
             <p><button type="button" class="btn ${n.sig ? 'ye' : ''}" data-act="bnUnterschrift" data-id="${e(n.id)}">${n.sig ? '2. ' : ''}Speichern &amp; abgleichen</button></p>
             <p class="mut">Ablauf: zuerst die Unterschrift des Kunden einholen, danach „Speichern &amp; abgleichen“. Hochgeladen wird nur dieser Nachweis. Nach dem Speichern ist der Inhalt gesperrt; ändert sich vorher noch etwas, wird die Unterschrift verworfen und muss neu eingeholt werden.</p>`
-            : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>
+            : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">${n.sig ? 'Unterschrift verwerfen und bearbeiten' : 'Wieder bearbeiten'}</button></p>
               ${n.status === 'synchronisiert' ? `<p><button type="button" class="btn" data-act="bnNeu" data-id="${e(n.id)}">Word neu erzeugen (gleicher Inhalt, aktuelle Vorlage)</button></p>` : ''}`}
         </div>
         ${n.ablage ? `<div class="card"><p>Ablage: ${e(n.ablage.pfad)}</p>${n.driveId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a> ${Pdf.knopf(n.driveId, n.pdfId)}${n.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF in Drive</a>` : ''}</p>` : ''}
@@ -231,7 +235,7 @@ const Bn = (() => {
   async function besuchHinweis(b, k) {
     if (!k || k.typ !== 'asd') return '';
     const eigen = (await DB.byIndex('nachweise', 'kunde', k.id)).filter(n => n.besuchId === b.id);
-    if (eigen.length) return `<div class="card"><b>Betreuungsnachweis zu diesem Besuch:</b> ${eigen.map(n => `<a href="#bn/${e(n.id)}">${STATUS[n.status]}</a>`).join(', ')}</div>`;
+    if (eigen.length) return `<div class="card"><b>Betreuungsnachweis zu diesem Besuch:</b> ${eigen.map(n => `<a href="#bn/${e(n.id)}">${stand(n)}</a> ${Pflicht.badge(n)}`).join(', ')}</div>`;
     const f = await fehlt(k);
     return `<div class="${f ? 'hint' : 'card'}">${f ? '<b>Erstbesuch:</b> Für diesen Kunden fehlt noch der Betreuungsnachweis (Pflicht).' : 'Betreuungsnachweis zu diesem Besuch (optional).'}
       <br><a class="btn ${f ? 'ye' : ''}" href="#bn/neu~${e(k.id)}~${e(b.id)}" style="margin-top:6px">Betreuungsnachweis ausfüllen</a></div>`;
@@ -548,22 +552,20 @@ const Bn = (() => {
       case 'bnUnterschrift': {
         const n = await DB.get('nachweise', t.dataset.id);
         if (!n || n.status !== 'entwurf') return true;
-        if (!(n.f.firma || '').trim()) { api.toast('Firma fehlt.'); return true; }
-        if (!TAETIG.some(x => n.cb[x.k]) && !(n.notiz || '').trim()) { api.toast('Bitte mindestens eine Tätigkeit ankreuzen oder eine Notiz eintragen.', 5000); return true; }
-        if (!n.sig) { api.toast('Bitte zuerst „Kunde unterschreiben lassen“.', 5000); return true; }
+        const luecke = luecken(n), ok = await Pflicht.fragen('Betreuungsnachweis', luecke, { kunde: await DB.get('kunden', n.kundeId), folge: 'Die Felder bleiben in der Vorlage leer, das Unterschriftsfeld frei für die Unterschrift auf Papier. Der Nachweis bleibt als unvollständig markiert.' });
+        if (!ok) return true;
         Busy.aus();
-        if (!Vorgang.okFrage('Betreuungsnachweis')) return true;
+        if (ok !== 'weiter' && !Vorgang.okFrage('Betreuungsnachweis')) return true;
         const png = n.sig;
         await Vorgang.abschliessen({ was: 'Betreuungsnachweis', okSchonGefragt: true, sync: () => api.sync({ art: 'nachweis', id: n.id }), render: api.render, toast: api.toast,
           angekommen: async () => ((await DB.get('nachweise', n.id)) || {}).status === 'synchronisiert',
-          setzen: () => aendern(n.id, x => { x.sig = x.sig || png; x.sigAm = x.sigAm || new Date().toISOString(); x.status = 'unterschrieben'; }) });
+          setzen: () => aendern(n.id, x => { x.sig = x.sig || png || null; x.sigAm = x.sig ? x.sigAm || new Date().toISOString() : null; x.pfOffen = Pflicht.vermerk(luecke); x.status = 'unterschrieben'; }) });
         return true;
       }
       case 'bnSig': {   // Unterschrift als eigener Schritt vor dem Speichern (Marco 22.12.)
         const n = await DB.get('nachweise', t.dataset.id);
         if (!n || n.status !== 'entwurf') return true;
-        if (!(n.f.firma || '').trim()) { api.toast('Firma fehlt.'); return true; }
-        if (!TAETIG.some(x => n.cb[x.k]) && !(n.notiz || '').trim()) { api.toast('Bitte mindestens eine Tätigkeit ankreuzen oder eine Notiz eintragen.', 5000); return true; }
+        if (!(await Pflicht.fragen('Betreuungsnachweis', luecken(n).filter(x => x.z !== '#bnSigFeld'), { folge: 'Die Felder bleiben in der Vorlage leer. Der Kunde unterschreibt den Nachweis dann so.' }))) return true;
         Busy.aus();
         const png = await unterschreiben(n, await DB.get('kunden', n.kundeId));
         if (!png) return true;
@@ -578,7 +580,7 @@ const Bn = (() => {
       }
       case 'bnOeffnen': {
         const n = await DB.get('nachweise', t.dataset.id);
-        const txt = n.status === 'synchronisiert'
+        const txt = !n.sig ? 'Nachweis wieder bearbeiten? Beim nächsten Speichern ersetzt die neue Fassung die Word-Datei in Drive.' : n.status === 'synchronisiert'
           ? 'Die Unterschrift des Kunden wird verworfen. Beim nächsten Abgleich ersetzt die neue Fassung die Word-Datei in Drive. Fortfahren?'
           : 'Die Unterschrift des Kunden wird verworfen. Fortfahren?';
         if (!confirm(txt)) return true;

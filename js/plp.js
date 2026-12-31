@@ -4,11 +4,11 @@
 const Plp = (() => {
   const da = l => (l || []).filter(x => !x.weg);
   const STAND = [['ja', 'berücksichtigt'], ['offen', 'offen'], ['nv', 'nicht zutreffend']], NOTIZ = 'Fundstelle, sonst was fehlt, wer, bis wann';
-  const p = (k, t) => ({ k, t, art: 's', opt: STAND, ph: NOTIZ, pflicht: 1 });
+  const p = (k, t) => ({ k, t, art: 's', opt: STAND, ph: NOTIZ, pflicht: 'F', nurRahmen: 1, notizBei: 'offen' });
   const abschnitt = (t, felder) => ({ t, zaehlen: true, felder });
   const abschnitte = [
-    { t: 'Angaben', hin: 'Graue Werte stammen aus der Baustelle. Eine eigene Eingabe geht vor.', felder: [{ k: 'titel', t: 'Bezeichnung', art: 'z', pflicht: 1 }, { k: 'verantw', t: 'Bauherr oder beauftragter Dritter (§ 4 BaustellV)', pflicht: 1, auto: b => b.stamm.dritter || b.stamm.bauherr },
-      { k: 'phase', t: 'Stand der Planung', art: 'z', ph: 'z. B. vor der Ausschreibung, vor der Vergabe' }, { k: 'am', t: 'Geprüft am', art: 'd', pflicht: 1 }, { k: 'mit', t: 'Besprochen mit', ph: 'Bauherr, Planer, Fachplaner' }, { k: 'basis', t: 'Geprüfte Unterlagen', ph: 'Leistungsverzeichnis, Terminplan, Pläne mit Stand' }] },
+    { t: 'Angaben', hin: 'Graue Werte stammen aus der Baustelle. Eine eigene Eingabe geht vor.', felder: [{ k: 'titel', t: 'Bezeichnung', art: 'z', pflicht: 'P' }, { k: 'verantw', t: 'Bauherr oder beauftragter Dritter (§ 4 BaustellV)', pflicht: 'F', auto: b => b.stamm.dritter || b.stamm.bauherr },
+      { k: 'phase', t: 'Stand der Planung', art: 'z', ph: 'z. B. vor der Ausschreibung, vor der Vergabe' }, { k: 'am', t: 'Geprüft am', art: 'd', pflicht: 'F' }, { k: 'mit', t: 'Besprochen mit', ph: 'Bauherr, Planer, Fachplaner' }, { k: 'basis', t: 'Geprüfte Unterlagen', ph: 'Leistungsverzeichnis, Terminplan, Pläne mit Stand' }] },
     abschnitt('Grundsatz 1: Gefährdungen vermeiden, verbleibende gering halten', [
       p('g1lv', 'Räumliche und technische Vorgaben mit Sicherheitseinrichtungen stehen in den Leistungsverzeichnissen'), p('g1ab', 'Arbeitsabläufe räumlich und zeitlich zugeordnet, Bauablauf geplant'),
       p('g1zeit', 'Ausführungsfristen ausreichend bemessen (Jahreszeit, Arbeitsbedingungen, besondere Schwierigkeiten)'), p('g1org', 'Baustellenorganisation vorgegeben, z. B. durch eine Baustellenordnung'),
@@ -26,8 +26,9 @@ const Plp = (() => {
   const punkte = abschnitte.filter(a => a.zaehlen).flatMap(a => a.felder);
   const anzahl = (d, w) => punkte.filter(q => d[q.k] === w).length;
   function pruefen(b, f) {
-    const w = [], pf = Bau.teile.pflichten(b.stamm), hat = typ => da(b.fach).some(x => x.typ === typ), ohne = punkte.filter(q => f.d[q.k] === 'offen' && !(f.d[q.k + '_n'] || '').trim()).length;
-    if (anzahl(f.d, 'offen')) w.push(`Offene Punkte: ${anzahl(f.d, 'offen')}${ohne ? `, davon ${ohne} ohne Notiz` : ''}`);
+    const w = [], pf = Bau.teile.pflichten(b.stamm), hat = typ => da(b.fach).some(x => x.typ === typ), ohne = punkte.filter(q => f.d[q.k] === 'offen' && !(f.d[q.k + '_n'] || '').trim());
+    if (anzahl(f.d, 'offen')) w.push(`Offene Punkte: ${anzahl(f.d, 'offen')}`);
+    if (ohne.length) w.push({ s: 'F', t: `Notiz zu ${ohne.length === 1 ? 'einem offenen Punkt' : ohne.length + ' offenen Punkten'}`, z: `[data-fa="${ohne[0].k}_n"]` });
     if (pf.koordinator && !/SiGeKo/.test(b.stamm.rolle || '')) w.push('Koordinator erforderlich. Seine Bestellung für die Planungsphase bitte prüfen, die App kennt sie nicht.');
     if (pf.sigeplan && !da(b.staende).length) w.push('SiGe-Plan erforderlich, in der App aber noch kein Stand ausgegeben.');
     if (pf.vorankuendigung && !hat('vor')) w.push('Vorankündigung erforderlich, in der App aber noch nicht angelegt.');
