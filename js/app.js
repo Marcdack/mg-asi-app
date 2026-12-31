@@ -122,7 +122,7 @@
     const ord = id => id ? ` <a href="https://drive.google.com/drive/folders/${e(id)}" target="_blank" rel="noopener">öffnen ↗</a>` : '';
     return `<div class="card"><h3>Ablage in Drive</h3><table class="kv"><tbody>
       <tr><td>Begehung und Checkliste</td><td>${e(a.begehung.pfad)}${ord(a.begehung.ordnerId)}</td></tr>
-      ${a.checklisteDocx ? `<tr><td>Checkliste (Word)</td><td><a href="https://drive.google.com/file/d/${e(a.checklisteDocx)}/view" target="_blank" rel="noopener">öffnen ↗</a></td></tr>` : ''}
+      ${a.checklisteDocx ? `<tr><td>Checkliste (Word)</td><td><a href="https://drive.google.com/file/d/${e(a.checklisteDocx)}/view" target="_blank" rel="noopener">öffnen ↗</a> ${Pdf.knopf(a.checklisteDocx)}</td></tr>` : ''}
       ${a.fotos ? `<tr><td>Fotos</td><td>${e(a.fotos.pfad)}${ord(a.fotos.ordnerId)}</td></tr>` : ''}
       ${a.sdb ? `<tr><td>Sicherheitsdatenblätter</td><td>${e(a.sdb.pfad)}</td></tr>` : ''}
       ${a.kundenordnerId ? `<tr><td>Kundenordner</td><td>${ord(a.kundenordnerId).trim()}</td></tr>` : ''}
@@ -389,6 +389,7 @@
   Desktop.init({ e, toast, datumDE, uhr, render: () => render(), besuchStand });
   BA.init({ e, toast, datumDE, uhr, render: () => render() });
   Kopf.init({ e });
+  Pdf.init({ e, toast, render: () => render(), aktuell: () => aktuell, speichern: (b, n) => kopieSpeichern(b, n) });
   Logo.init({ e, toast, render: () => render(), sync: vorgangHochladen, aktuell: () => aktuell });
   Foto.init({ toast, render: () => render(), verkleinern });
   Dik.init({ toast });
@@ -665,6 +666,7 @@
           if (await BA.aktion(t)) return;
           if (await MyASI.aktion(t.dataset.act, t)) return;
           if (await Dateien.aktion(t.dataset.act, t)) return;
+          if (await Pdf.aktion(t)) return;
           if (await GfB.aktion(t)) return;
           if (await Ckl.aktion(t)) return;
           if (await GfBM.aktion(t)) return;

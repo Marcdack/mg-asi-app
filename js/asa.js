@@ -1,6 +1,6 @@
 // ASA-Sitzung (Arbeitsschutzausschuss, § 11 ASiG): Einladung, Protokoll und Maßnahmen für ASD- und Individual-Kunden.
 // Ein Vorgang hat zwei Stufen: „einladung“ (Termin, Teilnehmer, Tagesordnung) und „protokoll“ (Anwesenheit, Unterschriften, Ergebnisse,
-// Maßnahmen). Jede Stufe wird für sich abgeschlossen; Word und PDF liegen in <Kundenordner>/030_ASA-Sitzungen/<Datum>/, daneben der
+// Maßnahmen). Jede Stufe wird für sich abgeschlossen; Word (auf Wunsch PDF) liegt in <Kundenordner>/030_ASA-Sitzungen/<Datum>/, daneben der
 // Datensatz ASA-Sitzung_<Datum>.json, damit ein anderes Gerät weiterarbeiten kann.
 // Nicht erledigte Maßnahmen gehen in die nächste Sitzung desselben Kunden über. Übersicht aller Geräte: myASI/_app/asa_sitzungen.json.
 // Geplante Zeiten stehen in plan, tatsächliche in beginn/ende (HH:MM); nur diese darf das Modul Leistung verwenden.
@@ -251,8 +251,8 @@ const Asa = (() => {
     for (const f of ['driveId', 'pdfId']) if (d[f] && !(await Drive.aktiv(d[f]))) d[f] = null;
     d.driveId = await Drive.upload(name, DOCX, await word(n, k, v), dir, d.driveId || undefined); d.name = name;
     n.dateien = { ...n.dateien, [n.stufe]: d }; await DB.put('sitzungen', n);   // bei Abbruch nicht doppelt anlegen
-    Busy.text('Abgleich: ASA-Sitzung, PDF erzeugen …');
-    try { d.pdfId = await Drive.upload(name.replace(/\.docx$/, '.pdf'), 'application/pdf', await Drive.pdfAusWord(d.driveId, appDir), dir, d.pdfId || undefined); d.pdfFehler = null; }
+    // PDF nur auf Wunsch (Marco 31.12.2026), nur ein schon vorhandenes PDF wird mit erneuert (js/pdf.js)
+    if (d.pdfId) try { Busy.text('Abgleich: ASA-Sitzung, PDF erneuern …'); d.pdfId = await Drive.upload(name.replace(/\.docx$/, '.pdf'), 'application/pdf', await Drive.pdfAusWord(d.driveId, appDir), dir, d.pdfId || undefined); d.pdfFehler = null; }
     catch (err) { console.warn('PDF', err); d.pdfFehler = err.message || String(err); }
     const kk = (await DB.get('kunden', k.id)) || k;
     n.ablage = { pfad: `${await Dateien.kundenPfad(kk)}/${ORDNER}/${n.datum}/${name}`, ordnerId: dir };
@@ -403,7 +403,7 @@ const Asa = (() => {
       <div class="card">${k.typ === 'ind' ? Kopf.wahl(n.kopf, 'data-asakopf', dis) + await Logo.wahl(k, n.logo, 'data-asalogo', dis) : ''}
         ${zu ? `<p><button type="button" class="btn" data-act="asaOeffnen" data-id="${e(id)}">${STUFE[n.stufe]} wieder öffnen und bearbeiten</button></p>`
           : `<p><button type="button" class="btn ye" data-act="asaAbschluss" data-id="${e(id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button>${p ? '' : ` <button type="button" class="btn" data-act="asaProtokoll" data-id="${e(id)}">Ohne Einladung protokollieren</button>`}</p>
-            <p class="mut">${p ? 'Zuerst unterschreiben lassen, dann speichern. ' : ''}Hochgeladen wird nur diese Sitzung, als Word und PDF nach ${ORDNER}.</p>`}
+            <p class="mut">${p ? 'Zuerst unterschreiben lassen, dann speichern. ' : ''}Hochgeladen wird nur diese Sitzung, als Word nach ${ORDNER}.</p>`}
         <p><button type="button" class="btn" data-act="asaWord" data-id="${e(id)}" ${v ? '' : 'disabled'}>Vorschau herunterladen</button> ${Vorgang.wegKnopf('asaWeg', id, 'Aus der App entfernen')}</p></div>`;
   }
   const seg = (act, werte, akt, attr, dis) => `<div class="seg">${werte.map(([w, t]) => `<button type="button" data-act="${act}" data-w="${w}" ${attr} aria-pressed="${akt === w}" ${dis}>${t}</button>`).join('')}</div>`;
@@ -434,13 +434,13 @@ const Asa = (() => {
   }
   function ergebnis(n, k) {
     const link = (id, t, kl = '') => id ? `<a class="btn ${kl}" href="https://drive.google.com/file/d/${e(id)}/view" target="_blank" rel="noopener">${t}</a> ` : '';
-    const teile = d => !d ? '' : `<p>${link(d.pdfId, 'PDF ansehen')}${d.pdfId && navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(d.pdfId)}" data-name="${e(d.name.replace(/\.docx$/, '.pdf'))}" data-mime="application/pdf">PDF teilen</button> ` : ''}${link(d.driveId, 'Word in Drive')}</p>
-      ${d.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(d.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="asaNochmal" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}`;
+    const teile = d => !d ? '' : `<p>${link(d.pdfId, 'PDF ansehen')}${d.pdfId && navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(d.pdfId)}" data-name="${e(d.name.replace(/\.docx$/, '.pdf'))}" data-mime="application/pdf">PDF teilen</button> ` : ''}${link(d.driveId, 'Word in Drive')}${Pdf.knopf(d.driveId, d.pdfId)}</p>
+      ${d.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(d.pdfFehler)}. Das Word ist in Drive.</p>` : ''}`;
     const fertig = n.status === 'synchronisiert';
     return `<div class="card">
       ${n.stufe === 'einladung' ? `<p><button type="button" class="btn ye" data-act="asaProtokoll" data-id="${e(n.id)}">Protokoll beginnen</button></p>` : ''}
       ${fertig ? `<p style="overflow-wrap:anywhere">Ablage: ${e(n.ablage.pfad)}</p>${Dateien.bereitHtml()}${teile(n.dateien[n.stufe])}
-        ${n.stufe === 'einladung' ? `<p><a class="btn" href="${e(mail(n, k))}">E-Mail vorbereiten</a></p><p class="mut">Öffnet dein Mailprogramm mit Empfängern, Betreff und Text. Das PDF bitte selbst anhängen, die App versendet nichts.</p>` : `<p class="mut">Die App versendet nichts. Weitergabe an die Teilnehmer erst nach deiner Kontrolle.</p>`}
+        ${n.stufe === 'einladung' ? `<p><a class="btn" href="${e(mail(n, k))}">E-Mail vorbereiten</a></p><p class="mut">Öffnet dein Mailprogramm mit Empfängern, Betreff und Text. Die Datei bitte selbst anhängen, die App versendet nichts.</p>` : `<p class="mut">Die App versendet nichts. Weitergabe an die Teilnehmer erst nach deiner Kontrolle.</p>`}
         ${n.stufe === 'protokoll' && n.dateien.einladung ? `<p class="mut">Einladung:</p>${teile(n.dateien.einladung)}` : ''}
         <p><a class="btn" href="#dateien/${e(k.id)}~${e(n.ablage.ordnerId)}">Ordner beim Kunden</a></p>` : ''}</div>`;
   }
@@ -529,7 +529,6 @@ const Asa = (() => {
         if (n.status === 'synchronisiert' && !confirm('Beim nächsten „Speichern & abgleichen“ ersetzt die neue Fassung die Dateien in Drive. Unterschriften bleiben erhalten, sie bestätigen die Teilnahme. Fortfahren?')) break;
         await tu(n => { n.status = 'entwurf'; }); break;
       }
-      case 'asaNochmal': await aendern(id, n => { if (n.status === 'synchronisiert') n.status = 'bereit'; }); await api.sync({ art: 'sitzung', id }, true); break;
       case 'asaKonflikt': {
         if (t.dataset.wahl === 'hier') { await tu(n => { n.jsonMod = null; n.konflikt = false; }); api.toast('Dieser Stand gilt. Bitte erneut hochladen.', 5000); break; }
         if (!navigator.onLine) { api.toast('Braucht Netz.'); break; }
