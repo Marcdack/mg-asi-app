@@ -242,5 +242,5 @@ const Info = (() => {
       if (navigator.onLine && await Drive.bereit()) melden().catch(err => console.warn('Gerätestand', err));
     });
   }
-  return { init, views, aktion, block, kurz, standZeile, abschluss, melden, lokal, pruefen, geraeteLaden, standSetzen };
+  return { init, geraet, views, aktion, block, kurz, standZeile, abschluss, melden, lokal, pruefen, geraeteLaden, standSetzen };
 })();

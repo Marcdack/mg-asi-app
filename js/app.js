@@ -421,9 +421,18 @@
   Info.init({ e, toast, datumDE, render: () => render() });
   Menue.init({ e, datumDE, kSchl, navLink });
   Einst.init({ e, kSchl, istInstalliert });
-  Anordnen.init({ toast });
+  Anordnen.init({ e, toast, render: () => render(), teilen: () => kachelnTeilen(), frei: () => !syncLaeuft && !inBearbeitung() && document.visibilityState === 'visible' && (OBEN.includes(aktuell.name) || aktuell.name === 'kunde') && !(document.activeElement && document.activeElement.matches('input,textarea,select')) });
 
   // ---------- Router ----------
+  // Beim Öffnen der App immer die Startseite des Geräts: PC „Desktop“, Handy „Start“, egal was die Adresse sagt.
+  // Neuladen (auch nach Update), Rückkehr von Google, vom System entladene Seite und „in neuem Tab öffnen“ bleiben, wo sie waren.
+  (function startseite() {
+    const [n] = location.hash.slice(1).split('/'), heim = Desktop.istDesk() ? 'desk' : 'start';
+    const nav = performance.getEntriesByType('navigation')[0];
+    const ausApp = !!document.referrer && document.referrer.startsWith(location.origin + location.pathname);
+    const geoeffnet = !!nav && nav.type === 'navigate' && !document.wasDiscarded && !Drive.rueckkehr && !ausApp;
+    if (geoeffnet || !n || n === 'start' || n === 'desk') history.replaceState(null, '', '#' + heim);
+  })();
   let aktuell = { name: 'start', arg: '' };
   async function render() {
     const [name, arg] = (location.hash.slice(1) || (Desktop.istDesk() ? 'desk' : 'start')).split('/');
@@ -445,6 +454,7 @@
     document.querySelectorAll(`[data-nav="${punkt}"]`).forEach(a => a.setAttribute('aria-current', 'page'));
     nachRender(y);
     updSync();
+    Anordnen.fragen().catch(err => console.warn('Anordnung', err));
   }
   async function nachRender(y) {
     const sp = document.getElementById('speicher');
@@ -654,6 +664,7 @@
           if (!(await Drive.weiterleiten({ einrichten: true }))) toast('Google ist gerade nicht erreichbar.', 5000);
           return;
         case 'bleibenAus': Drive.bleibenAus(); toast('Angemeldet bleiben: aus.'); return render();
+        case 'kachelnUebernehmen': await Anordnen.uebernehmen(); await render(); toast('Anordnung übernommen.'); break;
         case 'kachelnZurueck': await Anordnen.alleZurueck(); await render(); toast('Überall gilt wieder die Ausgangsreihenfolge.'); break;
         case 'persist': {
           const ok = navigator.storage && navigator.storage.persist ? await navigator.storage.persist() : false;
@@ -899,6 +910,7 @@
     { name: 'Brandschutz', re: /^brandschutz\.json$/, laden: () => inApp(Bra.uebersicht) },
     { name: 'Fristen und Mängel', re: /^(fristen|Feststellungen_.*|(Regal|Leiter)pruefung_.*)\.json$/, eigene: true, laden: () => inApp(Fri.laden), fehlt: () => Fri.fehlt() },
     { name: 'Link zu Claude', re: /^claude_link\.json$/, laden: () => inApp(Desktop.claudeLinkLaden), nurGeaendert: true, fehlt: async () => Desktop.istDesk() && !(await DB.setting('claudeLink')) },
+    { name: 'Anordnung der Kacheln', re: /^kachelordnung\.json$/, laden: () => inApp(Anordnen.abgleich), nurGeaendert: true, fehlt: () => Anordnen.fehlt() },
     { name: 'Andere Geräte', re: /^Geraet_.*\.json$/, laden: () => Info.geraeteLaden() }
   ];
   // Aufträge und Ergebnisse von Claude: Auftrag_*.json bzw. <auftrag-id>.json, also jede JSON-Datei ohne bekannten anderen Namen
@@ -946,6 +958,15 @@
     try { neu = await prueft; } catch (err) { console.warn('Prüfung', err); }
     finally { prueft = null; updSync(); }
     if (neu) leiseZeichnen();
+  }
+  // Nach „Fertig“ beim Anordnen: nur diese eine Datei. Ohne Netz oder Anmeldung holt es die nächste Prüfung nach (Anordnen.fehlt).
+  async function kachelnTeilen() {
+    if (!navigator.onLine || syncLaeuft || prueft || !(await Drive.bereit()) || syncLaeuft || prueft) return;
+    Drive.hintergrund(true);
+    prueft = inApp(Anordnen.abgleich); updSync();
+    try { await prueft; } catch (err) { console.warn('Anordnung', err); }
+    finally { prueft = null; Drive.hintergrund(false); updSync(); }
+    Anordnen.fragen().catch(err => console.warn('Anordnung', err));
   }
   async function pruefen() {
     geprueft = Date.now();
@@ -1018,7 +1039,8 @@
     ['Fristen und Mängel', 'fristen', () => Fri.laden(c.appDir)],
     ['Aufträge', null, () => Desktop.auftraegeLaden(true)],
     ['Link zu Claude', null, () => Desktop.claudeLinkLaden(c.appDir)],
-    ['Entfernte Einträge', null, () => Desktop.ansichtLaden()]
+    ['Entfernte Einträge', null, () => Desktop.ansichtLaden()],
+    ['Anordnung der Kacheln', null, () => Anordnen.abgleich(c.appDir)]
   ];
 
   // Ein Fehler in einem Schritt hält die übrigen nicht auf, wird am Ende aber genannt. Nach myASI wird nichts geschrieben.
