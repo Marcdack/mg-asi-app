@@ -361,7 +361,7 @@ const Kd = (() => {
         ${logoPlatz(n) ? await Logo.wahl(k, n.logo, 'data-kdlogo', dis) : '<p class="mut">Auf diesem Aushang ist kein Platz für ein Kundenlogo.</p>'}
         ${await sigHtml(n, v, zu)}
         ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="kdAbschluss" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button></p>
-          <p class="mut">Hochgeladen wird nur dieses Dokument, ${n.art === 'pdf' ? 'als PDF' : 'als Word und PDF'} nach ${e(ordner)}.</p>`
+          <p class="mut">Hochgeladen wird nur dieses Dokument, ${n.art === 'pdf' ? 'als PDF' : 'als Word'} nach ${e(ordner)}.</p>`
           : `<p><button type="button" class="btn" data-act="kdOeffnen" data-id="${e(n.id)}">Wieder öffnen und bearbeiten</button></p>`}
         <p><button type="button" class="btn" data-act="kdWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Vorschau herunterladen</button>
           <button type="button" class="btn del" data-act="kdLoeschen" data-id="${e(n.id)}" style="margin-left:8px">Aus der App entfernen</button></p>
@@ -369,11 +369,11 @@ const Kd = (() => {
       ${n.ablage ? `<h3>Übergabe an den Kunden</h3><div class="card"><p style="overflow-wrap:anywhere">Ablage: ${e(n.ablage.pfad)}</p>
         ${n.seitenWarnung ? `<p><span class="badge warn">PDF hat ${e(n.seitenWarnung)} Seiten</span> Vorgesehen: ${v ? e(v.seiten) : 1}. Bitte lange Einträge kürzen.</p>` : ''}
         ${(n.eng || []).length ? `<p><span class="badge warn">Text zu lang</span> Passt nicht ganz ins Feld: ${n.eng.map(e).join('; ')}. Bitte kürzen.</p>` : ''}
-        ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="kdNeu" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}
+        ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p>` : ''}
         ${Dateien.bereitHtml()}
         <p>${n.pdfId ? `<a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF ansehen</a>
           ${navigator.canShare ? `<button type="button" class="btn" data-act="dateiTeilen" data-busy="Datei wird zum Teilen geladen" data-id="${e(n.pdfId)}" data-name="${e(dateiname(n).replace(/\.docx$/, '.pdf'))}" data-mime="application/pdf">PDF teilen</button>` : ''}` : ''}
-          ${n.driveId ? `<a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a>` : ''}
+          ${n.driveId ? `<a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a> ${Pdf.knopf(n.driveId, n.pdfId, v && v.seiten)}` : ''}
           <a class="btn" href="#dateien/${e(k.id)}~${e(n.ablage.ordnerId)}">Ordner beim Kunden</a></p>
         <p class="mut">Die App versendet nichts von selbst.</p></div>` : ''}`;
   }
@@ -410,8 +410,9 @@ const Kd = (() => {
         n.pdfId = await Drive.upload(dateiname(n), 'application/pdf', r.blob, dir, n.pdfId || undefined); n.eng = r.eng;
       } else {
         n.driveId = await Drive.upload(dateiname(n), DOCX, await wordFertig(n, v), dir, n.driveId || undefined);
-        Busy.text(`Abgleich: Kundendokument ${i} von ${offen.length}, PDF erzeugen …`);
-        try {
+        n.seitenWarnung = null;
+        if (n.pdfId) try {   // PDF nur auf Wunsch (Marco 31.12.2026), nur ein schon vorhandenes PDF wird mit erneuert (js/pdf.js)
+          Busy.text(`Abgleich: Kundendokument ${i} von ${offen.length}, PDF erneuern …`);
           const pdf = await Drive.pdfAusWord(n.driveId, appDir);
           const s = await pdfSeiten(pdf);
           n.seitenWarnung = v.seiten && s > v.seiten ? s : null;
@@ -527,10 +528,6 @@ const Kd = (() => {
         await aendern(n.id, x => { x.status = 'entwurf'; delete x.sigs; if ('Stand' in x.f) x.f.Stand = heute(); });
         api.render(); return true;
       }
-      case 'kdNeu': {
-        await aendern(t.dataset.id, x => { if (x.status === 'synchronisiert') x.status = 'bereit'; });
-        await api.sync({ art: 'dokument', id: t.dataset.id }, true); return true;
-      }
       case 'kdWord': {
         await kette;
         const n = await DB.get('dokumente', t.dataset.id);
@@ -573,5 +570,5 @@ const Kd = (() => {
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
     });
   }
-  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, word, werkzeug: { TEILE, parse, ser, absaetze, ersetzen, logoWord }, _test: { felderLesen, pdfSeiten, ziel } };
+  return { views, aktion, init, kundenBlock, abgleich, uebersicht: uebersichtAbgleichen, vorlagenLaden, word, werkzeug: { TEILE, parse, ser, absaetze, ersetzen, logoWord, pdfSeiten }, _test: { felderLesen, pdfSeiten, ziel } };
 })();

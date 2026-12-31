@@ -3,7 +3,7 @@
 // DGUV Information 208-043) oder Leiter (Organisation einmal je Termin + Liste je Leiter, DGUV Information 208-016).
 // Vor Ort: ankreuzen, Bemerkung, Fotos direkt am Prüfpunkt oder frei. Beim Abgleich entstehen in
 // <Kundenordner>/200_Regal und Leiterprüfungen/<Datum>_<Regal|Leiter>/ Fotos, Erfassungsdatei (JSON) und ein
-// Prüfprotokoll als Word und PDF (ENTWURF). Dazu ein Auftrag an Claude (freie Fotos zuordnen, Texte, Endfassung).
+// Prüfprotokoll als Word (ENTWURF). Dazu ein Auftrag an Claude (freie Fotos zuordnen, Texte, Endfassung).
 // Die App schreibt nie nach myASI. Eine Leistungsnummer ist optional und wird nur mitgeschrieben.
 const Pr = (() => {
   let api;
@@ -406,13 +406,13 @@ const Pr = (() => {
               <p><button type="button" class="btn" data-act="prUnterschrift">Unterschrift neu einholen</button> <button type="button" class="btn" data-act="prSigWeg">Unterschrift verwerfen</button></p>`
               : `<p><button type="button" class="btn ye" data-act="prUnterschrift">1. Unterschrift des Auftraggebers einholen</button></p>`}
             <p><button type="button" class="btn ${p.sig ? 'ye' : ''}" data-act="prAbschluss">${p.sig ? '2. ' : ''}Speichern &amp; abgleichen</button></p>
-            <p class="mut">Ablauf: zuerst die Unterschrift des Auftraggebers einholen, danach „Speichern &amp; abgleichen“. Es folgt die Rückfrage, ob alles in Ordnung ist, und die Bestätigung zum Hochladen. Hochgeladen wird nur diese Prüfung (Fotos, Erfassungsdatei, Prüfprotokoll Word und PDF als ENTWURF nach ${e(ORDNER)}). Ändert sich nach der Unterschrift noch etwas, wird sie verworfen und muss neu eingeholt werden.</p>` : ''}
+            <p class="mut">Ablauf: zuerst die Unterschrift des Auftraggebers einholen, danach „Speichern &amp; abgleichen“. Es folgt die Rückfrage, ob alles in Ordnung ist, und die Bestätigung zum Hochladen. Hochgeladen wird nur diese Prüfung (Fotos, Erfassungsdatei, Prüfprotokoll Word als ENTWURF nach ${e(ORDNER)}). Ändert sich nach der Unterschrift noch etwas, wird sie verworfen und muss neu eingeholt werden.</p>` : ''}
           ${p.status !== 'erfassung' ? `<label class="f"><span>Name des Auftraggebers (Druckschrift)</span><input type="text" data-prf="kundeName" value="${e(p.kundeName || '')}" ${p.status === 'synchronisiert' && p.sig ? 'disabled' : ''}></label>
             ${p.sig ? `<p>Auftraggeber: unterschrieben ${p.sigAm ? 'am ' + new Date(p.sigAm).toLocaleString('de-DE') : ''}</p><img class="bn-sig" data-prsig="${e(p.id)}" alt="Unterschrift Auftraggeber">`
               : `<p><button type="button" class="btn" data-act="prUnterschrift">Nachträglich vom Auftraggeber unterschreiben lassen</button></p>`}
             <p><button type="button" class="btn" data-act="prOeffnen">Wieder öffnen und bearbeiten</button></p>` : ''}
           ${p.ablage ? `<p>Ablage: ${e(p.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(p.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>
-            ${p.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(p.docxId)}/view" target="_blank" rel="noopener">Protokoll (Word)</a>${p.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(p.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}
+            ${p.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(p.docxId)}/view" target="_blank" rel="noopener">Protokoll (Word)</a> ${Pdf.knopf(p.docxId, p.pdfId)}${p.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(p.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}
             ${p.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(p.pdfFehler)}</p>` : ''}` : ''}
           <p><button type="button" class="btn" data-act="prWord">Protokoll-Vorschau (Word) herunterladen</button>
             ${Vorgang.wegKnopf('prLoeschen', p.id, 'Aus der App entfernen', 'style="margin-left:8px"')}</p>
@@ -925,7 +925,7 @@ const Pr = (() => {
       daten.ablage = { pfad, ordnerId: dir, kundenordnerId: kid };
       Busy.text(`Abgleich: ${TEIL[p.teil]} ${i} von ${offen.length}, Protokoll erzeugen …`);
       p.docxId = await Drive.upload(dateiname(p, 'docx'), DOCX, await protokoll(p, k, fotos), dir, p.docxId || undefined);
-      try {
+      if (p.pdfId) try {   // PDF nur auf Wunsch (Marco 31.12.2026), nur ein schon vorhandenes PDF wird mit erneuert (js/pdf.js)
         const pdf = await Drive.pdfAusWord(p.docxId, appDir || dir);
         p.pdfId = await Drive.upload(dateiname(p, 'pdf'), 'application/pdf', pdf, dir, p.pdfId || undefined);
         p.pdfFehler = null;
@@ -938,7 +938,7 @@ const Pr = (() => {
         const jetzt = new Date().toISOString();
         const auftrag = { format: 'mg-asi-auftrag/1', id: DB.id('a'), typ: 'pruefbericht', erstellt: jetzt, status: 'offen', kunde: daten.kunde,
           pruefung: { fileId: p.jsonId, teil: p.teil, datum: p.datum, ordnerId: dir, protokollDocx: p.docxId }, kopf: Kopf.art(p.kopf),
-          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word und PDF neben den Entwurf. Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.${zeilen(p).some(z => z.etikett) ? ' Inventar-Etikett (Feld etikett) bei der Leiter bzw. Regalanlage mit angeben.' : ''}${p.logo ? ' Mit Kundenlogo oben rechts (Datei „Logo“ im Kundenordner, bei Standorten ohne eigenes Logo das des Hauptstandorts).' : ''}`,
+          hinweis: `${TEIL[p.teil]}: Protokoll-Entwurf liegt vor. ${frei ? frei + ' Foto(s) ohne Zuordnung per Bildanalyse Prüfpunkten zuordnen (als Vorschlag kennzeichnen). ' : ''}${p.teil === 'regal' ? 'Stammdaten jeder Anlage gegen die Fotos von Belastungs-/Typenschild prüfen (Felder in stammVomSchild stammen aus der Texterkennung im Handy), Abweichungen melden. ' : ''}Mangeltexte und Maßnahmen ausformulieren, Endfassung als Word neben den Entwurf (PDF nur auf Marcos Wunsch). Fotos in der Endfassung verkleinert direkt beim jeweiligen Prüfpunkt, keine Fotosammlung am Ende.${zeilen(p).some(z => z.etikett) ? ' Inventar-Etikett (Feld etikett) bei der Leiter bzw. Regalanlage mit angeben.' : ''}${p.logo ? ' Mit Kundenlogo oben rechts (Datei „Logo“ im Kundenordner, bei Standorten ohne eigenes Logo das des Hauptstandorts).' : ''}`,
           regeln: k.typ === 'ind' ? 'Individual-Kunde: keine Übertragung nach myASI, Ablage nur im Kundenordner unter myASI/Individual_Kunden oder myASI/SVG_SiGeKo.' : 'ASD-Kunde: nach myASI nur nach ausdrücklichem Ja im Chat, je Vorgang. Leistung nur nach Prüfung gegen den Leistungskatalog.',
           ergebnis: null };
         const auf = await Drive.ensureFolder('auftraege', appDir);

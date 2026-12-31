@@ -3,8 +3,9 @@
 // die übrigen Mängel wählt Marco aus. Der Kunde bestätigt nur Übergabe und Besprechung. „Allgemeine Notizen“ kommen nie hinein.
 // Datensatz (Speicher kurzberichte): { id: '<art>~<Begehung>', art: besuch | baub | bra, vid, kundeId, wahl: {Punkt: true|false}, name, logo,
 //   kopf (Dokumentenkopf, sonst wie in der Begehung),
-//   sig: {png, am, ab}, fassungen: [{ am, datei, ab, sigAm, name, blob, driveId }] }. Eine fertige Fassung ändert sich nie mehr: Was der Kunde
-//   bekommt, unterschreibt und was in Drive liegt, ist dieselbe Datei. Nach Änderungen entsteht eine neue Fassung daneben.
+//   sig: {png, am, ab}, fassungen: [{ am, datei, ab, sigAm, name, blob, word, wordId, driveId }] }. Eine fertige Fassung ändert sich nie mehr: Was der Kunde
+//   bekommt, unterschreibt und was in Drive liegt, ist dasselbe PDF.
+//   Das Word daneben hat denselben Inhalt und ist zum Weiterbearbeiten. Nach Änderungen entsteht eine neue Fassung daneben.
 // Die Ablage folgt der Begehung: Der Ordner entsteht mit deren Abgleich, danach geht auch der Kurzbericht hoch.
 const Kb = (() => {
   let api;
@@ -187,6 +188,32 @@ const Kb = (() => {
     return { blob: new Blob([await doc.save()], { type: 'application/pdf' }), seiten: alle.length };
   }
 
+  // ---------- Word ----------
+  // Gleicher Inhalt wie das PDF, zum Weiterbearbeiten (Marco 31.12.2026: jedes Dokument in Word). Entsteht ebenfalls ohne Netz.
+  async function word(m, { sig = null, sifa = null, name = '', logo = null, am = jetzt() } = {}) {
+    const { par, run, txt, Formular } = Word, { F } = Formular, d = Word.dokument(), tag = new Date(am).toLocaleDateString('sv-SE'), offen = 'noch festzulegen';
+    const wo = x => x.ort && x.ort !== 'Allgemein' ? `${x.ort}: ${x.text}` : x.text, foto = async x => {
+      if (!x.foto) return 'ohne Foto';
+      const b = await api.verkleinern(x.foto.blob, 800, .8), g = await d.masse(b); return { xml: par(d.bild(b, g.w, g.h, 3.3 * 360000, 3.3 * 360000, 'Foto'), { after: 0, jc: 'center' }) };
+    };
+    const B = [Formular.kopf(m.titel, m.grund), Formular.daten(m.kopf.map(([a, b]) => [a, /^Datum/.test(a) ? DE(m.datum) + m.zeit : str(b)]).filter(z => z[1])), Formular.titel('Sofort zu erledigen')];
+    if (m.sofort.length) {
+      const z = []; let n = 0;
+      for (const x of m.sofort) z.push([{ t: String(++n), b: 1, fill: F.rot }, wo(x), x.mass || offen, x.wer || offen, await foto(x)]);
+      B.push(Formular.raster([.9, 4.9, 5, 2.5, 3.7], ['Nr.', 'Festgestellt', 'Maßnahme', 'Verantwortlich', 'Foto'], z));
+    } else B.push(txt('Bei der Begehung wurde keine Gefahr festgestellt, die sofortiges Handeln erfordert.', { sz: 20 }));
+    B.push(Formular.titel('Weitere wichtige Mängel'));
+    if (m.weitere.length) B.push(Formular.raster([.9, 5.4, 5.8, 2.8, 2.1], ['Nr.', 'Festgestellt', 'Maßnahme', 'Verantwortlich', 'Frist'], m.weitere.map((x, i) => [String(m.sofort.length + i + 1), wo(x), x.mass || 'folgt im ausführlichen Bericht', x.wer || offen, /^\d{4}-/.test(x.frist || '') ? DE(x.frist) : x.frist || offen])));
+    else B.push(txt(m.rest ? 'In diesem Kurzbericht nicht aufgeführt.' : 'Keine weiteren Mängel erfasst.', { sz: 20 }));
+    if (m.rest) B.push(Formular.klein(m.rest === 1 ? '1 weiterer Punkt steht im ausführlichen Bericht.' : `${m.rest} weitere Punkte stehen im ausführlichen Bericht.`));
+    B.push(par(run((tag === m.datum ? 'Vorläufiger Kurzbericht vom Tag der Begehung.' : `Vorläufiger Kurzbericht zur Begehung vom ${DE(m.datum)}.`) + ' Maßgeblich ist der ausführliche Bericht, er folgt und kann weitere Punkte enthalten.', { b: 1, sz: 20 }), { before: 160, keep: 1 }),
+      par(run(`Die Unterschrift bestätigt nur, dass der Kurzbericht übergeben und besprochen wurde. Sie ist keine Zustimmung zu einzelnen Feststellungen. ${m.schluss}`, { sz: 20 }), { keep: 1 }),
+      await Uf.block(d, [{ titel: `Erstellt von (${m.rolle})`, sig: sifa, unter: `${DE(tag)}, ${PERSON}${m.zusatz || ''}` }, { titel: `${m.kunde} (erhalten und besprochen)`, sig, unter: sig ? Uf.unter(sig, name, DE) : '' }]));
+    let b = await d.fertig(B, `${m.titel}, ${m.firma}, ${DE(m.datum)}`, { formular: 1, sz: 22, kopf: [m.kopfArt, `${m.bereich} | ${WAS}`] });
+    if (logo) { const ein = await Zip.lesen(b); Kd.werkzeug.logoWord(ein, logo, m.kopfArt !== 'ohne'); b = await Zip.schreiben(ein); }
+    return b;
+  }
+
   // ---------- Ansicht ----------
   const standText = (f, m) => `${new Date(f.am).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}, ${f.sigAm ? 'vom Kunden unterschrieben' : 'ohne Unterschrift des Kunden'} <span class="badge ${f.driveId ? 'ok' : ''}">${f.driveId ? 'in Drive' : m.ordner ? 'wartet auf Abgleich' : 'geht mit der Begehung nach Drive'}</span>`;
   // Abschnitt in der Begehung
@@ -220,11 +247,11 @@ const Kb = (() => {
       ${f ? `<div class="card" id="kbFertigK"><h3>Fertiger Kurzbericht</h3><p>${standText(f, m)}</p>
         ${akt ? '' : `<p><span class="badge warn">Inhalt oder Unterschrift geändert</span> Die fertige Datei zeigt noch den vorigen Stand. Mit „${m.ordner ? 'Speichern &amp; abgleichen' : 'Kurzbericht fertigstellen'}“ entsteht eine neue Fassung, die alte bleibt erhalten.</p>`}
         ${Dateien.bereitHtml()}
-        <p class="row wrap"><button type="button" class="btn ${akt ? 'ye' : ''}" data-act="kbTeilen">Per E-Mail senden (Teilen)</button> <button type="button" class="btn" data-act="kbLaden">PDF herunterladen</button></p>
+        <p class="row wrap"><button type="button" class="btn ${akt ? 'ye' : ''}" data-act="kbTeilen">Per E-Mail senden (Teilen)</button> <button type="button" class="btn" data-act="kbLaden">PDF herunterladen</button>${f.word ? ' <button type="button" class="btn" data-act="kbWord">Word herunterladen</button>' : ''}</p>
         <p class="mut">Im Teilen-Menü dein E-Mail-Programm wählen. Betreff, Text und PDF sind vorbereitet, Empfänger einsetzen und senden musst du selbst.</p>
         ${mails.length ? `<div class="list">${mails.map(([a, n]) => `<div class="lrow"><span class="grow" style="overflow-wrap:anywhere">${n ? e(n) + '<br>' : ''}<span class="mut">${e(a)}</span></span><button type="button" class="btn" data-act="kbMail" data-mail="${e(a)}">Adresse kopieren</button></div>`).join('')}</div>` : '<p class="mut">Beim Kunden ist keine E-Mail-Adresse hinterlegt.</p>'}
         ${r.fassungen.length > 1 ? `<p class="mut">Frühere Fassungen: ${r.fassungen.slice(0, -1).map(x => e(x.datei)).join(', ')}</p>` : ''}
-        ${m.pfad && f.driveId ? `<p style="overflow-wrap:anywhere">Ablage: ${e(m.pfad)} <a href="https://drive.google.com/file/d/${e(f.driveId)}/view" target="_blank" rel="noopener">öffnen ↗</a></p>` : ''}</div>` : ''}`;
+        ${m.pfad && f.driveId ? `<p style="overflow-wrap:anywhere">Ablage: ${e(m.pfad)} <a href="https://drive.google.com/file/d/${e(f.driveId)}/view" target="_blank" rel="noopener">PDF ↗</a>${f.wordId ? ` <a href="https://drive.google.com/file/d/${e(f.wordId)}/view" target="_blank" rel="noopener">Word ↗</a>` : ''}</p>` : ''}</div>` : ''}`;
   }
   const views = { async kb(id) { return seite(id); } };
 
@@ -251,10 +278,10 @@ const Kb = (() => {
     const setzen = async () => {
       const am = jetzt(), aus = Busy.an('Kurzbericht wird erstellt …');
       try {
-        const p = await pdf(m, { sig, sifa, name: str(m.r.name), logo: await logoFuer(m), am }); seiten = p.seiten;
+        const o = { sig, sifa, name: str(m.r.name), logo: await logoFuer(m), am }, p = await pdf(m, o), w = await word(m, o); seiten = p.seiten;
         await aendern(id, r => {
           const uhr = api.uhr(am).replace(':', ''); let datei = `Kurzbericht_${m.datum}_${uhr}.pdf`; for (let i = 2; r.fassungen.some(x => x.datei === datei); i++) datei = `Kurzbericht_${m.datum}_${uhr}-${i}.pdf`;
-          r.fassungen.push({ am, datei, ab: m.ab, kopf: m.kopfArt, sigAm: sig ? sig.am : '', name: str(m.r.name), blob: p.blob, driveId: null }); r.ordnerId = m.ordner || r.ordnerId || null;
+          r.fassungen.push({ am, datei, ab: m.ab, kopf: m.kopfArt, sigAm: sig ? sig.am : '', name: str(m.r.name), blob: p.blob, word: w, driveId: null }); r.ordnerId = m.ordner || r.ordnerId || null;
         });
       } finally { aus(); }
     };
@@ -266,8 +293,9 @@ const Kb = (() => {
     await api.render(); const d = document.getElementById('kbFertigK'); if (d) d.scrollIntoView({ block: 'start' });
   }
   async function aktion(t) {
-    const a = t.dataset.act; if (!a || !a.startsWith('kb')) return false; const id = hier(); if (a.startsWith('kbTeilen') || a === 'kbLaden') {
+    const a = t.dataset.act; if (!a || !a.startsWith('kb')) return false; const id = hier(); if (a.startsWith('kbTeilen') || a === 'kbLaden' || a === 'kbWord') {
       const m = await modell(id), f = m && letzte(m.r); if (!f || !f.blob) { api.toast('Datei nicht mehr im Gerät. Sie liegt in Drive.'); return true; }
+      if (a === 'kbWord') { const n = f.datei.replace(/\.pdf$/, '.docx'); if (f.word) { api.speichern(f.word, n); api.toast(`„${n}“ wird heruntergeladen.`); } return true; }
       if (a === 'kbLaden') { api.speichern(f.blob, f.datei); api.toast(`„${f.datei}“ wird heruntergeladen.`); return true; }
       Busy.aus(); if (!aktuell(m) && !confirm('Die fertige Datei zeigt nicht den aktuellen Stand.\n\nTrotzdem diese Fassung teilen?')) return true;
       await Dateien.teilen(new File([f.blob], f.datei, { type: 'application/pdf' }), { title: `${m.titel} vom ${DE(m.datum)}, ${m.firma}`,
@@ -293,8 +321,11 @@ const Kb = (() => {
         for (const f of offen) {
           Busy.text(`Abgleich: ${WAS} ${f.datei} …`);
           let datei = f.datei; for (let i = 2; await Drive.findFile(datei, dir); i++) datei = f.datei.replace('.pdf', `-${i}.pdf`);   // zwei Begehungen am selben Tag teilen sich den Ordner
+          // Word zuerst: Bricht es danach ab, bleibt die Fassung offen, das Word wird beim nächsten Mal ersetzt statt doppelt angelegt
+          let wordId = f.wordId || null;
+          if (f.word) { wordId = await Drive.upload(datei.replace(/\.pdf$/, '.docx'), Pdf.DOCX, f.word, dir, wordId || undefined); await aendern(r.id, x => { const y = x.fassungen.find(z => z.am === f.am); if (y) y.wordId = wordId; }); }
           const driveId = await Drive.upload(datei, 'application/pdf', f.blob, dir);
-          await aendern(r.id, x => { const y = x.fassungen.find(z => z.am === f.am); if (y) { y.driveId = driveId; y.datei = datei; } x.fassungen.slice(0, -1).forEach(z => { if (z.driveId) delete z.blob; }); }); n++;
+          await aendern(r.id, x => { const y = x.fassungen.find(z => z.am === f.am); if (y) { y.driveId = driveId; y.datei = datei; } x.fassungen.slice(0, -1).forEach(z => { if (z.driveId) { delete z.blob; delete z.word; } }); }); n++;
         }
       } catch (err) { console.error(WAS, err); fehler.push(`${WAS} vom ${DE(m ? m.datum : r.erstellt.slice(0, 10))}: ${err.message || err}`); }
     }
@@ -334,5 +365,5 @@ const Kb = (() => {
     });
     document.addEventListener('input', ev => { if (ev.target.dataset && ev.target.dataset.kbf === 'name') { const id = hier(), w = ev.target.value; aendern(id, r => { r.name = w; }).catch(() => {}); } });
   }
-  return { views, init, aktion, block, abgleich, lokal, offen, schluessel, _test: { modell, pdf } };
+  return { views, init, aktion, block, abgleich, lokal, offen, schluessel, _test: { modell, pdf, word } };
 })();

@@ -1,7 +1,7 @@
 // Modul PSA und PSA gegen Absturz (Marco 30.12.2026). Für ASD- und Individual-Kunden.
 // Hier: PSA-Plan (Kundendokument und Anlage zur Gefährdungsbeurteilung), gemeinsamer Stand und Abgleich. PSAgA (Bestand, Prüfung): js/psag.js.
 // Tätigkeiten und PSA kommen als Vorschlag aus dem Katalog unten, dem Gefahrstoffverzeichnis und den Betriebsanweisungen, jeder Punkt wird bestätigt.
-// Ablage: 050_Gefährdungsbeurteilungen/PSA-Plan (Word, PDF, JSON mg-asi-psa-plan/1). Keine Personendaten von Beschäftigten, nichts geht nach myASI.
+// Ablage: 050_Gefährdungsbeurteilungen/PSA-Plan (Word, JSON mg-asi-psa-plan/1). Keine Personendaten von Beschäftigten, nichts geht nach myASI.
 // Vorgänge im Gerät: Speicher „psa“ (art plan | pruefung, status entwurf | bereit | synchronisiert).
 // Gemeinsamer Stand myASI/_app/psa.json (mg-asi-psa/1), eintraege { p|<id>: Plan, r|<id>: Prüfung, s|<id>: Ausrüstung }, je Eintrag gilt der neueste Zeitstempel g.
 const Psa = (() => {
@@ -161,7 +161,7 @@ const Psa = (() => {
       <div class="row">${feld('Verantwortlich (Funktion)', p + '.wer', o.wer, dis, { kl: 'grow', ph: 'z. B. Lagerleitung' })}${feld('Frist, leer = sofort', p + '.frist', o.frist, dis, { typ: 'date', kl: 'grow' })}</div>${dis ? '' : Vorgang.wegKnopf('psaWeg', p)}</div>`;
   }
   const links = v => `${v.ablage ? `<p style="overflow-wrap:anywhere">Ablage: ${e(v.ablage.pfad)} <a href="https://drive.google.com/drive/folders/${e(v.ablage.ordnerId)}" target="_blank" rel="noopener">öffnen ↗</a></p>` : ''}
-    ${v.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(v.docxId)}/view" target="_blank" rel="noopener">Word</a>${v.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(v.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}${v.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(v.pdfFehler)}</p>` : ''}`;
+    ${v.docxId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(v.docxId)}/view" target="_blank" rel="noopener">Word</a> ${Pdf.knopf(v.docxId, v.pdfId)}${v.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(v.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : ''}${v.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(v.pdfFehler)}</p>` : ''}`;
   // Gemeinsamer Abschluss für Plan und Prüfung
   async function abschlussHtml(v, k, text) {
     const zu = v.status !== 'entwurf', dis = zu ? 'disabled' : '';
@@ -190,7 +190,7 @@ const Psa = (() => {
       <h3>Offene Punkte (${v.offen.length})</h3>${v.offen.map((o, i) => offenHtml(v, o, i, dis)).join('')}
       ${zu ? '' : `<p class="row wrap"><button type="button" class="btn" data-act="psaOffenNeu">+ Offener Punkt</button> <button type="button" class="btn" data-act="psaOffenAuto">Aus dem Stand der Maßnahmen vorschlagen</button></p><p class="mut">Offene Punkte erscheinen nach dem Abgleich unter Fristen und Mängel.</p>`}
       <div class="card">${feld('Betriebs- oder Personalrat', 'rat', v.rat, dis, { opt: [['ja', 'beteiligt'], ['nein', 'nicht vorhanden']], leer: 'offen, bleibt zum Ankreuzen' })}</div>
-      ${await abschlussHtml(v, k, `Ablage nach ${ORDNER}/PSA-Plan als Word und PDF. Ergebnis und Verantwortung für die Auswahl der PSA bleiben beim Unternehmen.`)}`;
+      ${await abschlussHtml(v, k, `Ablage nach ${ORDNER}/PSA-Plan als Word. Ergebnis und Verantwortung für die Auswahl der PSA bleiben beim Unternehmen.`)}`;
   }
   let vorCache = [];
 
@@ -370,7 +370,7 @@ const Psa = (() => {
         if (v.art === 'pruefung') n += await Psag.fotosHochladen(v, dir);
         const docxId = await Drive.upload(dateiname(v, 'docx'), DOCX, await dokument(v, k), dir, v.docxId || undefined); await aendern(v.id, x => { x.docxId = docxId; x.ablage = ablage; });
         let pdfId = v.pdfId || null, pdfFehler = null;
-        try { Busy.text(`Abgleich: ${was}, PDF erzeugen …`); pdfId = await Drive.upload(dateiname(v, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir, v.pdfId || undefined); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
+        if (pdfId) try { Busy.text(`Abgleich: ${was}, PDF erneuern …`); pdfId = await Drive.upload(dateiname(v, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir, v.pdfId || undefined); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
         const { sig, ...inhalt } = v, daten = { format: v.art === 'plan' ? 'mg-asi-psa-plan/1' : 'mg-asi-psaga-pruefung/1', app: CONFIG.appVersion, kunde, datum: v.datum, unterschriebenAm: sig ? sig.am : null, dokument: { docxId, pdfId }, ablage: { ...ablage, kundenordnerId: kid }, ...(v.art === 'plan' ? { plan: inhalt } : { pruefung: await Psag.daten(inhalt) }), uebertragen: jetzt() };
         const jsonId = await Drive.upload(dateiname(v, 'json'), 'application/json', new Blob([JSON.stringify(daten, null, 2)], { type: 'application/json' }), dir, v.jsonId || undefined);
         const e1 = { kundeId: k.id, kunde: api.kSchl(k), kundeName: k.name, datum: v.datum, docxId, pdfId, jsonId, ordnerId: dir };

@@ -249,7 +249,7 @@ const BA = (() => {
             <td><span class="farbpunkt" style="background:${t ? BAC[t.f] : 'var(--line)'}"></span>${e(x.kopf.gegenstand || 'ohne Gegenstand')}</td>
             <td>${e(x.kunde ? x.kunde.name : '')} ${x.kunde && x.kunde.typ === 'ind' ? '<span class="badge ind">Individual</span>' : ''}</td>
             <td>${t ? e(t.f + ' ' + t.n) : 'offen'}${x.vw && !x.vw.eindeutig && !x.vw.man ? ' <span class="badge warn">mehrdeutig</span>' : ''}</td>
-            <td><span class="badge ${s.kl}">${e(s.text)}</span>${s.link ? ` <a href="${e(s.link)}" target="_blank" rel="noopener">öffnen ↗</a>` : ''}</td>
+            <td><span class="badge ${s.kl}">${e(s.text)}</span>${s.link ? ` <a href="${e(s.link)}" target="_blank" rel="noopener">öffnen ↗</a> ${s.fertig ? Pdf.knopfLink(s.link) : ''}` : ''}</td>
             <td>${datumDE((x.geaendert || '').slice(0, 10))}</td>
             <td>${Desktop.entfKnopf('ba', x.id, aus.has(x.id), `Betriebsanweisung „${x.kopf.gegenstand || 'ohne Gegenstand'}“${x.kunde ? ` (${x.kunde.name})` : ''}`)}</td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">keine</td></tr>'}
         </tbody></table>

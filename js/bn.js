@@ -1,6 +1,6 @@
 // Betreuungsnachweis (ASD-Vorlage „Bestätigung der Beratungs-/Betreuungstätigkeit im Sinne der §§ 3, 6 ASiG“), nur ASD-Kunden.
 // Ablauf: aus dem Kundenstamm vorbefüllen, vor Ort ergänzen, Kunde unterschreibt mit dem Finger, Marcos hinterlegte Unterschrift
-// wird eingesetzt. Beim Abgleich entstehen Word und PDF in <Kundenordner>/020_Betreuungsnachweise/<Datum>/.
+// wird eingesetzt. Beim Abgleich entsteht das Word (PDF auf Wunsch, js/pdf.js) in <Kundenordner>/020_Betreuungsnachweise/<Datum>/.
 // Pflicht beim Erstbesuch (Marco 21.12.2026), bei weiteren Besuchen möglich. Die App versendet nichts und schreibt nie nach myASI.
 // Vorlage und Unterschrift liegen in Drive myASI/_Module/05_Betreuungsnachweis/10_Vorlagen (nicht im öffentlichen Repo).
 const Bn = (() => {
@@ -181,10 +181,10 @@ const Bn = (() => {
             <p><button type="button" class="btn ${n.sig ? 'ye' : ''}" data-act="bnUnterschrift" data-id="${e(n.id)}">${n.sig ? '2. ' : ''}Speichern &amp; abgleichen</button></p>
             <p class="mut">Ablauf: zuerst die Unterschrift des Kunden einholen, danach „Speichern &amp; abgleichen“. Hochgeladen wird nur dieser Nachweis. Nach dem Speichern ist der Inhalt gesperrt; ändert sich vorher noch etwas, wird die Unterschrift verworfen und muss neu eingeholt werden.</p>`
             : `<p><button type="button" class="btn" data-act="bnOeffnen" data-id="${e(n.id)}">Unterschrift verwerfen und bearbeiten</button></p>
-              ${n.status === 'synchronisiert' ? `<p><button type="button" class="btn" data-act="bnNeu" data-id="${e(n.id)}">Word und PDF neu erzeugen (gleicher Inhalt, aktuelle Vorlage)</button></p>` : ''}`}
+              ${n.status === 'synchronisiert' ? `<p><button type="button" class="btn" data-act="bnNeu" data-id="${e(n.id)}">Word neu erzeugen (gleicher Inhalt, aktuelle Vorlage)</button></p>` : ''}`}
         </div>
-        ${n.ablage ? `<div class="card"><p>Ablage: ${e(n.ablage.pfad)}</p>${n.driveId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a>${n.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF in Drive</a>` : ''}</p>` : ''}
-          ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p><p><button type="button" class="btn" data-act="bnPdf" data-id="${e(n.id)}">PDF nachholen</button></p>` : ''}</div>` : ''}
+        ${n.ablage ? `<div class="card"><p>Ablage: ${e(n.ablage.pfad)}</p>${n.driveId ? `<p><a class="btn" href="https://drive.google.com/file/d/${e(n.driveId)}/view" target="_blank" rel="noopener">Word in Drive</a> ${Pdf.knopf(n.driveId, n.pdfId)}${n.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(n.pdfId)}/view" target="_blank" rel="noopener">PDF in Drive</a>` : ''}</p>` : ''}
+          ${n.pdfFehler ? `<p><span class="badge warn">PDF nicht erzeugt</span> ${e(n.pdfFehler)}. Das Word ist in Drive.</p>` : ''}</div>` : ''}
         <p>
           <button type="button" class="btn" data-act="bnWord" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Word-Vorschau herunterladen</button>
           ${Vorgang.wegKnopf('bnLoeschen', n.id, 'Aus der App entfernen', 'style="margin-left:8px"')}
@@ -473,9 +473,9 @@ const Bn = (() => {
       const dir = await Drive.ensureFolder(n.datum, await Drive.ensureFolder(ORDNER, kid));
       const blob = await word(n, v);
       n.driveId = await Drive.upload(dateiname(n), DOCX, blob, dir, n.driveId || undefined);
-      // PDF zusätzlich (Marco 21.12.2026): Umwandlung durch Google Docs, Datei gleichen Namens neben dem Word
-      Busy.text(`Abgleich: Betreuungsnachweis ${i} von ${offen.length}, PDF erzeugen …`);
-      try {
+      // PDF nur auf Wunsch (Marco 31.12.2026), nur ein schon vorhandenes PDF wird mit erneuert (js/pdf.js)
+      if (n.pdfId) try {
+        Busy.text(`Abgleich: Betreuungsnachweis ${i} von ${offen.length}, PDF erneuern …`);
         const pdf = await Drive.pdfAusWord(n.driveId, appDir || dir);
         n.pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, dir, n.pdfId || undefined);
         n.pdfFehler = null;
@@ -590,16 +590,6 @@ const Bn = (() => {
         const blob = await word(n, await DB.setting('bnVorlage'));
         api.speichern(blob, (n.status === 'entwurf' ? 'ENTWURF_' : '') + dateiname(n));
         return true;
-      }
-      case 'bnPdf': {
-        if (!navigator.onLine) { api.toast('Braucht Netz.'); return true; }
-        await Drive.signIn(true);
-        const n = await DB.get('nachweise', t.dataset.id);
-        if (!n || !n.driveId || !n.ablage) return true;
-        const pdf = await Drive.pdfAusWord(n.driveId, n.ablage.ordnerId);
-        const pdfId = await Drive.upload(dateiname(n).replace(/\.docx$/, '.pdf'), 'application/pdf', pdf, n.ablage.ordnerId, n.pdfId || undefined);
-        await aendern(n.id, x => { x.pdfId = pdfId; x.pdfFehler = null; });
-        api.toast('PDF in Drive gespeichert.'); api.render(); return true;
       }
       case 'bnNeu': {   // Inhalt und Unterschrift bleiben, nur die Dateien werden mit der aktuellen Vorlage ersetzt
         await aendern(t.dataset.id, x => { if (x.status === 'synchronisiert') x.status = 'unterschrieben'; });

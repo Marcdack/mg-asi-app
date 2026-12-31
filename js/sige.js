@@ -2,7 +2,7 @@
 // Gliederung nach den Mindestinhalten der RAB 31 (Volltext geprüft 23.12.2026): Arbeitsabläufe nach Gewerken, Gefährdungen,
 // zeitliche und örtliche Überschneidungen, Maßnahmen und gemeinsam genutzte Einrichtungen, Arbeitsschutzbestimmungen.
 // Der Plan ist Teil der Baustelle (js/bau.js): b.plan (Angaben), b.vorgaenge, b.einrichtungen, b.ueber (Überschneidungen), b.staende.
-// Jeder Eintrag trägt seinen Zeitstempel, zwei Geräte überschreiben sich nicht. Ein Stand wird als Word und PDF (ENTWURF) abgelegt:
+// Jeder Eintrag trägt seinen Zeitstempel, zwei Geräte überschreiben sich nicht. Ein Stand wird als Word (ENTWURF) abgelegt:
 //   <Kundenordner>/040_Begehungen/Baustelle_<Name>/SiGe-Plan/SiGe-Plan_<Datum>_Stand<n>_ENTWURF
 const Sige = (() => {
   let api;
@@ -191,8 +191,8 @@ const Sige = (() => {
         <label class="f"><span>Anlass (steht im Änderungsverzeichnis)</span><input type="text" data-plk="anlass" value="${e(p.anlass || '')}" placeholder="${st.length ? 'z. B. geänderter Bauablauf' : 'Erstfassung'}"></label>
         ${await Uf.sifaZeile()}${Uf.feldFrei('sige', b.id, p.sig, abdruck(b), p.sigName, 'data-plk="sigName"')}
         <p><button type="button" class="btn ye" data-act="plStand">Neuen Stand speichern &amp; abgleichen</button> <button type="button" class="btn" data-act="plWord">Vorschau (Word) herunterladen</button></p>
-        <p class="mut">Hochgeladen wird nur diese Baustelle mit dem SiGe-Plan als Word und PDF (ENTWURF). Frühere Stände bleiben erhalten.</p>
-        ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a>${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
+        <p class="mut">Hochgeladen wird nur diese Baustelle mit dem SiGe-Plan als Word (ENTWURF). Frühere Stände bleiben erhalten.</p>
+        ${st.length ? `<div class="list">${st.map(s => `<div class="lrow fremd"><span class="grow">Stand ${s.nr} · ${api.datumDE(s.datum)}<br><span class="mut">${e(s.anlass)}</span>${s.pdfFehler ? `<br><span class="badge warn">PDF nicht erzeugt</span> ${e(s.pdfFehler)}` : ''}</span>${s.docxId ? `<a class="btn" href="https://drive.google.com/file/d/${e(s.docxId)}/view" target="_blank" rel="noopener">Word</a> ${Pdf.knopf(s.docxId, s.pdfId)}${s.pdfId ? ` <a class="btn" href="https://drive.google.com/file/d/${e(s.pdfId)}/view" target="_blank" rel="noopener">PDF</a>` : ''}` : '<span class="badge">wartet auf Abgleich</span>'}</div>`).join('')}</div>` : ''}
         <p><button type="button" class="btn" data-act="plSpeichern">Nur Zwischenstand abgleichen</button></p></div>`;
   }
 
@@ -325,9 +325,8 @@ const Sige = (() => {
       const s = b.staende.find(y => y.id === sid), { ORDNER, san } = B(), bsOrdner = san(`Baustelle_${b.stamm.name}`);
       const dir = await Drive.ensureFolder('SiGe-Plan', await Drive.ensureFolder(bsOrdner, await Drive.ensureFolder(ORDNER, kid)));
       Busy.text('Abgleich: SiGe-Plan erzeugen …');
-      const docxId = await Drive.upload(dateiname(s, 'docx'), DOCX, await dokument(b, k2, s), dir); let pdfId = null, pdfFehler = null;
-      try { pdfId = await Drive.upload(dateiname(s, 'pdf'), 'application/pdf', await Drive.pdfAusWord(docxId, appDir), dir); } catch (err) { console.warn('PDF', err); pdfFehler = err.message || String(err); }
-      b = await B().baustelle(b.id, q => { Object.assign(q.staende.find(y => y.id === sid), { docxId, pdfId, pdfFehler, ordnerId: dir, sigAm: s.sig ? s.sig.am : null, sig: null, g: jetzt() }); }); n++;
+      const docxId = await Drive.upload(dateiname(s, 'docx'), DOCX, await dokument(b, k2, s), dir);
+      b = await B().baustelle(b.id, q => { Object.assign(q.staende.find(y => y.id === sid), { docxId, ordnerId: dir, sigAm: s.sig ? s.sig.am : null, sig: null, g: jetzt() }); }); n++;
     }
     return n;
   }
