@@ -52,7 +52,7 @@ const Einst = (() => {
 
   // Urheberrechtsvermerk (Marco 31.12.2026). Derselbe Text steht in LICENSE.md, Änderungen immer an beiden Stellen.
   function ueber() {
-    return `<div class="card"><p><b>MG-ASI</b>, Version ${CONFIG.appVersion}</p>
+    return `<div class="card"><div class="row" style="gap:16px;flex-wrap:nowrap;align-items:center"><img src="img/wz_mg.png" alt="MG" style="height:35px;width:auto;flex:none"><p><b>MG-ASI</b>, Version ${CONFIG.appVersion}</p></div>
       <p><b>© 2026 Marco Guddack. Alle Rechte vorbehalten.</b></p>
       <p>Nutzung, Vervielfältigung und Weitergabe nur mit schriftlicher Zustimmung.</p>
       <p>Vorlagen, Logos und Fachinhalte Dritter (u. a. ASD, SVG, DGUV, BG BAU) bleiben Eigentum der jeweiligen Rechteinhaber.</p>
