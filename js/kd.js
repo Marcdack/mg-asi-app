@@ -32,11 +32,15 @@ const Kd = (() => {
 
   // Bekannte Felder. aus: aus dem Kundenstamm (wird nicht gemerkt); start: Vorschlag aus dem Kundenstamm;
   // allg: gilt für alle Kunden derselben Art (ASD und Individual getrennt)
+  const kontakte = k => { const l = (k.ansprechListe || []).filter(p => p.name).map(p => [p.name, p.funktion, p.telefon || p.mobil].filter(Boolean).join(', ')); return l.length ? l : [k.ansprech].filter(Boolean); };
   const BEKANNT = {
     'Firma': { aus: k => k.name }, 'Firma Anschrift': { aus: adresse }, 'Firma Telefon': { aus: k => k.telefon }, 'Kundennummer': { aus: k => k.typ === 'asd' ? k.nr : '' },
     'Stand': { aus: heute, typ: 'date' }, 'Datum': { aus: heute, typ: 'date' },
     'SiFa Name': { allg: true }, 'SiFa Telefon': { allg: true },
     'Nächste Überprüfung': { start: () => { const d = new Date(); return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 2}`; } },   // Brandschutzordnung: mindestens alle 2 Jahre (DGUV Information 205-001 9.4.2)
+    'Nächste Prüfung Aushang': { aus: () => { const d = new Date(); return `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear() + 1}`; } },   // jährlich; aus statt start, damit kein altes Datum gemerkt wird
+    'Ansprechperson im Betrieb': { start: k => { const l = kontakte(k); return l.length === 1 ? l[0] : ''; } },   // bei mehreren wählt Marco aus
+    [Aush.FELD]: { start: Aush.start },
     'Rettungsleitstelle': { start: () => '112' }, 'Gebäude': { start: adresse },
     'Betriebsarzt Name': { start: k => k.betriebsarzt }, 'Berufsgenossenschaft': { start: k => k.bg }
   };
@@ -102,6 +106,8 @@ const Kd = (() => {
   ];
   const logoPlatz = n => n.art === 'pdf' ? LOGO_PDF.find(x => x.muster.test(n.name.normalize('NFC'))) : {};
   // Aushänge ohne Rand (Alarmplan) und fertige PDF haben oben keinen Platz für den Dokumentenkopf
+  // Voreinstellung: vom Unternehmen herausgegebene Dokumente ohne Kopf, der Aushang der Gesetze mit SVG-Kopf (Marco 31.12.2026)
+  const kopfStd = n => /^Aushang Gesetze/i.test(n.name) ? 'svg' : 'ohne';
   const kopfPlatz = n => n.art !== 'pdf' && !/^Alarmplan/i.test(n.name);
   const logoVon = async n => n.logo && logoPlatz(n) ? { ...(await Logo.bild(await DB.get('kunden', n.kundeId))), ...logoPlatz(n) } : null;
   function logoWord(ein, l, mitte = false) {   // mitte: Platz oben rechts ist vom Dokumentenkopf belegt
@@ -127,13 +133,14 @@ const Kd = (() => {
   async function word(n, v) {
     if (!v) throw new Error('Vorlage fehlt im Gerät (mit Netz „Vorlagen laden“).');
     const ein = await Zip.lesen(v.blob);
+    if (v.felder.some(x => x.name === Aush.FELD)) await Aush.einsetzen(ein, n.f, { parse, ser });
     for (const x of ein.filter(x => TEILE.test(x.name))) {
       const doc = parse(x.data);
       let treffer = 0;
       for (const ts of absaetze(doc)) treffer += ersetzen(ts, name => wertText(name, n.f[name]));
       if (treffer) x.data = ser(doc);
     }
-    const kopf = kopfPlatz(n) ? Kopf.art(n.kopf, 'ohne') : 'ohne'; await Kopf.einsetzen(ein, kopf, `Arbeitssicherheit | ${n.name}`, { oben: true });
+    const kopf = kopfPlatz(n) ? Kopf.art(n.kopf, kopfStd(n)) : 'ohne'; await Kopf.einsetzen(ein, kopf, `Arbeitssicherheit | ${n.name}`, { oben: true });
     const l = await logoVon(n); if (l) logoWord(ein, l, kopf !== 'ohne');
     return Zip.schreiben(ein);
   }
@@ -227,9 +234,11 @@ const Kd = (() => {
     const entwurf = (await DB.byIndex('dokumente', 'kunde', k.id)).find(n => n.vorlage === key && n.status === 'entwurf');
     if (entwurf) return entwurf;   // angefangenen Entwurf fortsetzen statt doppelt anlegen
     const a = await angaben(k), f = {};
+    // Berufsgenossenschaft steht bei ASD-Kunden nicht im Stamm: letzte Angabe aus der Gesprächs-Checkliste
+    const bg = k.bg || ((await DB.byIndex('besuche', 'kunde', k.id)).sort((x, y) => String(y.datum).localeCompare(String(x.datum))).map(b => ((b.checkliste || {}).bg_name || {}).w).find(Boolean));
     for (const { name } of v.felder) {
       const s = spez(name), g = (s.allg ? a.allg : a.kunde)[name];
-      f[name] = String((s.aus ? s.aus(k) : g ? g.v : s.start ? s.start(k) : '') || '');
+      f[name] = String((s.aus ? s.aus(k) : g ? g.v : name === 'Berufsgenossenschaft' ? bg : s.start ? s.start(k) : '') || '');
     }
     const n = { id: DB.id('kd'), kundeId, vorlage: key, name: v.name, gruppe: v.gruppe, art: v.art || 'docx', status: 'entwurf', datum: heute(), zeit: new Date().toTimeString().slice(0, 5), f, erstellt: new Date().toISOString() };
     await DB.put('dokumente', n);
@@ -329,14 +338,16 @@ const Kd = (() => {
     return werte;
   }
   const UEBERNEHMEN = /^(Durchgangsarzt|Krankenhaus|Betriebsarzt) Name$/;   // Einrichtungen, die mehrere Kunden teilen
+  const AUSWAHL = /^(Aufsichtsbehörde|BG Geschäftsstelle)$/;   // nur zur Auswahl anbieten
   async function dokument(id) {
     const n = await DB.get('dokumente', id);
     if (!n) return '<p>Dokument nicht gefunden.</p>';
     const k = await DB.get('kunden', n.kundeId) || {}, v = await vorlage(n.vorlage);
     const zu = n.status !== 'entwurf', dis = zu ? 'disabled' : '';
     const feld = async ({ name, frei }) => {
+      if (name === Aush.FELD) return '';   // eigener Abschnitt mit Auswahl
       const s = spez(name), w = n.f[name] || '';
-      const vs = name === 'Berufsgenossenschaft' ? BGEN : UEBERNEHMEN.test(name) ? [...(await vorschlaege(k, name)).keys()] : [];
+      const vs = name === 'Berufsgenossenschaft' ? BGEN : name === 'Ansprechperson im Betrieb' ? kontakte(k) : UEBERNEHMEN.test(name) || AUSWAHL.test(name) ? [...(await vorschlaege(k, name)).keys()] : [];
       const lid = 'kdl_' + name.replace(/\W/g, '_');
       const adr = adresse(k);
       const hilfe = zu ? '' : name === 'Durchgangsarzt Name' ? `<a href="${D_ARZT}" target="_blank" rel="noopener">Durchgangsarzt suchen (DGUV) ↗</a>`
@@ -355,9 +366,10 @@ const Kd = (() => {
       ${warnung ? `<div class="hint" id="kdDoppelt"><span class="badge warn">Achtung</span> ${e(warnung)}</div>` : ''}
       ${stamm.length ? `<h3>Aus den Kundendaten</h3><div class="card">${stamm.join('')}<p class="mut">Änderungen gelten nur für dieses Dokument, Kundenstamm und myASI bleiben unverändert.</p></div>` : ''}
       ${weitere.length ? `<h3>Weitere Angaben</h3><div class="card">${weitere.join('')}<p class="mut">${jePerson(n.gruppe) ? 'Diese Angaben stehen nur in diesem Dokument, die App übernimmt sie nicht in andere. Freiwillige Felder können leer bleiben und von Hand ausgefüllt werden, dann wird kein Name gespeichert. Je Person ein eigenes Dokument anlegen.' : 'Diese Angaben merkt sich die App beim Speichern und trägt sie in weitere Dokumente ein. Anschriften und Telefonnummern bitte vor der Übergabe prüfen.'}</p></div>` : ''}
+      ${v && v.felder.some(x => x.name === Aush.FELD) ? Aush.html(n.f, dis, e) : ''}
       <h3>Abschluss</h3>
       <div class="card">
-        ${!kopfPlatz(n) ? '<p class="mut">Auf diesem Aushang ist kein Platz für einen Dokumentenkopf.</p>' : Kopf.wahl(n.kopf, 'data-kdkopf', dis, { std: 'ohne', hinweis: 'Herausgeber ist das Unternehmen, deshalb üblich ohne Kopf. Mit Kopf bitte prüfen, ob das Dokument auf die vorgesehenen Seiten passt.' })}
+        ${!kopfPlatz(n) ? '<p class="mut">Auf diesem Aushang ist kein Platz für einen Dokumentenkopf.</p>' : Kopf.wahl(n.kopf, 'data-kdkopf', dis, { std: kopfStd(n), hinweis: kopfStd(n) !== 'ohne' ? 'SVG ist voreingestellt, MG nur nach Auswahl.' : 'Herausgeber ist das Unternehmen, deshalb üblich ohne Kopf. Mit Kopf bitte prüfen, ob das Dokument auf die vorgesehenen Seiten passt.' })}
         ${logoPlatz(n) ? await Logo.wahl(k, n.logo, 'data-kdlogo', dis) : '<p class="mut">Auf diesem Aushang ist kein Platz für ein Kundenlogo.</p>'}
         ${await sigHtml(n, v, zu)}
         ${n.status === 'entwurf' ? `<p><button type="button" class="btn ye" data-act="kdAbschluss" data-id="${e(n.id)}" ${v ? '' : 'disabled'}>Speichern &amp; abgleichen</button></p>
@@ -567,6 +579,13 @@ const Kd = (() => {
       if (el.id === 'kdKunde') { DB.setting('kdKunde', el.value).then(() => api.render()); return; }
       if (el.matches && el.matches('[data-kdkopf]')) { aendern(api.aktuell().arg, x => { x.kopf = el.value; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
       if (el.matches && el.matches('[data-kdlogo]')) { aendern(api.aktuell().arg, x => { x.logo = el.checked; }).catch(err => api.toast(err.message || String(err), 6000)); return; }
+      if (el.matches && el.matches('[data-aush]')) {
+        let zuviel = false; const id = api.aktuell().arg;
+        aendern(id, x => { const w = Aush.umschalten(x.f, el.dataset.aush, el.checked); if (w === null) zuviel = true; else x.f[Aush.FELD] = w; }).then(n => {
+          if (zuviel) { el.checked = false; api.toast(`Höchstens ${Aush.MAX} Vorschriften passen auf eine Seite.`, 5000); }
+          const b = document.querySelector('#aushWahl summary b'); if (b) b.textContent = `Vorschriften mit QR-Code (${Aush.gewaehlt(n.f).length})`;
+        }).catch(err => api.toast(err.message || String(err), 6000)); return;
+      }
       if (el.matches && el.matches('[data-kdf]')) eingabe(el).catch(err => api.toast(err.message || String(err), 6000));
     });
   }

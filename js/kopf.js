@@ -1,5 +1,5 @@
 // Dokumentenkopf mit Logo auf jeder Seite (Marco 30.12.2026): SVG Bremen ist überall voreingestellt, auch bei Individual-Kunden.
-// Der Kopf „MG“ kommt nur, wenn er im Dokument ausgewählt ist. Dokumente, die der Betrieb selbst herausgibt (Bestellungen, Aushänge),
+// Der Kopf „MG“ kommt nur, wenn er im Dokument ausgewählt ist. Dokumente, die der Betrieb selbst herausgibt (Bestellungen, Aushänge außer „Aushang Gesetze“),
 // und die Vorankündigung des Bauherrn sind ohne Kopf voreingestellt.
 // Vorlagen der ASD und aus myASI bleiben unverändert, der Kopf steht nur auf eigenen Dokumenten (Marco 30.12.2026).
 // Beide Köpfe sind gleich hoch, ein Wechsel verschiebt den Inhalt nicht. Gleicher Aufbau wie kopf.py (Berichte, die Claude erstellt).
