@@ -604,7 +604,7 @@
         return;
       }
       switch (t.dataset.act) {
-        case 'abschnitt': Menue.aktion(t); return;
+        case 'abschnitt': case 'kundenArt': Menue.aktion(t); return;
         case 'neuerBesuch': {
           const b = { id: DB.id('b'), kundeId: t.dataset.id, datum: heute(), beginn: new Date().toISOString(), ende: null,
             status: 'erfassung', checkliste: {}, bereiche: ['Allgemein'], aktBereich: 'Allgemein', fotoNr: 0, erstellt: new Date().toISOString(),

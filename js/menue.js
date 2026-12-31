@@ -49,10 +49,11 @@ const Menue = (() => {
     return `<h2>${titel}</h2>${kopf}<div class="mkacheln">${l.map(x => kachel(x.act ? `data-act="${x.act}"` : `href="${x.href || `#${name}/-${x.id}`}"`, x.symbol, x.titel, x.klein || '', zahl(...[].concat(x.marke || '')), x.haupt ? 'haupt' : '')).join('')}</div>`;
   }
   // Seite „Kunde wählen“ in einem Modul: Suche und Kundenliste, ein Tipp öffnet href(k)
-  async function kundeWaehlen(ansicht, href, art) {
+  // knopf: false, wenn die Seite „Kunde steht noch nicht fest“ selbst weiter oben zeigt
+  async function kundeWaehlen(ansicht, href, art, knopf = true) {
     sucheFuer(ansicht);
     const alle = (await DB.all('kunden')).filter(k => !art || k.typ === art), sicht = (await sichtbareKunden()).filter(k => !art || k.typ === art);
-    return `${Vorgang.kundenLeer(sicht, alle)}${suchfeld()}<div id="sNormal"></div>${trefferListe(sicht, k => zeile(href(k), api.e(k.name), unterzeile(k)))}${art === 'asd' ? '' : spaeter(href({ id: 'KUNDEOFFEN' }))}`;
+    return `${Vorgang.kundenLeer(sicht, alle)}${art === 'asd' || !knopf ? '' : spaeter(href({ id: 'KUNDEOFFEN' }))}${artKnoepfe(sicht)}${suchfeld()}<div id="sNormal"></div>${trefferListe(sicht, k => zeile(href(k), api.e(k.name), unterzeile(k)))}`;
   }
   // Kunde ist Pflicht, aber umgehbar: mit Platzhalter weiterarbeiten (js/pflicht.js)
   const spaeter = ziel => `<p><button type="button" class="btn" data-act="kundeSpaeter" data-ziel="${api.e(ziel)}">Kunde steht noch nicht fest</button></p>`;
@@ -62,14 +63,17 @@ const Menue = (() => {
   }
 
   // Suchbegriff gilt nur in der Ansicht, in der er eingegeben wurde
-  const sucheFuer = ansicht => { if (sucheIn !== ansicht) { suche = ''; sucheIn = ansicht; } };
+  const sucheFuer = ansicht => { if (sucheIn !== ansicht) { suche = ''; artWahl = ''; sucheIn = ansicht; } };
+  // Umschalten zwischen ASD- und Individual-Kunden in der Kundenwahl (Marco 31.12.2026), nur wenn es beide gibt
+  let artWahl = '';
+  const artKnoepfe = l => !l.some(k => k.typ === 'ind') || !l.some(k => k.typ !== 'ind') ? '' : `<div class="seg martw" role="group" aria-label="Kundenart">${[['', 'Alle'], ['asd', 'ASD'], ['ind', 'Individual']].map(([v, t]) => `<button type="button" data-act="kundenArt" data-v="${v}" aria-pressed="${artWahl === v}">${t}</button>`).join('')}</div>`;
   // Kundensuche für Start und „Neue Begehung“; nurSuche: Liste erst beim Suchen zeigen
   const suchfeld = () => `<input type="search" id="ssuche" placeholder="Kunde suchen: Name, Nummer, Ort" aria-label="Kunden suchen" autocomplete="off" value="${api.e(suche)}">`;
   function trefferListe(kunden, zeileFn, nurSuche = false) {
     const nach = new Map(kunden.map(k => [k.id, k]));
     const such = k => [k.name, k.nr, k.ort, k.bereiche, k.hauptId && (nach.get(k.hauptId) || {}).name].filter(Boolean).join(' ').toLowerCase();
-    const gruppe = (titel, l) => `<div data-gruppe><h3 class="mg">${titel}</h3><div class="card mliste">${l.map(k => `<div data-such="${api.e(such(k))}">${zeileFn(k)}</div>`).join('')}</div></div>`;
-    return `<div id="sTreffer" ${nurSuche ? 'data-nursuche hidden' : ''}>${gruppe('ASD-Kunden', kunden.filter(k => k.typ !== 'ind'))}${gruppe('Individual- und SVG-Kunden', kunden.filter(k => k.typ === 'ind'))}<p class="mut" id="sNichts" hidden>Kein Kunde gefunden. Entfernte Kunden stehen unter „Kunden“.</p></div>`;
+    const gruppe = (titel, l, art) => `<div data-gruppe="${art}"><h3 class="mg">${titel}</h3><div class="card mliste">${l.map(k => `<div data-such="${api.e(such(k))}">${zeileFn(k)}</div>`).join('')}</div></div>`;
+    return `<div id="sTreffer" ${nurSuche ? 'data-nursuche hidden' : ''}>${gruppe('ASD-Kunden', kunden.filter(k => k.typ !== 'ind'), 'asd')}${gruppe('Individual- und SVG-Kunden', kunden.filter(k => k.typ === 'ind'), 'ind')}<p class="mut" id="sNichts" hidden>Kein Kunde gefunden. Entfernte Kunden stehen unter „Kunden“.</p></div>`;
   }
 
   // Suche über alle Kunden mit Inhalt darunter, der beim Suchen verschwindet (Seite „Kunden“)
@@ -91,15 +95,17 @@ const Menue = (() => {
   function filtern() {
     const feld = document.getElementById('ssuche'); if (!feld) return;
     suche = feld.value; const q = suche.toLowerCase().trim();
-    const treffer = document.getElementById('sTreffer');
-    document.getElementById('sNormal').hidden = !!q; treffer.hidden = !q && treffer.dataset.nursuche !== undefined;
+    const treffer = document.getElementById('sTreffer'), knoepfe = document.querySelectorAll('[data-act=kundenArt]'), art = knoepfe.length ? artWahl : '';
+    knoepfe.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === art)));
+    document.getElementById('sNormal').hidden = !!q || !!art; treffer.hidden = !q && treffer.dataset.nursuche !== undefined;
     let n = 0;
     for (const g of document.querySelectorAll('#sTreffer [data-gruppe]')) {
       let m = 0;
-      for (const z of g.querySelectorAll('[data-such]')) { z.hidden = !z.dataset.such.includes(q); if (!z.hidden) m++; }
+      for (const z of g.querySelectorAll('[data-such]')) { z.hidden = !z.dataset.such.includes(q) || (!!art && g.dataset.gruppe !== art); if (!z.hidden) m++; }
       g.hidden = !m; n += m;
     }
-    document.getElementById('sNichts').hidden = !!n;
+    const nichts = document.getElementById('sNichts'); nichts.hidden = !!n;
+    nichts.textContent = `Kein ${art ? (art === 'asd' ? 'ASD-Kunde' : 'Individual-Kunde') : 'Kunde'} gefunden. ${art ? '„Alle“ zeigt auch die anderen. ' : ''}Entfernte Kunden stehen unter „Kunden“.`;
   }
 
   const views = {
@@ -137,10 +143,10 @@ const Menue = (() => {
         return `<button type="button" class="mz" data-act="neuerBesuch" data-id="${api.e(k.id)}"><span class="grow"><b>${api.e(k.name)}</b><br><span class="mut">${unterzeile(k)}</span></span><span class="mut" aria-hidden="true">›</span></button>`;
       };
       const zuletzt = ((await DB.setting('zuletztKunden')) || []).map(id => kunden.find(k => k.id === id)).filter(Boolean).slice(0, ZEIGE);
-      return `<h2>Neue Begehung</h2><p class="mut mk">Ein Tipp auf den Kunden startet die Begehung.</p>
+      return `<h2>Neue Begehung</h2><p class="mut mk">Ein Tipp auf den Kunden startet die Begehung.</p>${spaeter('#begneu/KUNDEOFFEN')}${artKnoepfe(kunden)}
         ${suchfeld()}
         <div id="sNormal">${zuletzt.length ? `<h3 class="mg">Zuletzt geöffnet</h3>${liste(zuletzt.map(zeileBeg))}` : ''}</div>
-        ${trefferListe(kunden, zeileBeg)}${spaeter('#begneu/KUNDEOFFEN')}`;
+        ${trefferListe(kunden, zeileBeg)}`;
     },
 
     async weiter() {
@@ -218,6 +224,6 @@ const Menue = (() => {
     document.addEventListener('input', ev => { if (ev.target.id === 'ssuche') filtern(); });
     document.addEventListener('toggle', ev => { if (ev.target.parentElement && ev.target.parentElement.matches('.mteile')) knoepfeZeichnen(); }, true);
   }
-  function aktion(t) { if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
+  function aktion(t) { if (t.dataset.act === 'kundenArt') { artWahl = t.dataset.v; filtern(); return true; } if (t.dataset.act !== 'abschnitt') return false; abschnitt(t.dataset.ziel, t.dataset.um); return true; }
   return { spaeter, init, views, aktion, leiste, symbol: s => SYMBOL[s], kachel, kacheln, klein, auf, zahl, seite, kundeWaehlen, kundenSuche, gemerkt, kundeSeite, sichtbareKunden, nachRender: filtern };
 })();
